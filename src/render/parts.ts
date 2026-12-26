@@ -255,6 +255,10 @@ const rims: Record<Model, Rim> = {
   vantage: [12, 'fan', '#cab284'],
   mustang: [6, 'twin', '#8694a1'],
   rcf: [8, 'twin', '#424555'],
+  lyra: [14, 'fan', '#d8a353'],
+  vela: [5, 'blade', '#36445b'],
+  orion: [7, 'twin', '#c6a16d'],
+  nova: [9, 'fan', '#798497'],
 }
 
 export function wheel(side: number, front: boolean, mat: ReturnType<typeof paints>, spec?: Vehicle) {

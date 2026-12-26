@@ -1,6 +1,15 @@
 import { asphaltEdge, barrier, type Circuit, clamp, slopeAcceleration, smooth } from './circuit.ts'
 import type { Car, Controls } from './race.ts'
-import { brakeForce, gearIndex, launchRevs, revs, tyreGrip, type Vehicle, vehicles } from './vehicles.ts'
+import {
+  brakeForce,
+  gearIndex,
+  isPrototype,
+  launchRevs,
+  revs,
+  tyreGrip,
+  type Vehicle,
+  vehicles,
+} from './vehicles.ts'
 
 export function wallLimit(car: Car) {
   return (
@@ -82,6 +91,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const dir = Math.sign(v) || 1
   const squared = v * v
   const specFormula = car.model === 'formula'
+  const prototype = isPrototype(car.model)
   const { cruise, tyre: compound, lock } = car.kit
   if (brake || v < 0 || dirt > 0.45) car.cruising = false
   else if (pedal > 0 && cruise > 0) car.cruising = true
@@ -93,7 +103,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   car.jolt = Math.max(0, car.jolt - 3.3 * dt)
   car.shift = Math.max(0, car.shift - dt)
   const index = gearIndex(s, speed, car.gearIndex)
-  if (index > car.gearIndex && v > 0) car.shift = specFormula ? 0.048 : 0.084
+  if (index > car.gearIndex && v > 0) car.shift = specFormula ? 0.048 : prototype ? 0.062 : 0.084
   car.gearIndex = index
   const coupled = revs(s, speed, index)
   // The clutch slips during launch until the first-gear road speed catches
@@ -103,7 +113,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const wheelbase = s.front + s.rear
   const a = wheelbase * (1 - s.frontWeight)
   const b = wheelbase * s.frontWeight
-  const height = specFormula ? 0.245 : 0.385
+  const height = specFormula ? 0.245 : prototype ? 0.292 : 0.385
   const vertical = 9.81 + s.aero * squared * 0.73
   const transfer = clamp((car.accel * height) / (wheelbase * vertical), -0.18, 0.16)
   // Outside tyres gain less grip than the unloaded inside tyres lose. Use

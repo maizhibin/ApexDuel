@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
+import { garage, vehicles } from '../src/game/vehicles.ts'
 
 const offline = pathToFileURL(resolve('dist/APEX-DUEL.html')).href
 const status = (page: Page, phase: string) =>
@@ -369,21 +370,7 @@ test('all interiors, camera preferences and single-player input stay independent
   await expect(page.locator('#panel-1')).toHaveAttribute('data-view', 'chase')
   const cluster = () => page.screenshot({ clip: { x: 506, y: 513, width: 432, height: 237 } })
   let last = await cluster()
-  for (const model of [
-    'amg',
-    'huracan',
-    'gt3r',
-    'formula',
-    'f296',
-    'm720',
-    'r8',
-    'gtr',
-    'c8',
-    'vantage',
-    'mustang',
-    'rcf',
-    'm4',
-  ]) {
+  for (const model of [...garage.slice(1), garage[0]]) {
     await page.click('#garage-0')
     await page.locator(`.models input[value="${model}"] + *`).first().click()
     await page.click('#garage-options .action')
@@ -446,22 +433,9 @@ test('the 3D garage rotates and both selections survive cancellation and mode ch
   const blue = page.locator('#garage-1')
   await red.click()
   const choices = page.locator('.models label')
-  await expect(choices).toHaveCount(13)
-  for (const [i, name] of [
-    'BMW M4 GT3 EVO',
-    'Mercedes-AMG GT3',
-    'Lamborghini Huracán GT3 EVO2',
-    'Porsche 911 GT3 R',
-    'APEX Formula 01',
-    'Ferrari 296 GT3',
-    'McLaren 720S GT3 EVO',
-    'Audi R8 LMS GT3',
-    'Nissan GT-R NISMO GT3',
-    'Corvette Z06 GT3.R',
-    'Aston Martin Vantage GT3',
-    'Ford Mustang GT3',
-    'Lexus RC F GT3',
-  ].entries()) {
+  await expect(choices).toHaveCount(garage.length)
+  for (const [i, model] of garage.entries()) {
+    const { name } = vehicles[model]
     await choices.nth(i).click()
     await expect(page.locator('#vehicle-info h3')).toHaveText(name)
     await expect(page.locator('#studio canvas')).toHaveAccessibleName(new RegExp(name))

@@ -127,9 +127,9 @@ function badge(g: THREE.Group, m: Trim, model: Model) {
 }
 
 function controls(g: THREE.Group, m: Trim, model: Model) {
-  const h = ['huracan', 'c8', 'f296'].includes(model)
+  const h = ['huracan', 'c8', 'f296', 'nova', 'vela'].includes(model)
     ? 0.073
-    : ['amg', 'm720', 'r8'].includes(model)
+    : ['amg', 'm720', 'r8', 'orion'].includes(model)
       ? 0.061
       : 0.054
   const half: Vertex[] = [
@@ -228,7 +228,7 @@ function controls(g: THREE.Group, m: Trim, model: Model) {
     screw(g, m, [0.035 * s, -0.061, 0.014])
     rod(g, m.black, [0.052 * s, -0.083, -0.005], [0, -0.089, -0.004], 0.011)
   }
-  if (['amg', 'gt3r', 'gtr', 'vantage', 'mustang', 'rcf'].includes(model)) {
+  if (['amg', 'gt3r', 'gtr', 'vantage', 'mustang', 'rcf', 'lyra'].includes(model)) {
     // Offset the upper rim toward the driver to leave the fixed dash readable.
     const y = model === 'amg' || model === 'vantage' ? 0.04 : 0.049
     const crown: XYZ[] = [

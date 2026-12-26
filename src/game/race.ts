@@ -51,6 +51,10 @@ function driver(id: number, model: Model, rules: Rules, sky: Conditions, human: 
     yaw: 0,
     steer: 0,
     spin: 0,
+    rearSpin: 0,
+    frontLock: 0,
+    rearLock: 0,
+    wheelspin: 0,
     braking: false,
     jolt: 0,
     skid: 0,
@@ -264,6 +268,7 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
       car.speed = Math.max(0, car.speed - 22 * dt)
       car.coast += car.speed * dt
       car.spin += car.speed * dt
+      car.rearSpin += car.speed * dt
       car.yaw = smooth(car.yaw, 0, 5, dt)
       car.steer = smooth(car.steer, 0, 6, dt)
       car.rack = smooth(car.rack, 0, 6, dt)

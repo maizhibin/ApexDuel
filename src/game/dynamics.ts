@@ -52,6 +52,13 @@ function tyre(slipAngle: number, limit: number, drive: number, stiffness: number
   return available * Math.tanh((slipAngle * stiffness) / available)
 }
 
+// A saturated contact patch takes time to start sliding and to roll freely
+// again. Use the same fixed physics clock as the pedal and steering filters.
+function sliding(previous: number, target: number, dt: number) {
+  const next = smooth(previous, clamp(target, 0, 1), target > previous ? 24 : 17, dt)
+  return next < 0.001 ? 0 : next
+}
+
 // The stick already supplies intermediate angles. Filter it at the simulation
 // rate, not the display rate. Keep full lock, with finer corrections at speed
 // and a quicker path back through centre when catching the rear.
@@ -147,14 +154,50 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
     fxRear = 0
   car.abs = 0
   car.tc = 0
-  if (braking) {
+  const manualBrake = !car.kit.abs && braking && v > 0
+  const manualPower = !car.kit.tcs && pedal > 0 && v >= 0
+  if (!manualBrake && (car.frontLock || car.rearLock)) {
+    car.frontLock = v > 0 ? sliding(car.frontLock, 0, dt) : 0
+    car.rearLock = v > 0 ? sliding(car.rearLock, 0, dt) : 0
+  }
+  if (!manualPower && car.wheelspin) {
+    car.wheelspin = braking || v < 0 ? 0 : sliding(car.wheelspin, 0, dt)
+  }
+  // Manual inputs compete with cornering for the remaining grip. Loose
+  // surfaces also widen the difference between peak and sliding friction.
+  const corner = manualBrake || manualPower ? clamp(car.lateral / normal, -1, 1) : 0
+  const loose = 1 - s.grip / vehicles[car.model].grip
+  if (manualBrake) {
+    // Mechanical brake torque stays available even on ice. Bias the two
+    // axles slightly forwards and allow either to exceed its own limit.
+    const requested = -pedal * brakeForce(vehicles[car.model], squared)
+    const front = requested * (frontLoad + 0.028)
+    const rear = requested - front
+    const reserve = Math.sqrt(1 - 0.54 * corner ** 2)
+    const moving = clamp((speed - 1) / 4, 0, 1)
+    car.frontLock = sliding(car.frontLock, (front / (frontLimit * reserve) - 1) * 6 * moving, dt)
+    car.rearLock = sliding(car.rearLock, (rear / (rearLimit * reserve) - 1) * 6 * moving, dt)
+    const loss = 0.22 + loose * 0.25
+    fxFront = -Math.min(front, frontLimit * (1 - loss * car.frontLock))
+    fxRear = -Math.min(rear, rearLimit * (1 - loss * car.rearLock))
+  } else if (braking) {
     // Scale pressure over the whole usable stroke, even on snow. ABS leaves
     // some steering authority at the limit and reports intervention to the pad.
     const brakes = brakeForce(s, squared)
     const target = Math.min(brakes, normal * 0.946) * Math.abs(pedal)
     fxFront = -dir * Math.min(target * frontLoad, frontLimit * 0.95)
     fxRear = -dir * Math.min(target * (1 - frontLoad), rearLimit * 0.94)
-    car.abs = clamp(((brakes * Math.abs(pedal) - normal * (0.946 - dirt * 0.68)) / normal) * 4, 0, 1)
+    if (car.kit.abs)
+      car.abs = clamp(((brakes * Math.abs(pedal) - normal * (0.946 - dirt * 0.68)) / normal) * 4, 0, 1)
+  } else if (manualPower) {
+    // This drivetrain applies torque to the rear axle. Uncontrolled spin
+    // can raise engine and wheel speeds without accelerating the chassis.
+    const requested = throttle * engine
+    const capacity = rearLimit * traction
+    const reserve = Math.sqrt(1 - 0.8 * corner ** 2)
+    car.wheelspin = sliding(car.wheelspin, (requested / (capacity * reserve) - 1) * 2.4, dt)
+    fxRear = Math.min(requested, capacity * (1 - (0.16 + 0.25 * loose) * car.wheelspin))
+    car.rpm = Math.max(car.rpm, coupled + (1 - coupled) * 0.9 * car.wheelspin)
   } else {
     const requested = maintain
       ? clamp((cruise - v) * 3 + resistance + slope, 0, engine * 0.78)
@@ -167,7 +210,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
       -rearLimit * 0.84,
       rearLimit * (0.96 - (0.36 - 0.29 * drift) * tc) * traction,
     )
-    car.tc = clamp((requested - fxRear) / Math.max(1, rearLimit), 0, 1)
+    if (car.kit.tcs) car.tc = clamp((requested - fxRear) / Math.max(1, rearLimit), 0, 1)
     if (maintain) car.throttle = fxRear / engine
   }
   const scale = 1 / (1 - car.offset * section.bend)
@@ -193,13 +236,11 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   car.rack = smooth(car.rack, clamp(targetAngle, -turnLock, turnLock), 22, dt)
   const slipFront = car.rack * dir - Math.atan2(car.slip + a * car.yawRate, Math.max(speed, 8))
   const slipRear = -Math.atan2(car.slip - b * car.yawRate, Math.max(speed, 8))
-  const fyFront = tyre(slipFront, frontLimit, fxFront, normal * frontLoad * 11.5)
-  const fyRear = tyre(
-    slipRear,
-    rearLimit,
-    fxRear / traction,
-    normal * (1 - frontLoad) * (12.5 - 4.2 * drift),
-  )
+  const fyFront =
+    tyre(slipFront, frontLimit, fxFront, normal * frontLoad * 11.5) * (1 - 0.97 * car.frontLock)
+  const fyRear =
+    tyre(slipRear, rearLimit, fxRear / traction, normal * (1 - frontLoad) * (12.5 - 4.2 * drift)) *
+    (1 - Math.max(0.97 * car.rearLock, 0.73 * car.wheelspin))
   const lateral = fyFront + fyRear
   const angular = (a * fyFront - b * fyRear) / yawInertia(car)
   const yawDamping = clamp((Math.abs(car.slip) - 1.8) * 1.3, 0, 6) + 0.32
@@ -231,9 +272,8 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const lateralSpeed = car.speed * Math.sin(car.yaw) + car.slip * Math.cos(car.yaw)
   car.offset += lateralSpeed * dt
   car.distance += dt * (car.speed * Math.cos(car.yaw) - car.slip * Math.sin(car.yaw)) * scale
-  car.skid =
-    clamp((Math.max(Math.abs(slipRear), Math.abs(slipFront)) - 0.083) * 6, 0, 1) *
-    clamp(speed / 12, 0, 1)
+  const sideways = clamp((Math.max(Math.abs(slipRear), Math.abs(slipFront)) - 0.083) * 6, 0, 1)
+  car.skid = Math.max(sideways * clamp(speed / 12, 0, 1), car.frontLock, car.rearLock, car.wheelspin)
   car.dirt = dirt
   if (edge) car.jolt = Math.max(car.jolt, speed * 0.003)
   if (Math.abs(car.offset) > wallLimit(car)) {
@@ -249,5 +289,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
     }
     car.offset = side * wallLimit(car)
   }
-  car.spin += car.speed * dt
+  const freeSpin = car.wheelspin * Math.max(0, s.shifts[index] - speed) * 0.9
+  car.spin += car.speed * (1 - car.frontLock) * dt
+  car.rearSpin += (car.speed * (1 - car.rearLock) + freeSpin) * dt
 }

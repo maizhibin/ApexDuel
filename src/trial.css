@@ -104,6 +104,13 @@ body[data-trial] dialog:is([data-mode="record"], [data-mode="result"]) {
   letter-spacing: 0.1em;
   color: var(--muted);
 }
+.trial-report header .trial-aids {
+  display: block;
+  color: #ffcf90;
+  letter-spacing: normal;
+  font: 650 12px / 1.2 var(--display);
+  white-space: nowrap;
+}
 dialog[data-mode="record"] .trial-report header {
   margin-right: 44px;
 }
@@ -279,6 +286,9 @@ dialog[data-mode="record"] .trial-report header {
   }
 }
 @media (max-width: 374px) {
+  .trial-report header:has(.trial-aids) svg {
+    display: none;
+  }
   .trial-report header span {
     display: none;
   }

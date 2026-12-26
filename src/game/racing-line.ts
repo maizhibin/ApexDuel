@@ -1,6 +1,6 @@
 import { asphaltEdge, type Circuit, clamp, mix, slopeAcceleration, wrap } from './circuit.ts'
 import type { Car } from './race.ts'
-import { brakeForce, speedInBend, tyreGrip, type Vehicle } from './vehicles.ts'
+import { brakeForce, speedInBend, tyreGrip, type Vehicle, vehicles } from './vehicles.ts'
 
 // Fit the entire lap at once. A turn's exit is also the next turn's approach.
 // Vary lateral offsets at 7 m knots, leaving room for the body and a correction.
@@ -104,7 +104,13 @@ const margins = {
 
 // Work backwards from each corner's sustainable speed. Split braking and
 // cornering across the same friction circle as the game's tyre model.
-function speedProfile(line: Line, step: number, spec: Vehicle, margin: typeof margins.lift) {
+function speedProfile(
+  line: Line,
+  step: number,
+  spec: Vehicle,
+  margin: typeof margins.lift,
+  reserve: number,
+) {
   const n = line.length
   // Leave headroom for slipstreaming. Reaching top speed on the straight
   // alone is never a reason to brake.
@@ -120,7 +126,7 @@ function speedProfile(line: Line, step: number, spec: Vehicle, margin: typeof ma
     const available = Math.sqrt(Math.max(0, load * load - side * side))
     // Gravity changes the stopping distance even while coasting. Reuse
     // the projection for both cues and every tyre or weather profile.
-    const braking = margin.braking * Math.min(brakeForce(spec, v2), available)
+    const braking = reserve * margin.braking * Math.min(brakeForce(spec, v2), available)
     const decel = Math.max(0, braking + line[i].slope)
     limits[i] = Math.min(limits[i], Math.sqrt(v2 + 2 * decel * line[i].ds))
   }
@@ -139,16 +145,26 @@ function speedProfile(line: Line, step: number, spec: Vehicle, margin: typeof ma
   return plan
 }
 
+type Plan = { lift: Float32Array; brake: Float32Array }
+type Driver = Pick<Car, 'distance' | 'speed' | 'spec'> & Partial<Pick<Car, 'kit' | 'model'>>
 function build(circuit: Circuit) {
   const path = describeLine(circuit)
   const lastBend = circuit.samples.findLastIndex((p) => Math.abs(p.bend) > 0.001)
-  const profiles = new WeakMap<Vehicle, { lift: Float32Array; brake: Float32Array }>()
-  function forCar(car: Pick<Car, 'distance' | 'speed' | 'spec'>, remaining = Infinity) {
+  const assisted = new WeakMap<Vehicle, Plan>()
+  const manual = new WeakMap<Vehicle, Plan>()
+  function forCar(car: Driver, remaining = Infinity) {
+    // Two drivers on dry slicks can share the same spec but different ABS settings.
+    const base = car.kit?.abs === false && car.model ? vehicles[car.model] : undefined
+    const profiles = base ? manual : assisted
     let plan = profiles.get(car.spec)
     if (!plan) {
+      // Extra stopping distance under sustained lock, calibrated against
+      // full-pressure braking on dry, wet and snowy approaches. Keep the
+      // same apex and reaction margins for drivers who can feather the brake.
+      const reserve = base ? 0.95 - 0.21 * Math.sqrt(Math.max(0, 1 - car.spec.grip / base.grip)) : 1
       plan = {
-        lift: speedProfile(path, circuit.step, car.spec, margins.lift),
-        brake: speedProfile(path, circuit.step, car.spec, margins.brake),
+        lift: speedProfile(path, circuit.step, car.spec, margins.lift, reserve),
+        brake: speedProfile(path, circuit.step, car.spec, margins.brake, reserve),
       }
       profiles.set(car.spec, plan)
     }

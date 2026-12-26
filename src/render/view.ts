@@ -255,7 +255,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       for (const [i, wheel] of model.wheels.entries()) {
         const front = i % 2 === 0
         wheel.rotation.set(
-          -car.spin / wheel.position.y,
+          -(front ? car.spin : car.rearSpin) / wheel.position.y,
           front ? -wheelAngle(car.rack, car.spec, Math.sign(wheel.position.x)) : 0,
           0,
           'YXZ',

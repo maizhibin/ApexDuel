@@ -14,7 +14,7 @@ import {
   standings,
 } from '../game/race.ts'
 import { type Cue, racingLine, turnCue } from '../game/racing-line.ts'
-import { compounds, timeNames, weatherNames } from '../game/setup.ts'
+import { assistLabel, compounds, timeNames, weatherNames } from '../game/setup.ts'
 import { ghostPose } from '../game/trial.ts'
 import { difficulties, teams } from '../game/vehicles.ts'
 import { type Icon, icon } from './icons.ts'
@@ -114,7 +114,7 @@ function playerPanel(id: Player) {
         <div class="lap"><span class="lap-label">LAP</span><b class="current">1</b><span class="slash">/</span><b class="total">3</b></div>
       </div>
       <button type="button" class="camera-switch" id="camera-${id}"></button>
-      <div class="setup-tag" hidden><span class="tyre-badge"></span><span class="lamp-indicator" hidden>${icon('lamp')}</span></div>
+      <div class="setup-tag" hidden><span class="tyre-badge"></span><span class="lamp-indicator" hidden>${icon('lamp')}</span><span class="aid-badge"></span></div>
       <div class="clock"><button type="button" id="lamp-${id}" class="light-toggle" aria-label="P${id + 1} 头灯" aria-keyshortcuts="${id === 0 ? 'H' : 'J'}">${icon('lamp')}</button><time>00:00.000</time></div>
       ${id === 0 ? `<button type="button" id="ai-settings" aria-haspopup="dialog">${icon('tune')}<span></span>${icon('more')}</button>` : ''}
     </div>
@@ -165,10 +165,14 @@ function playerNodes(id: Player) {
     speed: find('.speed'),
     gear: find('.gear'),
     feedback: find('.feedback'),
+    assist: '',
+    assistUntil: 0,
+    warning: false,
     lamps: find('.lamp-indicator'),
     toggle: find('.light-toggle'),
     tag: find('.setup-tag'),
     tyre: find('.tyre-badge'),
+    aids: find('.aid-badge'),
     turn: find('.turn'),
     cue: 'clear' as Cue,
     bars: [...panel.querySelectorAll('.revs i')],
@@ -205,7 +209,12 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
     panel.toggle.title = `${car.lights ? '关闭' : '开启'}头灯 (${car.id === 0 ? 'H' : 'J'})`
   }
   panel.tag.hidden =
-    race.phase !== 'grid' || (!car.lights && car.kit.tyre === 'slick' && race.rules.weather === 'clear')
+    race.phase !== 'grid' ||
+    (!car.lights &&
+      car.kit.abs &&
+      car.kit.tcs &&
+      car.kit.tyre === 'slick' &&
+      race.rules.weather === 'clear')
   text(panel.current, String(Math.min(car.lapTimes.length + 1, race.laps)))
   const progress =
     car.finish === null ? clamp(car.distance / race.circuit.length - car.lapTimes.length, 0, 1) : 1
@@ -225,17 +234,40 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
         : `第 ${gap > 0 ? 1 : 2} 名${delta > 1 ? ` · ${Math.round(delta)} m` : ''}`
   text(panel.position, place)
   let notice = ''
-  if (racing) {
+  if (!racing) panel.assistUntil = 0
+  else {
+    // A short intervention, especially on launch, can last less than one
+    // visible shift light. Hold it on the same clock as the simulation.
+    const lock = Math.max(car.frontLock, car.rearLock) > 0.24
+    const spin = car.wheelspin > 0.17 || (car.wheelspin > 0.08 && Math.abs(car.slip) > 1.5)
+    const cue = lock
+      ? '抱死 · 松刹车'
+      : spin
+        ? '空转 · 收油'
+        : car.abs > 0.1
+          ? 'ABS 介入'
+          : car.tc > 0.12
+            ? 'TCS 介入'
+            : ''
+    if (cue) {
+      panel.assist = cue
+      panel.assistUntil = race.elapsed + 0.4
+      panel.warning = lock || spin
+    }
     const deadline = finishDeadline(race)
     if (car.finish !== null) notice = placeIndex === 0 ? '率先冲线！' : `第 ${placeIndex + 1} 名冲线`
     else if (Number.isFinite(deadline)) notice = `冲线倒计时  ${Math.ceil(deadline - race.elapsed)} s`
     else if (car.speed < -0.45) notice = '正在倒车'
     else if (car.lastCrossing > 0 && race.elapsed - car.lastCrossing < 2.7) {
       notice = `第 ${car.lapTimes.length} 圈  ${formatTime(car.lapTimes.at(-1) ?? 0)}`
-    } else if (car.draft > 0.36 && keys.gas) notice = '尾流跟车'
+    } else if (race.elapsed < panel.assistUntil) notice = panel.assist
+    else if (car.draft > 0.36 && keys.gas) notice = '尾流跟车'
     else if (car.cruising && !keys.gas && car.speed < car.kit.cruise + 0.4)
       notice = `巡航  ${Math.round(car.kit.cruise * 3.6)} km/h`
   }
+  const assist = !!notice && notice === panel.assist
+  panel.feedback.classList.toggle('assist', assist)
+  panel.feedback.classList.toggle('warning', assist && panel.warning)
   panel.feedback.hidden = !notice
   text(panel.feedback, notice)
   let direction = ''
@@ -338,6 +370,7 @@ export function makeHUD() {
         if (label) text(label, car.model === 'huracan' ? 'Huracán GT3 EVO2' : car.spec.name)
         const rubber = compounds[car.kit.tyre].name
         panel.tyre.textContent = rubber
+        panel.aids.textContent = assistLabel(car.kit)
         panel.tyre.dataset.code = compounds[car.kit.tyre].code
         panel.tyre.style.setProperty('--rubber', compounds[car.kit.tyre].color)
         const finish = `${paints[car.paint].name} · ${patterns[car.pattern].name}`

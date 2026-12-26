@@ -1,5 +1,5 @@
 import { formatTime, type Race } from '../game/race.ts'
-import { timeNames, weatherNames } from '../game/setup.ts'
+import { assistLabel, timeNames, weatherNames } from '../game/setup.ts'
 import { isRecord, type RecordLap, type Trial, timeDelta } from '../game/trial.ts'
 import { icon } from './icons.ts'
 
@@ -43,8 +43,10 @@ export function trialPanel(race: Race, map: string) {
   const headline = !result ? '我的纪录' : !best ? '首次完赛' : record ? '刷新个人纪录' : '计时完成'
   const delta = result && best ? result.time - best.time : undefined
   const { weather, time } = race.rules
+  const aids = assistLabel(race.cars[0].kit)
   return `<div class="trial-report">
-    <header>${icon(record ? 'trophy' : 'timer')}<h2 id="modal-title">${headline}</h2><span>TIME TRIAL</span></header>
+    <header>${icon(record ? 'trophy' : 'timer')}<h2 id="modal-title">${headline}</h2>
+      ${aids ? `<span class="trial-aids">${aids}</span>` : '<span>TIME TRIAL</span>'}</header>
     <section class="timing-card">
       <div><div class="trial-location">${race.circuit.name} · ${race.circuit.reversed ? '反向' : '正向'}</div>
       <div class="trial-equipment">${race.cars[0].spec.name}　${weatherNames[weather]} · ${timeNames[time]}</div>
@@ -61,7 +63,7 @@ export function trialPanel(race: Race, map: string) {
     }
     ${
       !result
-        ? `<p>同赛道、方向、车型、天气和时段共用一份纪录。调整轮胎或转向，再试试哪里能更快。</p>
+        ? `<p>纪录按赛道、方向、车型、天气、时段和 ABS / TCS 组合区分。更换轮胎后仍能挑战同一圈。</p>
     ${ghostOption(trial)}
     ${best && !trial.reference ? '<small>本地只保留了分段时间。刷新纪录后可重新生成影子车。</small>' : ''}`
         : record && !trial.persisted

@@ -3,11 +3,19 @@ import type { Car } from './race.ts'
 import type { Rules } from './vehicles.ts'
 
 // One independent standing-start record per car, direction and set of
-// conditions. Tyre and setup changes can be compared against the same run.
+// conditions. Retain the original key for standard assists and old saves.
+// Tyres, steering and speed tuning can still be compared against the same run.
 export function trialKey(circuit: Circuit, rules: Rules) {
-  return [circuit.name, circuit.reversed ? 'R' : 'F', rules.vehicles[0], rules.weather, rules.time].join(
-    '|',
-  )
+  const groups = [
+    circuit.name,
+    circuit.reversed ? 'R' : 'F',
+    rules.vehicles[0],
+    rules.weather,
+    rules.time,
+  ]
+  if (rules.setup[0].abs === false) groups.push('no-abs')
+  if (rules.setup[0].tcs === false) groups.push('no-tcs')
+  return groups.join('|')
 }
 
 export type RecordLap = {

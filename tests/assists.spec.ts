@@ -3,6 +3,24 @@ import { expect, type Page, test } from '@playwright/test'
 const ready = (page: Page) =>
   expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
 
+test('the garage shows the full snow launch time and updates it when TCS changes', async ({ page }) => {
+  await page.goto('/')
+  await ready(page)
+  await page.click('#setup')
+  await page.click('label:has(input[name=weather][value=snow])')
+  await page.click('#options .action')
+  await page.click('#garage-0')
+  await page.click('#tune')
+  await page.click('label:has(input[name=tyre][value=drift])')
+  const time = page.locator('#performance strong').nth(1)
+  const controlled = await time.innerText()
+  const tcs = page.getByRole('switch', { name: 'TCS 牵引力控制' })
+  await tcs.click()
+  await expect(time).toHaveText('33.83 秒')
+  await tcs.click()
+  await expect(time).toHaveText(controlled)
+})
+
 test.describe('touch controls for driving aids', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
   test('old garages retain their records, drivers save independent choices and reset restores the group', async ({

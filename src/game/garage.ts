@@ -19,7 +19,9 @@ export function measureSetup(model: Model, weather: Weather, setup: Setup) {
   const gas: Controls = { ...idleControls(), gas: true }
   const brake = { ...idleControls(), brake: true }
   let ticks = 0
-  while (start.speed < speed && ticks < 30 / timeStep) {
+  // With TCS off a drift tyre on snow can take over 34 s to reach 100.
+  // Keep a safety bound for the synchronous preview, never score a timeout.
+  while (start.speed < speed && ticks < 60 / timeStep) {
     // Keep even the slowest snow launch clear of the first corner.
     start.distance = grid
     // The benchmark driver uses the same sequential shifter as the player.
@@ -33,8 +35,8 @@ export function measureSetup(model: Model, weather: Weather, setup: Setup) {
   for (let i = 0; i < 15 / timeStep && stop.speed > 0; i++) drive(circuit, stop, brake, timeStep)
   return {
     target,
-    seconds: ticks * timeStep,
-    metres: stop.distance - grid,
+    seconds: start.speed >= speed ? ticks * timeStep : Infinity,
+    metres: stop.speed <= 0 ? stop.distance - grid : Infinity,
     lateralG: tyreGrip(start.spec, speed ** 2) / 9.81,
   }
 }

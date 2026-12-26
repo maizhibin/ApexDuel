@@ -139,11 +139,16 @@ export function vehicleInfo(spec: Vehicle, result: ReturnType<typeof measureSetu
   const { target, seconds, metres, lateralG } = result
   const stats: [string, string, number, string][] = [
     ['极速', `${Math.round(spec.top * 3.6)} km/h`, spec.top / 100, '最高车速'],
-    [`0–${target}`, `${seconds.toFixed(2)} 秒`, target / 50 / seconds, `起步至 ${target} km/h 的时间`],
+    [
+      `0–${target}`,
+      Number.isFinite(seconds) ? `${seconds.toFixed(2)} 秒` : '未达速',
+      target / 50 / seconds,
+      `起步至 ${target} km/h 的时间`,
+    ],
     ['过弯', `${lateralG.toFixed(2)} g`, lateralG / 2.65, `${target} km/h 时的理论横向抓地力`],
     [
       `${target}–0`,
-      `${metres.toFixed(1)} 米`,
+      Number.isFinite(metres) ? `${metres.toFixed(1)} 米` : '未刹停',
       (16 * (target / 100) ** 2) / metres,
       `从 ${target} km/h 刹停的距离`,
     ],

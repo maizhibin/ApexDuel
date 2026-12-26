@@ -134,8 +134,12 @@ body[data-replay] #dialog::backdrop,
 #replay-finish {
   color: var(--yellow);
 }
-#replay-hide {
+#replay-photo {
   margin-left: auto;
+  color: var(--yellow);
+  padding: 0 0.9em;
+}
+#replay-hide {
   width: var(--button);
   flex: none;
 }
@@ -310,6 +314,14 @@ body:not([data-pad-nav]) .replay-keys span:last-child,
   }
 }
 @media (max-width: 660px), (max-height: 510px) {
+  #replay-photo {
+    width: var(--button);
+    flex: none;
+    padding: 0;
+  }
+  #replay-photo span {
+    display: none;
+  }
   .replay-keys,
   #replay-clock {
     display: none;
@@ -348,6 +360,15 @@ body:not([data-pad-nav]) .replay-keys span:last-child,
   }
 }
 @media (max-width: 420px) {
+  #replay-close {
+    font-size: 0;
+    width: var(--button);
+    flex: none;
+    gap: 0;
+  }
+  #replay-close svg {
+    width: 18px;
+  }
   .replay-course {
     display: none;
   }

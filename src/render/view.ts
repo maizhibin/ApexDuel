@@ -414,7 +414,10 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       let next = 0
       for (let j = 0; j < models.length; j++) {
         const other = models[j].group
+        // Keep the entire photo composition at full detail on both the
+        // small preview and the print, even when the subject is an AI.
         const small =
+          !shot?.photo &&
           j !== id &&
           other.visible &&
           farCar(
@@ -445,5 +448,20 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     measured = race
     return renderer.info.render
   }
-  return { resize, draw, preview, cancelPreview }
+  // Re-render only on shutter press. Copy the default framebuffer while
+  // it is valid, before restoring the live size in this same browser task.
+  // No persistent render target or preserveDrawingBuffer on racing frames.
+  function capture(race: Race, shot: Shot, output: CanvasRenderingContext2D) {
+    try {
+      w = output.canvas.width
+      h = output.canvas.height
+      renderer.setSize(w, h, false)
+      draw(race, [], false, false, shot)
+      output.drawImage(canvas, 0, 0)
+    } finally {
+      resize()
+      draw(race, [], false, false, shot)
+    }
+  }
+  return { resize, draw, capture, preview, cancelPreview }
 }

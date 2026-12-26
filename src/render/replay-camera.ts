@@ -1,9 +1,10 @@
 import type { PerspectiveCamera } from 'three'
 import { barrier, clamp } from '../game/circuit.ts'
 import type { Race } from '../game/race.ts'
+import { type Orbit, photoCamera } from './photo-camera.ts'
 
 export const angles = ['trackside', 'follow', 'aerial', 'front'] as const
-export type Shot = { driver: number; angle: (typeof angles)[number] }
+export type Shot = { driver: number; angle: (typeof angles)[number]; photo?: Orbit }
 type RoadPoint = ReturnType<Race['circuit']['at']>
 
 // Fixed broadcast stations pan with the subject. Use closer spacing on
@@ -54,9 +55,10 @@ function clearance(race: Race, driver: number, eye: RoadPoint, target: RoadPoint
 export function replayCamera(
   cam: PerspectiveCamera,
   race: Race,
-  { driver, angle }: Shot,
+  { driver, angle, photo }: Shot,
   aspect: number,
 ) {
+  if (photo) return photoCamera(cam, race, driver, photo, aspect)
   const car = race.cars[driver]
   const { at } = race.circuit
   const distance = car.distance + car.coast

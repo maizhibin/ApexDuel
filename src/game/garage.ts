@@ -1,0 +1,36 @@
+import { circuits, grid } from './circuit.ts'
+import { drive } from './dynamics.ts'
+import { idleControls, makeRace, timeStep } from './race.ts'
+import type { Setup, Weather } from './setup.ts'
+import { defaults, type Model, tyreGrip } from './vehicles.ts'
+
+// Independent standing start and braking tests on the same level straight.
+// Freeze the weather at the grid so changing tyres compares like with like.
+export function measureSetup(model: Model, weather: Weather, setup: Setup) {
+  const circuit = circuits[0]
+  const [start, stop] = makeRace(circuit, 1, {
+    ...defaults,
+    weather,
+    vehicles: [model, model],
+    setup: [setup, setup],
+  }).cars
+  const target = start.kit.limit < 100 / 3.6 ? 80 : 100
+  const speed = target / 3.6
+  const gas = { ...idleControls(), gas: true }
+  const brake = { ...idleControls(), brake: true }
+  let ticks = 0
+  while (start.speed < speed && ticks < 30 / timeStep) {
+    // Keep even the slowest snow launch clear of the first corner.
+    start.distance = grid
+    drive(circuit, start, gas, timeStep)
+    ticks++
+  }
+  stop.speed = speed
+  for (let i = 0; i < 15 / timeStep && stop.speed > 0; i++) drive(circuit, stop, brake, timeStep)
+  return {
+    target,
+    seconds: ticks * timeStep,
+    metres: stop.distance - grid,
+    lateralG: tyreGrip(start.spec, speed ** 2) / 9.81,
+  }
+}

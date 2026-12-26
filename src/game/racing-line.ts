@@ -7,7 +7,7 @@ import { brakeForce, speedInBend, tyreGrip, type Vehicle } from './vehicles.ts'
 function fitLine(circuit: Circuit) {
   const n = Math.round(circuit.length / 7)
   const h = circuit.length / n
-  const edge = asphaltEdge - 3.15
+  const edge = asphaltEdge - 3.8
   const knots = Array.from({ length: n }, (_, i) => circuit.at(h * i))
   const bend = knots.map(({ x, z, tx, tz }, i) => {
     const a = knots[wrap(i - 1, n)]
@@ -89,7 +89,7 @@ function speedProfile(line: Line, step: number, spec: Vehicle, margin: typeof ma
   const n = line.length
   // Leave headroom for slipstreaming. Reaching top speed on the straight
   // alone is never a reason to brake.
-  const free = spec.top * 1.3
+  const free = Math.max(90, spec.top * 1.3)
   const limits = line.map(({ bend }) => speedInBend(spec, bend, margin.grip, free))
   // Two passes carry the next braking zone over the lap seam.
   for (let j = 2 * n - 1; j >= 0; j--) {
@@ -114,7 +114,7 @@ function speedProfile(line: Line, step: number, spec: Vehicle, margin: typeof ma
 function build(circuit: Circuit) {
   const path = describeLine(circuit)
   const lastBend = circuit.samples.findLastIndex((p) => Math.abs(p.bend) > 0.001)
-  const profiles = new Map<Vehicle, { lift: number[]; brake: number[] }>()
+  const profiles = new WeakMap<Vehicle, { lift: number[]; brake: number[] }>()
   function forCar(car: Pick<Car, 'distance' | 'speed' | 'spec'>, remaining = Infinity) {
     let plan = profiles.get(car.spec)
     if (!plan) {

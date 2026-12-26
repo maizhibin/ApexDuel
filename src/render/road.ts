@@ -314,9 +314,10 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
     }
   }
   b.addTo(parent)
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(2000, 2000),
-    new THREE.MeshBasicMaterial({ map: mat.grass.map }),
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), mat.grass)
+  ground.geometry.setAttribute(
+    'color',
+    new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3),
   )
   ground.rotation.x = -Math.PI / 2
   ground.position.set(240, -0.06, 10)

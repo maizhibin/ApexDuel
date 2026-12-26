@@ -612,15 +612,242 @@ test('split-screen can add four AI without losing either control set or mixing s
   expect(errors).toEqual([])
 })
 
+function selectOption(page: Page, name: string, value: string) {
+  return page.locator(`label:has(input[name="${name}"][value="${value}"])`).click()
+}
+
+test('each driver can preview, cancel, save and reset tyres, light modes and limits', async ({
+  page,
+}) => {
+  test.setTimeout(60000)
+  await page.setViewportSize({ width: 1180, height: 740 })
+  await load(page)
+  await page.click('#garage-0')
+  await expect(page.locator('#performance strong').nth(1)).toHaveText('3.04 秒')
+  await selectOption(page, 'vehicle', 'amg')
+  await page.click('#tune')
+  const studio = page.locator('#studio canvas')
+  const initial = await studio.screenshot()
+  await selectOption(page, 'tyre', 'sport')
+  await selectOption(page, 'lamps', 'on')
+  await page.locator('#lock').press('End')
+  await page.locator('#minimum').fill('140')
+  await page.locator('#maximum').press('Home')
+  await expect(page.locator('#maximum')).toHaveValue('80')
+  await expect(page.locator('#performance strong').first()).toHaveText('80 km/h')
+  await expect(page.locator('#performance')).toContainText('80–0')
+  await expect(page.locator('#minimum')).toHaveValue('75')
+  await expect(page.locator('#lock')).toHaveValue('40')
+  expect(await changedFraction(page, initial, await studio.screenshot())).toBeGreaterThan(0.006)
+  await page.click('#garage-options .action')
+  await expect(page.locator('#garage-0')).toHaveAccessibleName(/Mercedes-AMG GT3.*加速纹路胎/)
+  await expect(page.locator('#garage-1')).toHaveAccessibleName(/竞速光头胎/)
+  await page.click('#garage-1')
+  await page.click('#tune')
+  await selectOption(page, 'tyre', 'winter')
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await status(page, 'grid')
+  await expect(page.locator('#garage-0')).toHaveAccessibleName(/Mercedes-AMG GT3.*加速纹路胎/)
+  await expect(page.locator('#garage-1')).toHaveAccessibleName(/竞速光头胎/)
+  await page.click('#garage-0')
+  await page.click('#tune')
+  await expect(page.locator('#lock')).toHaveValue('40')
+  await expect(page.locator('#minimum')).toHaveValue('75')
+  await expect(page.locator('input[name=lamps]:checked')).toHaveValue('on')
+  await page.click('[data-cmd=reset]')
+  await expect(page.locator('#minimum')).toHaveValue('0')
+  await expect(page.locator('#maximum')).toHaveValue('292')
+  await expect(page.locator('#lock')).toHaveValue('32')
+  await page.click('#garage-options .action')
+  await expect(page.locator('#garage-0')).toHaveAccessibleName(/竞速光头胎/)
+})
+
+test('night headlights illuminate the road independently and can return to auto at pause', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await load(page)
+  await page.click('#setup')
+  await selectOption(page, 'time', 'night')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#setup')).toHaveAccessibleName(/晴天 · 白天/)
+  await page.click('#setup')
+  await selectOption(page, 'time', 'night')
+  await page.click('#options .action')
+  await expect(page.locator('.light-toggle[aria-pressed=true]')).toHaveCount(2)
+  const road = () => page.screenshot({ clip: { x: 104, y: 344, width: 388, height: 60 } })
+  const on = await road()
+  await page.keyboard.press('j')
+  await expect(page.locator('#lamp-1')).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('h')
+  await expect(page.locator('#lamp-0')).toHaveAttribute('aria-pressed', 'false')
+  expect(await changedFraction(page, on, await road())).toBeGreaterThan(0.35)
+  await page.click('#start')
+  await page.keyboard.press('Escape')
+  await page.locator('.lamp-settings select').first().selectOption('auto')
+  await page.click('.pause-list .action')
+  await expect(page.locator('#lamp-0')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#lamp-1')).toHaveAttribute('aria-pressed', 'false')
+  await page.click('#lamp-1')
+  await expect(page.locator('#lamp-1')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('showers switch automatic lights with the track, respect a manual override and freeze on pause', async ({
+  page,
+}) => {
+  test.setTimeout(60000)
+  await page.setViewportSize({ width: 904, height: 570 })
+  await page.clock.install({ time: new Date(2026, 0, 1) })
+  await page.clock.pauseAt(new Date(2026, 0, 1, 0, 0, 2))
+  await load(page)
+  await page.click('#setup')
+  await selectOption(page, 'weather', 'showers')
+  await page.click('#options .action')
+  await page.keyboard.press('j')
+  await page.keyboard.press('j')
+  const automatic = page.locator('#lamp-0')
+  const manual = page.locator('#lamp-1')
+  await expect(automatic).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Space')
+  const advance = async (seconds: number) => {
+    for (let i = 0; i < seconds * 4; i++) await page.clock.fastForward(250)
+  }
+  await advance(16)
+  await expect(automatic).toHaveAttribute('aria-pressed', 'true')
+  await expect(manual).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Space')
+  const time = await page.locator('.p1 time').textContent()
+  await page.clock.fastForward(60000)
+  await page.keyboard.press('Space')
+  expect(await page.locator('.p1 time').textContent()).toBe(time)
+  await advance(32)
+  // Rain has stopped at 45 s, but the track is still soaked.
+  await expect(automatic).toHaveAttribute('aria-pressed', 'true')
+  await advance(15)
+  await expect(automatic).toHaveAttribute('aria-pressed', 'false')
+  await expect(manual).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('the offline game renders rain, snow and both cameras with the recommended compound', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.setTimeout(60000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (msg) => {
+    if (/shader error|feedback loop|INVALID_OPERATION/i.test(msg.text())) errors.push(msg.text())
+  })
+  await page.setViewportSize({ width: 1040, height: 670 })
+  if (browserName === 'webkit') await context.route(/^https?:/, (route) => route.abort())
+  else await context.setOffline(true)
+  await load(page, offline)
+  const course = () => page.screenshot({ clip: { x: 160, y: 199, width: 700, height: 166 } })
+  let before = await course()
+  for (const [weather, tyre] of [
+    ['rain', '全雨胎'],
+    ['snow', '雪地胎'],
+    ['showers', '加速纹路胎'],
+  ]) {
+    await page.click('#setup')
+    await selectOption(page, 'weather', weather)
+    await expect(page.locator('#forecast')).toContainText(tyre)
+    await page.click('#options .action')
+    await expect(page.locator('.tyre-badge')).toHaveText([tyre, tyre])
+    const next = await course()
+    expect(await changedFraction(page, before, next)).toBeGreaterThan(0.5)
+    before = next
+  }
+  await page.click('#solo')
+  await page.click('#setup')
+  await selectOption(page, 'weather', 'rain')
+  await selectOption(page, 'time', 'night')
+  await selectOption(page, 'opponents', '5')
+  await page.click('#options .action')
+  await page.click('#start')
+  await page.keyboard.down('w')
+  await status(page, 'racing')
+  await expect.poll(() => speed(page, 1)).toBeGreaterThan(10)
+  await page.keyboard.press('c')
+  await expect(page.locator('#panel-0')).toHaveAttribute('data-view', 'chase')
+  await page.keyboard.up('w')
+  expect(errors).toEqual([])
+})
+
+test('cruise holds the selected speed, a brake input releases it and the other lane stays independent', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 980, height: 630 })
+  await page.clock.install({ time: new Date(2026, 0, 1) })
+  await page.clock.pauseAt(new Date(2026, 0, 1, 0, 0, 2))
+  await load(page)
+  await page.click('#garage-0')
+  await page.click('#tune')
+  await page.locator('#maximum').fill('80')
+  await page.locator('#minimum').fill('60')
+  await page.click('#garage-options .action')
+  await page.keyboard.press('Space')
+  await page.keyboard.down('w')
+  await page.keyboard.down('ArrowUp')
+  for (let j = 0; j < 30; j++) await page.clock.fastForward(250)
+  expect(await speed(page, 1)).toBe(80)
+  expect(await speed(page, 2)).toBeGreaterThan(100)
+  await page.keyboard.up('w')
+  await page.keyboard.up('ArrowUp')
+  for (let j = 0; j < 13; j++) await page.clock.fastForward(250)
+  expect(await speed(page, 1)).toBe(60)
+  await page.keyboard.down('s')
+  for (let j = 0; j < 6; j++) await page.clock.fastForward(250)
+  await expect(page.locator('.p1 .gear')).toHaveText('R')
+  await page.keyboard.up('s')
+  for (let j = 0; j < 12; j++) await page.clock.fastForward(250)
+  expect(await speed(page, 1)).toBe(0)
+})
+
 test.describe('touchscreen', () => {
   test.use({ hasTouch: true })
+  test('tyre controls, ranges and confirm fit phone portrait and landscape', async ({ page }) => {
+    await load(page)
+    await page.locator('#garage-0').tap()
+    await page.locator('#tune').tap()
+    for (const [width, height] of [
+      [320, 480],
+      [320, 568],
+      [480, 320],
+      [568, 320],
+      [375, 667],
+      [812, 375],
+      [390, 844],
+      [1280, 720],
+    ]) {
+      await page.setViewportSize({ width, height })
+      const fits = await page.locator('dialog').evaluate((d) => {
+        const box = d.getBoundingClientRect()
+        return [...d.querySelectorAll('#tuning label,.slider,.action,#tune,.close')].every((el) => {
+          const r = el.getBoundingClientRect()
+          return (
+            r.width > 0 &&
+            r.top >= box.top &&
+            r.bottom <= box.bottom &&
+            r.left >= box.left &&
+            r.right <= box.right
+          )
+        })
+      })
+      expect(fits, `${width}×${height}`).toBe(true)
+    }
+  })
   test('the guide legend, switch and confirmation fit small screens without scrolling', async ({
     page,
   }) => {
     await load(page)
     await page.locator('#setup').tap()
     for (const [width, height] of [
+      [320, 480],
       [320, 568],
+      [480, 320],
       [568, 320],
       [360, 640],
       [1280, 720],
@@ -676,6 +903,11 @@ test.describe('touchscreen', () => {
   for (const mode of ['grid', 'racing'] as const) {
     test(`portrait and landscape controls stay clear of the ${mode} HUD`, async ({ page }) => {
       await load(page)
+      if (mode === 'grid') {
+        await page.keyboard.press('h')
+        await page.keyboard.press('j')
+        await expect(page.locator('.setup-tag:visible')).toHaveCount(2)
+      }
       if (mode === 'racing') await page.locator('#camera-1').tap()
       if (mode === 'racing') {
         await page.locator('#start').tap()
@@ -710,7 +942,7 @@ test.describe('touchscreen', () => {
             }
           }
           const selector =
-            '.camera-switch,.player[data-view="cockpit"] .mirror-space,.player .key,#start,.speedo,#setup,.lap-box,.clock,nav button,.brand,.modes,.car-pick,#ai-settings,#order,.position,.turn,.feedback,#map'
+            '.camera-switch,.setup-tag,.player[data-view="cockpit"] .mirror-space,.player .key,#start,.speedo,#setup,.lap-box,.clock,nav button,.brand,.modes,.car-pick,#ai-settings,#order,.position,.turn,.feedback,#map'
           const nodes = [...document.querySelectorAll(selector)].filter(
             (node) => node.getClientRects().length,
           )

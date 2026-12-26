@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { type Circuit, clamp } from '../game/circuit.ts'
+import { wheelAngle } from '../game/dynamics.ts'
 import type { Race } from '../game/race.ts'
+import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
 import { carModel, type Visual } from './cars.ts'
 import { cockpit } from './cockpit.ts'
@@ -8,6 +10,8 @@ import { carEffects } from './effects.ts'
 import { castCarShadows } from './finish.ts'
 import { disposeGroup } from './graphics.ts'
 import { addGuide } from './guide.ts'
+import { illumination } from './illumination.ts'
+import { precipitation } from './precipitation.ts'
 import { addRoad } from './road.ts'
 import { makeSky, reflections, surfaceMaterials } from './surfaces.ts'
 import { addVenue } from './venue.ts'
@@ -17,7 +21,7 @@ function world(circuit: Circuit, trees: THREE.Texture) {
   const mat = surfaceMaterials()
   addRoad(root, circuit, mat)
   const venue = addVenue(root, circuit, mat, trees)
-  return { root, circuit, guide: addGuide(root, circuit), ...venue }
+  return { root, circuit, mat, guide: addGuide(root, circuit), ...venue }
 }
 
 export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirrors: HTMLElement[]) {
@@ -35,13 +39,17 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     loader.loadAsync('./art/summits.webp'),
     loader.loadAsync('./art/trees.webp'),
   ])
-  scene.add(makeSky(sky))
+  const panorama = makeSky(sky)
+  scene.add(panorama)
   scene.fog = new THREE.FogExp2(0x95b8cc, 0.0031)
-  scene.add(new THREE.HemisphereLight(0xeaf6ff, 0x858394, 1.23))
+  const ambient = new THREE.HemisphereLight(0xeaf6ff, 0x858394, 1.23)
+  scene.add(ambient)
   const light = new THREE.DirectionalLight(0xfff6e6, 2.45)
   light.position.set(-5, 8, 3)
   scene.add(light)
   let course = world(circuit, trees)
+  const lighting = illumination(scene, panorama, light, ambient)
+  lighting.bind(course.root, circuit, course.mat)
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   scene.add(course.root)
   const env = reflections(renderer, scene)
@@ -66,6 +74,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
   groundShadow.renderOrder = 2
   scene.add(groundShadow)
   const effects = carEffects(scene)
+  const weather = precipitation(scene)
   const models: Visual[] = []
   const interiors: (ReturnType<typeof cockpit> | undefined)[] = []
   // Keep only the currently previewed candidate. The showroom borrows its
@@ -75,11 +84,12 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     if (candidate) disposeGroup(candidate.visual.group)
     candidate = undefined
   }
-  function preview(id: number, model: Model) {
-    if (candidate?.id === id && candidate.visual.model === model) return candidate.visual.group
+  function preview(id: number, model: Model, tyre: Tyre) {
+    if (candidate?.id === id && candidate.visual.model === model && candidate.visual.tyre === tyre)
+      return candidate.visual.group
     cancelPreview()
-    if (models[id]?.model === model) return models[id].group
-    const visual = carModel(id, model)
+    if (models[id]?.model === model && models[id].tyre === tyre) return models[id].group
+    const visual = carModel(id, model, tyre)
     castCarShadows(visual.group)
     candidate = { id, visual }
     return visual.group
@@ -99,14 +109,18 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       const last = models.pop()
       if (last) disposeGroup(last.group)
     }
-    for (const { id, model } of race.cars) {
-      if (models[id]?.model === model) continue
+    for (const {
+      id,
+      model,
+      kit: { tyre },
+    } of race.cars) {
+      if (models[id]?.model === model && models[id].tyre === tyre) continue
       if (models[id]) disposeGroup(models[id].group)
-      if (candidate?.id === id && candidate.visual.model === model) {
+      if (candidate?.id === id && candidate.visual.model === model && candidate.visual.tyre === tyre) {
         models[id] = candidate.visual
         candidate = undefined
       } else {
-        models[id] = carModel(id, model)
+        models[id] = carModel(id, model, tyre)
         castCarShadows(models[id].group)
       }
       scene.add(models[id].group)
@@ -134,10 +148,11 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       course.dispose()
       disposeGroup(course.root)
       course = world(race.circuit, trees)
+      lighting.bind(course.root, race.circuit, course.mat)
       scene.add(course.root)
       refresh = true
     }
-    if (refresh) {
+    if (lighting.update(race) || refresh) {
       for (const visual of models) visual.group.visible = false
       groundShadow.visible = false
       env.refresh()
@@ -146,8 +161,14 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     }
     if (!w || !h) return
     syncCars(race)
+    groundShadow.material.opacity = race.sky.night
+      ? 0.24
+      : 0.55 - 0.29 * (race.sky.snow ? 1 : race.sky.rain)
     for (const [id, seat] of interiors.entries()) {
-      if (seat && (id >= race.humans || seat.model !== race.cars[id].model)) {
+      if (
+        seat &&
+        (id >= race.humans || seat.model !== race.cars[id].model || seat.tyre !== race.cars[id].kit.tyre)
+      ) {
         seat.dispose()
         interiors[id] = undefined
       }
@@ -182,17 +203,23 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       model.frame.rotation.x = motion * clamp(car.accel * (gt ? 0.00132 : 0.00057), -0.023, 0.014)
       model.frame.position.y = shake * 0.016
       model.light.color.set(car.braking ? '#ffbf9d' : '#e50f26')
-      model.glow.material.opacity = car.braking ? 0.94 : 0.072
+      model.heads.visible = car.lights
+      model.glow.material.opacity = car.braking ? 0.94 : car.lights ? 0.44 : 0.072
       for (const [i, wheel] of model.wheels.entries()) {
         const front = i % 2 === 0
-        wheel.rotation.set(-car.spin / wheel.position.y, front ? -car.rack : 0, 0, 'YXZ')
+        wheel.rotation.set(
+          -car.spin / wheel.position.y,
+          front ? -wheelAngle(car.rack, car.spec, Math.sign(wheel.position.x)) : 0,
+          0,
+          'YXZ',
+        )
       }
       if (car.id >= race.humans) continue
       const cam = cameras[car.id]
       // Build a hidden driver's seat before the lights go out, so switching
       // while driving never has to generate the full cabin in one frame.
       if (race.phase === 'countdown' || onboard[car.id]) {
-        interiors[car.id] ??= cockpit(car.id, car.model, env.texture)
+        interiors[car.id] ??= cockpit(car.id, car.model, env.texture, car.kit.tyre)
       }
       const seat = interiors[car.id]
       if (!onboard[car.id]) active[car.id] = false
@@ -243,13 +270,18 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       groundShadow.position.copy(light.target.position)
       groundShadow.position.y = 0.034
       light.shadow.needsUpdate = true
+      lighting.focus(race, models, i)
       seat?.reflect(renderer, scene, race.elapsed)
+      lighting.reflect(renderer, cameras[i], pane, h)
       // Only the forward camera sees its driver's speed-dependent line.
       const driver = race.cars[i]
       if (showGuide && driver.finish === null && race.phase !== 'finished') {
         course.guide.show(driver, race.laps * race.circuit.length - driver.distance)
       }
+      weather.show(race, i, !reducedMotion.matches)
       renderer.render(scene, cameras[i])
+      weather.drops.visible = false
+      lighting.clearReflection()
       course.guide.mesh.visible = false
       seat?.draw(renderer)
     }

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { clamp } from '../game/circuit.ts'
 import type { Car, Race } from '../game/race.ts'
+import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
 import { closedCabin } from './dashboard.ts'
 import { castCarShadows } from './finish.ts'
@@ -27,7 +28,7 @@ function project(camera: THREE.PerspectiveCamera, aspect: number, focal: number)
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
 }
 
-export function cockpit(id: number, model: Model, environment: THREE.Texture) {
+export function cockpit(id: number, model: Model, environment: THREE.Texture, tyre: Tyre) {
   const seat = eye[model]
   const gt = model !== 'formula'
   // A separate depth buffer keeps the steering wheel close and sharp without
@@ -37,7 +38,8 @@ export function cockpit(id: number, model: Model, environment: THREE.Texture) {
   const sun = new THREE.DirectionalLight(0xfff6e7, gt ? 2.5 : 2.55)
   const fill = new THREE.DirectionalLight(0xddefff, 0.72)
   fill.position.set(-2, 3, 1)
-  room.add(new THREE.HemisphereLight(0xe1edff, 0x786353, gt ? 0.63 : 1.12), sun, fill)
+  const interiorLight = new THREE.HemisphereLight(0xe1edff, 0x786353, gt ? 0.63 : 1.12)
+  room.add(interiorLight, sun, fill)
   room.environment = environment
   const hands = new THREE.Group()
   const cabin = new THREE.Group()
@@ -47,7 +49,7 @@ export function cockpit(id: number, model: Model, environment: THREE.Texture) {
   const rear = new THREE.PerspectiveCamera(31, 512 / 144, 0.08, 260)
   const frame = gt
     ? closedCabin(cabin, materials, model, seat, mirror.texture)
-    : openCabin(cabin, materials, id, mirror.texture)
+    : openCabin(cabin, materials, id, mirror.texture, tyre)
   cabin.add(hands)
   const steer = steering(hands, materials, model)
   const display = instruments(hands, materials, model)
@@ -112,13 +114,21 @@ export function cockpit(id: number, model: Model, environment: THREE.Texture) {
     lens.rotation.set(-tilt * 0.54, -glance, -0.54 * lateral, 'YXZ')
     lens.position.set(-lateral * 0.5, -bob, tilt * 0.55)
     sun.position.set(-5, 8, 3).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -yaw)
+    const { night, rain, snow } = race.sky
+    const clouds = snow ? 1 : rain
+    sun.intensity = night ? 0.32 : (gt ? 2.5 : 2.55) * (1 - 0.65 * clouds)
+    sun.color.setHex(night ? 0x82abff : 0xfff6e7)
+    fill.intensity = night ? 0.28 : 0.72
+    fill.color.setHex(night ? 0x62bdff : 0xddefff)
+    interiorLight.intensity = (gt ? 0.63 : 1.12) * (night ? 0.36 : 1 + 0.26 * clouds)
+    room.environmentIntensity = night ? 0.85 : 1
     room.environmentRotation.y = -yaw
     const scale = Math.min(1, aspect / 0.85)
     hands.scale.set(scale, scale, 1)
     hands.position.y = -0.174 * (1 - scale)
     steer(car.rack)
     display.update(car, race)
-    frame(aspect, car, placement)
+    frame(aspect, car, placement, race, motion)
   }
   let last = -Infinity
   function reflect(renderer: THREE.WebGLRenderer, scene: THREE.Scene, elapsed: number) {
@@ -139,5 +149,5 @@ export function cockpit(id: number, model: Model, environment: THREE.Texture) {
     mirror.dispose()
     disposeGroup(cabin)
   }
-  return { model, update, reflect, draw, dispose, align }
+  return { model, tyre, update, reflect, draw, dispose, align }
 }

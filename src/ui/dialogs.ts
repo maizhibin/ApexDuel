@@ -1,8 +1,11 @@
 import { circuits, clamp } from '../game/circuit.ts'
+import type { measureSetup } from '../game/garage.ts'
 import { driverName, formatTime, grace, type Player, type Race, standings } from '../game/race.ts'
-import { difficulties, garage, type Model, teams, vehicles } from '../game/vehicles.ts'
+import { lampNames, timeNames, weatherNames } from '../game/setup.ts'
+import { difficulties, garage, teams, type Vehicle, vehicles } from '../game/vehicles.ts'
 import { keySet, mapPath } from './hud.ts'
 import { icon } from './icons.ts'
+import { forecast, tuningPanel } from './tuning.ts'
 
 export type Modal = 'help' | 'setup' | 'pause' | 'result' | 'garage'
 const closeBtn = `<button type="button" data-cmd="close" class="close" aria-label="关闭">${icon('close')}</button>`
@@ -22,7 +25,7 @@ function settings(race: Race, enabled: boolean) {
   const solo = rules.mode === 'solo'
   const opponents = solo ? rules.opponents : rules.duelOpponents
   const field = (
-    name: 'laps' | 'opponents' | 'difficulty',
+    name: 'laps' | 'opponents' | 'difficulty' | 'time' | 'weather',
     label: string,
     options: Record<string, string>,
     selected: string | number,
@@ -32,7 +35,7 @@ function settings(race: Race, enabled: boolean) {
     )
       .map(
         ([value, text]) =>
-          `<label><input type="radio" name="${name}" value="${value}" ${value === String(selected) ? 'checked' : ''}>${text}</label>`,
+          `<label><input type="radio" name="${name}" value="${value}" ${value === String(selected) ? 'checked' : ''}>${name === 'weather' || name === 'time' ? icon(value === 'day' ? 'clear' : (value as keyof typeof weatherNames | 'night')) : ''}${text}</label>`,
       )
       .join('')}</div></fieldset>`
   return `${closeBtn}${title('比赛设置')}
@@ -51,9 +54,16 @@ function settings(race: Race, enabled: boolean) {
             .join('')}
         </div>
       </fieldset>
+      <div class="race-fields">
       ${field('laps', '比赛圈数', { 1: '1 圈', 3: '3 圈', 5: '5 圈' }, laps)}
       ${field('opponents', 'AI 对手', solo ? { 1: '1 名', 3: '3 名', 5: '5 名' } : { 0: '关闭', 2: '2 名', 4: '4 名' }, opponents)}
       ${field('difficulty', 'AI 难度', difficulties, rules.difficulty)}
+      </div>
+      <div class="conditions">
+      ${field('weather', '天气', weatherNames, rules.weather)}
+      ${field('time', '时段', timeNames, rules.time)}
+      <div id="forecast" aria-live="polite">${forecast(rules.weather)}</div>
+      </div>
       ${guideSetting(enabled)}
       <footer><button type="submit" class="action">${icon('check')}<span>确认设置</span></button></footer>
     </form>`
@@ -76,7 +86,8 @@ const editions = {
 function garageMenu(race: Race, slot: Player) {
   const selected = race.cars[slot].model
   return `${closeBtn}
-    <div class="garage-title p${slot + 1}"><strong>P${slot + 1}</strong>${title('选择赛车')}</div>
+    <div class="garage-title p${slot + 1}"><strong>P${slot + 1}</strong>${title('选择赛车')}
+      <button id="tune" type="button" data-cmd="tune" aria-controls="tuning" aria-expanded="false">${icon('tune')}轮胎与调校</button></div>
     <form id="garage-options">
       <div class="workshop">
         <fieldset class="models" aria-label="车型">
@@ -90,6 +101,7 @@ function garageMenu(race: Race, slot: Player) {
             )
             .join('')}
         </fieldset>
+        ${tuningPanel(race.rules.weather)}
         <div class="exhibition">
           <div id="vehicle-info" aria-live="polite"></div>
           <div id="studio"></div>
@@ -100,19 +112,24 @@ function garageMenu(race: Race, slot: Player) {
     </form>`
 }
 
-export function vehicleInfo(model: Model) {
-  const spec = vehicles[model]
-  const stats: [string, number][] = [
-    ['极速', (spec.top - 65) / 22.5],
-    ['起步', (spec.launch - 5) / 9.3],
-    ['过弯', (spec.grip + spec.aero * 2025 - 12) / 20.5],
-    ['制动', (spec.brake - 11) / 15.7],
+export function vehicleInfo(spec: Vehicle, result: ReturnType<typeof measureSetup>) {
+  const { target, seconds, metres, lateralG } = result
+  const stats: [string, string, number, string][] = [
+    ['极速', `${Math.round(spec.top * 3.6)} km/h`, spec.top / 100, '最高车速'],
+    [`0–${target}`, `${seconds.toFixed(2)} 秒`, target / 50 / seconds, `起步至 ${target} km/h 的时间`],
+    ['过弯', `${lateralG.toFixed(2)} g`, lateralG / 2.65, `${target} km/h 时的理论横向抓地力`],
+    [
+      `${target}–0`,
+      `${metres.toFixed(1)} 米`,
+      (16 * (target / 100) ** 2) / metres,
+      `从 ${target} km/h 刹停的距离`,
+    ],
   ]
   const info = `<h3>${spec.name}</h3><p>${spec.engine}<i></i>${spec.character}</p>`
   const bars = stats
     .map(
-      ([label, value]) =>
-        `<div><span>${label}</span><i><b style="width:${clamp(value * 100, 0, 100).toFixed(1)}%"></b></i></div>`,
+      ([label, reading, value, title]) =>
+        `<div title="${title}"><span>${label}</span><i><b style="width:${clamp(value * 100, 0, 100).toFixed(1)}%"></b></i><strong>${reading}</strong></div>`,
     )
     .join('')
   return { info, bars }
@@ -128,18 +145,36 @@ function guide(race: Race) {
    <p>${solo ? '单人可任选一组按键。' : ''}按住 W 或 ↑ 加速，用 A / D 或 ← / → 转向。按 S 或 ↓ 刹车，停车后继续按住可倒车。</p>
    <p>点视角按钮或按 ${solo ? 'C' : 'C（P1）或 M（P2）'}，随时切换车内和跟车视角。触屏可同时按住方向和油门。</p>
    <p>按 L 或点顶部「引导线」开关最佳路线。看车前的箭头，绿色表示速度合适，黄色提示收油，红色提示刹车。双人分屏按各自车速变色。</p>
+   <p>点赛道名选择天气和时段，点车名进入「轮胎与调校」。自动选胎按发车预报决定，阵雨停后路面会逐渐变干。</p>
+   <p>${solo ? '按 H' : '按 H（P1）或 J（P2）'} 开关头灯，暂停时可改回自动。最低巡航速度在踩油门后生效，刹车可解除。</p>
    <p>直道跟在前车后方可借尾流提速。入弯前先减速，松开刹车再转向，回正后加速出弯。</p>
    <p>${solo ? '在发车区选择赛车，点右上角调整 AI 人数与难度。跑完全部圈数后按冲线顺序结算。' : `点车型名称分别换车，点赛道名称可加入 AI 对手。首位玩家冲线后，另一位还有 ${grace} 秒完赛。AI 先冲线不会触发倒计时。`}</p>
    <div class="shortcuts"><span><kbd>SPACE</kbd> 开始 / 暂停</span><span><kbd>ESC</kbd> 暂停 / 返回</span></div>
    <footer><button type="button" class="action" data-cmd="close"><span>知道了</span></button></footer>`
 }
 
-function paused(enabled: boolean) {
+function paused(enabled: boolean, race: Race) {
   return `${closeBtn}${title('比赛暂停')}
     <div class="pause-list">
       <button class="action" type="button" data-cmd="close">${icon('play')}<span>继续比赛</span></button>
       <button class="secondary" type="button" data-cmd="start">${icon('restart')}重新开始</button>
       ${guideSetting(enabled)}
+      <div class="lamp-settings">${icon('lamp')} 头灯
+        ${race.cars
+          .slice(0, race.humans)
+          .map(
+            (car) =>
+              `<label> P${car.id + 1}<select data-driver="${car.id}" aria-label="P${car.id + 1} 头灯">${Object.entries(
+                lampNames,
+              )
+                .map(
+                  ([mode, label]) =>
+                    `<option value="${mode}" ${mode === car.lamps ? 'selected' : ''}>${label}</option>`,
+                )
+                .join('')}</select></label>`,
+          )
+          .join('')}
+      </div>
       <button class="secondary" type="button" data-cmd="help">${icon('keyboard')}操作说明</button>
       ${menuBtn}
     </div>`
@@ -185,7 +220,7 @@ export function renderDialog(modal: Modal, race: Race, slot: Player, enabled: bo
     case 'garage':
       return garageMenu(race, slot)
     case 'pause':
-      return paused(enabled)
+      return paused(enabled, race)
     case 'result':
       return result(race)
   }

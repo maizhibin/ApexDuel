@@ -31,7 +31,7 @@ export const shapes: Record<GT, Shape> = {
       [2.232, 0.96, 0.893, 0.851],
       [2.345, 0.935, 0.89, 0.817],
     ],
-    cabin: [-0.795, 0.058, 0.891, 1.93, 1.306, 0.831],
+    cabin: [-0.795, 0.021, 0.884, 1.816, 1.334, 0.831],
     wing: 1.352,
   },
   amg: {
@@ -52,7 +52,7 @@ export const shapes: Record<GT, Shape> = {
       [2.092, 0.939, 0.851, 0.806],
       [2.196, 0.922, 0.815, 0.765],
     ],
-    cabin: [-0.53, 0.239, 0.879, 1.954, 1.25, 0.798],
+    cabin: [-0.488, 0.262, 0.864, 1.942, 1.263, 0.798],
     wing: 1.258,
   },
   huracan: {
@@ -73,7 +73,7 @@ export const shapes: Record<GT, Shape> = {
       [2.066, 0.968, 0.786, 0.766],
       [2.15, 0.941, 0.754, 0.729],
     ],
-    cabin: [-1.138, -0.055, 0.661, 1.852, 1.155, 0.846],
+    cabin: [-1.17, -0.068, 0.631, 1.852, 1.16, 0.846],
     wing: 1.189,
   },
   gt3r: {
@@ -95,7 +95,7 @@ export const shapes: Record<GT, Shape> = {
       [2.096, 0.886, 0.743, 0.731],
       [2.15, 0.86, 0.702, 0.672],
     ],
-    cabin: [-0.917, -0.106, 0.61, 1.925, 1.277, 0.789],
+    cabin: [-0.891, -0.122, 0.574, 1.925, 1.296, 0.789],
     wing: 1.293,
   },
 }
@@ -150,6 +150,8 @@ function sample(table: Slice[], z: number, col: number) {
 
 export function shell(model: GT) {
   const profile = shapes[model].sections
+  const coupe = model === 'gt3r' || model === 'amg'
+  const wedge = model === 'huracan'
   const z0 = profile[0][0],
     z1 = profile[profile.length - 1][0]
   // The transverse strips reuse a cross-section at many lateral samples.
@@ -170,36 +172,44 @@ export function shell(model: GT) {
   function deck(x: number, z: number) {
     const { width, center, shoulder } = section(z)
     const fraction = Math.abs(x) / width
-    const crown = clamp(fraction / 0.865, 0, 1)
-    const arch = model === 'huracan' ? crown ** 2.7 : 1 - Math.cos((crown * Math.PI) / 2) ** 1.5
-    const bevel = clamp((fraction - 0.86) / 0.14, 0, 1)
-    return mix(center, shoulder, arch) - bevel ** 2 * 0.052 + 0.018 * (1 - crown) * crown
+    const crown = clamp(fraction / (coupe ? 0.797 : 0.854), 0, 1)
+    const bulb = model === 'gt3r' ? 1.96 : wedge ? 2.02 : model === 'amg' ? 1.48 : 1.18
+    const arch = Math.sin((crown ** bulb * Math.PI) / 2) ** 2
+    // Cross the fender crest into a continuously curving shoulder. The lip
+    // rolls into the bumper rather than ending in a flat cut across the nose.
+    const bevel = clamp(1 - (1 - fraction) / (coupe ? 0.22 : wedge ? 0.137 : 0.17), 0, 1)
+    const roll = (coupe ? 0.062 : wedge ? 0.044 : 0.052) * bevel ** 2.75
+    const lip = clamp(1 - Math.min(z - z0, z1 - z) / 0.095, 0, 1)
+    const edge = (coupe ? 0.023 : wedge ? 0.013 : 0.018) * lip ** 3
+    const centerline = model === 'amg' ? 0.029 : 0.012
+    return mix(center, shoulder, arch) - roll - edge + centerline * (1 - crown * crown) ** 2
   }
   // Curve the outer corners back towards the wheel arches. All panels,
   // vents and light guides share this surface, including the cockpit hood.
   function corner(x: number, y: number, z: number): XYZ {
     const front = z < 0
     const edge = front ? z0 : z1
-    const reach = front ? 0.54 : 0.516
+    const reach = front ? 0.56 : 0.55
     const distance = Math.abs(edge - z)
     if (distance >= reach) return [x, y, z]
     const end = clamp(Math.abs(x) / width(z), 0, 1)
     const amount = (1 - distance / reach) ** 2
-    const roll = (front ? (model === 'huracan' ? 0.136 : 0.18) : 0.149) * amount
+    const roll = (front ? (wedge ? 0.143 : coupe ? 0.228 : 0.194) : coupe ? 0.195 : 0.164) * amount
+    const taper = (coupe ? 0.056 : wedge ? 0.036 : 0.046) * amount
     return [
-      x * (1 - 0.035 * amount * end ** 3),
+      x * (1 - taper * end ** 4),
       y,
-      z + (front ? 1 : -1) * roll * (0.3 * end ** 2 + 0.7 * end ** 5),
+      z + (front ? 1 : -1) * roll * (0.35 * end ** 2 + 0.65 * end ** 6),
     ]
   }
   function panelWidth(z: number, v: number, low = 0.142) {
     const w = width(z)
     const h = deck(w, z)
     const y = mix(low, h, v)
-    const hip = clamp((h - y) / 0.17, 0, 1)
+    const hip = clamp((h - y) / (coupe ? 0.17 : 0.134), 0, 1)
     const scoop =
       (1 - v) * (0.031 + 0.073 * Math.sin(Math.PI * v) ** 2) * (1 - 0.95 * clamp((low - 0.16) * 5, 0, 1))
-    const flare = 0.015 * Math.sin(hip * Math.PI) ** 2 * clamp((h - low) / 0.14, 0, 1)
+    const flare = (coupe ? 0.144 : 0.1) * hip * (1 - hip) ** 2 * clamp((h - low) / 0.098, 0, 1)
     return w - scoop + flare
   }
   return { width, deck, z0, z1, corner, panelWidth }
@@ -261,6 +271,8 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
   const [nose, front, back, tail, h, w] = shapes[model].cabin
   const round = model === 'gt3r'
   const wedge = model === 'huracan'
+  const amg = model === 'amg'
+  const saloon = model === 'm4'
   const roof = standard('#1a202c', { roughness: 0.26, metalness: 0.55 })
   const glass = new THREE.MeshPhysicalMaterial({
     color: '#0d1824',
@@ -277,30 +289,50 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
   const seal = standard('#111318', { roughness: 0.59, envMapIntensity: 0.21 })
   const cabinSections: Slice[] = [
     [nose, w, deck(0, nose) - 0.018, 0],
-    [mix(nose, front, 0.14), w * 0.984, mix(deck(0, nose), h, 0.156), 0],
-    [mix(nose, front, 0.75), w * 0.86, h - (wedge ? 0.098 : 0.114), 0],
-    [front, w * 0.815, h - 0.038, 0],
-    [mix(front, back, 0.4), w * 0.79, h, 0],
-    [back, w * 0.77, h - (wedge ? 0.015 : 0.042), 0],
-    [mix(back, tail, 0.26), w * 0.816, h - (round ? 0.11 : 0.129), 0],
-    [mix(back, tail, 0.86), w * 0.874, mix(deck(0, tail), h, 0.13), 0],
+    [mix(nose, front, 0.14), w * 0.982, mix(deck(0, nose), h, 0.159), 0],
+    [mix(nose, front, 0.69), w * 0.875, h - (wedge ? 0.117 : round ? 0.154 : 0.14), 0],
+    [front, w * (round ? 0.824 : 0.81), h - (round ? 0.067 : wedge ? 0.032 : 0.046), 0],
+    [mix(front, back, 0.44), w * (amg ? 0.783 : 0.798), h, 0],
+    [mix(front, back, 0.78), w * (amg ? 0.769 : 0.792), h - (round ? 0.012 : saloon ? 0.006 : 0.008), 0],
+    [back, w * (round ? 0.808 : 0.792), h - (wedge ? 0.019 : round ? 0.038 : saloon ? 0.023 : 0.029), 0],
+    [
+      mix(back, tail, 0.26),
+      w * (round ? 0.841 : amg ? 0.81 : 0.827),
+      h - (round ? 0.123 : wedge ? 0.125 : 0.101),
+      0,
+    ],
+    [
+      mix(back, tail, 0.65),
+      w * (round ? 0.875 : amg ? 0.845 : 0.867),
+      mix(deck(0, tail), h, round ? 0.37 : saloon ? 0.316 : 0.334),
+      0,
+    ],
+    [mix(back, tail, 0.88), w * 0.881, mix(deck(0, tail), h, 0.083), 0],
     [tail, w * 0.878, deck(0, tail) - 0.014, 0],
   ]
   function top(u: number, z: number, dy = 0): XYZ {
     const height = sample(cabinSections, z, 2)
-    return [sample(cabinSections, z, 1) * u, height - (0.029 * u * u + 0.026 * u ** 6) + dy, z]
+    const crown = round ? 0.046 : amg ? 0.038 : wedge ? 0.021 : 0.028
+    const rail = (wedge ? 0.029 : 0.039) * u ** 8
+    return [sample(cabinSections, z, 1) * u, height - crown * u * u - rail + dy, z]
   }
   function side(sign: number, z: number, v: number, dx = 0): XYZ {
     const upper = top(sign, z)
-    const x = mix(w + 0.014 * Math.sin(z * 1.8), Math.abs(upper[0]), v) + 0.019 * Math.sin(v * Math.PI)
+    const x =
+      mix(w + 0.014 * Math.sin(z * 1.8), Math.abs(upper[0]), v) +
+      (round ? 0.042 : amg ? 0.032 : wedge ? 0.01 : 0.024) * Math.sin(v * Math.PI)
     const y = mix(deck(x, z) - 0.038, upper[1], v)
     return [sign * (x + dx), y, z]
   }
   for (const sign of [-1, 1]) {
     const left = nose + (wedge ? 0.224 : 0.17)
-    const right = tail - (wedge ? 0.47 : model === 'm4' ? 0.28 : 0.38)
-    const upper = (u: number) => Math.max(0.325, 0.935 * clamp((0.99 - u) * 10 + 0.24, 0.265, 1))
-    const lower = (u: number) => 0.128 + 0.14 * u * u
+    const right = tail - (wedge ? 0.58 : saloon ? 0.31 : amg ? 0.516 : 0.497)
+    // Round the quarter windows into the rear pillar. The upright touring
+    // car has a kicked-up sill while the fastbacks taper over a longer run.
+    const upper = (u: number) =>
+      0.935 - 0.46 * (1 - u) ** 19 - (saloon ? 0.43 : 0.56) * u ** (saloon ? 21 : wedge ? 13 : 8)
+    const lower = (u: number) =>
+      0.128 + (wedge ? 0.19 : 0.112) * u * u + (saloon ? 0.184 : 0.057) * u ** 12
     // Cut a real opening between the A and C pillars, retaining the seals.
     for (const [from, to] of [
       [nose, left],
@@ -308,16 +340,23 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
     ])
       patch(g, m.paint, 12, 7, (u, v) => side(sign, mix(from, to, u), v), sign < 0)
     patch(g, m.paint, 42, 3, (u, v) => side(sign, mix(left, right, u), v * lower(u)), sign < 0)
-    patch(g, m.paint, 42, 3, (u, v) => side(sign, mix(left, right, u), mix(upper(u), 1, v)), sign < 0)
+    patch(g, m.paint, 60, 5, (u, v) => side(sign, mix(left, right, u), mix(upper(u), 1, v)), sign < 0)
     const windowPoint = (u: number, v: number, dx = 0) =>
       side(sign, mix(left, right, u), mix(lower(u), upper(u), v), dx)
-    patch(g, glass, 42, 7, (u, v) => windowPoint(u, v), sign < 0)
+    patch(g, glass, 60, 9, (u, v) => windowPoint(u, v), sign < 0)
     for (const v0 of [0, 0.956])
-      patch(g, m.black, 42, 1, (u, v) => windowPoint(u, v0 + 0.046 * v, 0.002), sign < 0)
+      patch(g, m.black, 60, 1, (u, v) => windowPoint(u, v0 + 0.046 * v, 0.002), sign < 0)
     for (const u0 of [0, 0.987])
       patch(g, m.black, 1, 9, (u, v) => windowPoint(u0 + 0.013 * u, v, 0.002), sign < 0)
-    for (const pillar of [back - 0.14, back - 0.1])
-      patch(g, m.carbon, 1, 5, (u, v) => side(sign, pillar + u * 0.031 - v * 0.095, v, 0.011), sign < 0)
+    const divider = saloon ? 0.611 : wedge ? 0.697 : round ? 0.594 : 0.651
+    patch(
+      g,
+      m.carbon,
+      2,
+      9,
+      (u, v) => windowPoint(divider + u * 0.022 - v * (round ? 0.032 : 0.045), v, 0.006),
+      sign < 0,
+    )
     patch(
       g,
       m.carbon,
@@ -354,8 +393,8 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
     patch(
       g,
       m.paint,
-      3,
-      56,
+      6,
+      72,
       (u, v) => top(sign * mix(0.9, 1, u), mix(nose, tail, v), 0.002),
       sign === -1,
     )
@@ -517,9 +556,23 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
   const axes = [-spec.front, spec.rear]
   const badge = raceDecal(id, model)
   const radius = 0.374
+  // Sample wheel openings by angle. A uniformly spaced strip previously
+  // stretched the body colour over the almost vertical ends of each arch.
+  const rows: number[] = [z0]
+  function continueTo(z: number) {
+    const prev = rows[rows.length - 1]
+    const n = Math.ceil((z - prev) / 0.033)
+    for (let k = 1; k <= n; k++) rows.push(mix(prev, z, k / n))
+  }
+  for (const axle of axes) {
+    continueTo(axle - radius - 0.002)
+    for (let i = 0; i <= 44; i++) rows.push(axle - radius * Math.cos((i * Math.PI) / 44))
+    rows.push(axle + radius + 0.002)
+  }
+  continueTo(z1)
   const bottom = (z: number) => {
     const d = Math.min(...axes.map((a) => Math.abs(z - a)))
-    return d < radius ? 0.341 + Math.sqrt(radius ** 2 - d ** 2) : 0.142
+    return d <= radius + 1e-6 ? 0.341 + Math.sqrt(Math.max(0, radius ** 2 - d ** 2)) : 0.142
   }
   function flank(z: number, v: number, side: number, dx = 0): XYZ {
     const w = width(z)
@@ -551,7 +604,14 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
     )
   }
   for (const sign of [-1, 1]) {
-    patch(g, m.paint, 200, 18, (u, v) => flank(mix(z0, z1, u), v, sign), sign < 0)
+    patch(
+      g,
+      m.paint,
+      rows.length - 1,
+      22,
+      (u, v) => flank(rows[Math.round(u * (rows.length - 1))], v, sign),
+      sign < 0,
+    )
     for (const axle of axes) {
       patch(
         g,
@@ -634,7 +694,7 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
     }
     const doorWidth = model === 'huracan' ? 1.018 : 1.197
     const decalCenter = model === 'amg' ? 0.16 : -0.108
-    patch(g, badge, 24, 7, (u, v) =>
+    patch(g, badge, 32, 15, (u, v) =>
       flank(decalCenter + sign * doorWidth * (0.5 - u), 0.226 + v * 0.56, sign, 0.009),
     )
     for (const [i, material] of [m.accent, m.white, m.carbon].entries()) {
@@ -642,10 +702,10 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
         g,
         material,
         5,
-        7,
+        24,
         (u, v) => {
           const z = 0.029 + i * 0.184 + [0.19, 0.072, 0.163][i] * u + 0.421 * v
-          return flank(z, v, sign, 0.005)
+          return flank(z, v * 0.986, sign, 0.005)
         },
         sign < 0,
       )

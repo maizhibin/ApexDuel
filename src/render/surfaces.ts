@@ -179,7 +179,12 @@ export function makeSky(panorama: THREE.Texture) {
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(600, 48, 24),
     new THREE.ShaderMaterial({
-      uniforms: { panorama: { value: panorama } },
+      uniforms: {
+        panorama: { value: panorama },
+        night: { value: 0 },
+        clouds: { value: 0 },
+        snow: { value: 0 },
+      },
       vertexShader: `
       varying vec3 ray;
       void main(){
@@ -190,7 +195,13 @@ export function makeSky(panorama: THREE.Texture) {
     `,
       fragmentShader: `
       uniform sampler2D panorama;
+      uniform float night,clouds,snow;
       varying vec3 ray;
+      float hash(vec2 p) {
+        vec3 p3=fract(p.xyx * vec3(.1031,.103,.0973));
+        p3+=dot(p3,p3.yzx+33.33);
+        return fract((p3.x+p3.y)*p3.z);
+      }
       void main(){
         vec3 d = normalize(ray);
         float yaw = atan(d.x, -d.z);
@@ -199,6 +210,23 @@ export function makeSky(panorama: THREE.Texture) {
         float u = 1.0 - abs(mod(0.532 + yaw/3.14159265,2.0)-1.0);
         vec3 c = texture2D(panorama, vec2(u, clamp(v,0.,1.))).rgb;
         c = mix(c, vec3(0.025,0.18,0.59), smoothstep(0.85,1.3,v));
+        float luminance=dot(c,vec3(.24,.62,.14));
+        float overcast=clouds*(1.-.28*max(0.,d.y));
+        vec3 cloud=mix(vec3(.235,.295,.37),vec3(.54,.625,.735),snow)*(.7+.64*luminance);
+        c=mix(c,cloud,overcast);
+        if(night>0.) {
+          float horizon=exp(-max(0.,d.y)*5.);
+          vec3 midnight=vec3(.001,.003,.014)+vec3(.023,.047,.091)*horizon;
+          vec3 low=mix(vec3(.005,.010,.027),vec3(.046,.08,.135),luminance);
+          midnight=mix(low,midnight,smoothstep(.105,.29,d.y));
+          vec2 star=vec2(yaw,d.y)*220.;
+          float mote=length(fract(star)-.5);
+          float seed=hash(floor(star));
+          midnight+=vec3(.63,.81,1.)*smoothstep(.976,1.,seed)*(1.-smoothstep(.02,.21,mote))*smoothstep(.16,.34,d.y);
+          float moon=length(d-normalize(vec3(.244,.284,-1.)));
+          midnight+=vec3(.49,.71,1.)*(.22*exp(-moon*15.)+1.-smoothstep(.022,.024,moon));
+          c=mix(midnight,vec3(.017,.028,.055)*(.72+.68*luminance+.6*snow),clouds);
+        }
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }
@@ -220,6 +248,5 @@ export function reflections(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
   const probe = new THREE.CubeCamera(0.14, 515, target)
   probe.position.set(0, 1.24, 32)
   const refresh = () => probe.update(renderer, scene)
-  refresh()
   return { texture: target.texture, refresh }
 }

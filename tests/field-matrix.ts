@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { barrier, circuits } from '../src/game/circuit.ts'
 import { idleControls, makeRace, stepRace } from '../src/game/race.ts'
+import { type Weather, weatherNames } from '../src/game/setup.ts'
 import { defaults, garage, type Rules } from '../src/game/vehicles.ts'
 
 function* fields(): Generator<Rules> {
@@ -19,16 +20,19 @@ function* fields(): Generator<Rules> {
 }
 
 const neutral = [idleControls(), idleControls()] as const
+const weather = (process.argv[2] ?? 'clear') as Weather
+assert.ok(Object.hasOwn(weatherNames, weather), 'Use clear, rain, snow or showers')
 let runs = 0,
   finishers = 0
 for (const circuit of circuits)
   for (const laps of [3, 5]) {
     for (const rules of fields()) {
-      const r = makeRace(circuit, laps, rules)
+      const r = makeRace(circuit, laps, { ...rules, weather })
       const ai = r.cars.slice(r.humans)
       const describe = () =>
         JSON.stringify({
           track: circuit.name,
+          weather,
           laps,
           rules,
           time: r.elapsed,

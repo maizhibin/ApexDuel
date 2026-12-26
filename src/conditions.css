@@ -1,0 +1,790 @@
+.weather-icon,
+.lamp-indicator,
+.lamp-settings,
+.lamp-settings label,
+#forecast,
+:where(#forecast span),
+#tune,
+.tune-heading,
+.tune-heading span,
+.tune-heading button,
+.lamps legend {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+:where(.weather-icon, .lamp-settings, #tune, .tune-heading, .lamps, .lamp-indicator) svg {
+  width: 1.25em;
+  height: 1.25em;
+}
+.weather-icon {
+  color: #ffc833;
+  gap: 2px;
+}
+.setup-tag {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 7px);
+  display: flex;
+  align-items: center;
+  color: #ecf2ff;
+  background: #091123da;
+  transform: skewX(-8deg);
+  padding: 5px 10px;
+  border-radius: 4px;
+  pointer-events: none;
+  font-size: clamp(11px, 0.9vw, 16px);
+  font-weight: 550;
+}
+.tyre-badge {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  transform: skewX(8deg);
+}
+.tyre-badge::before {
+  content: attr(data-code);
+  color: var(--rubber);
+  font: italic 800 1em / 1 var(--display);
+  display: grid;
+  place-items: center;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  width: 1.52em;
+  height: 1.52em;
+  box-sizing: border-box;
+}
+.lamp-indicator {
+  color: #90ffd2;
+  transform: skewX(8deg);
+  margin-left: 9px;
+  padding-left: 8px;
+  border-left: 1px solid #ffffff35;
+}
+.light-toggle {
+  pointer-events: auto;
+  align-self: stretch;
+  width: 2.09em;
+  margin-inline: -0.51em -0.4em;
+}
+.clock .light-toggle svg {
+  color: #a3aab8;
+  width: 1.2em;
+  height: 1.2em;
+}
+.light-toggle[aria-pressed="true"] svg {
+  color: #90ffd2;
+}
+.light-toggle:hover svg {
+  color: var(--yellow);
+}
+@container (max-width: 440px) {
+  .setup-tag {
+    padding: 4px 6px;
+    top: calc(100% + 4px);
+  }
+  .tyre-badge {
+    font-size: 0;
+    gap: 0;
+  }
+  .tyre-badge::before {
+    font-size: 11px;
+  }
+  .lamp-indicator {
+    margin-left: 5px;
+    padding-left: 4px;
+  }
+}
+@media (max-width: 660px) and (orientation: landscape) {
+  .clock .light-toggle {
+    display: none;
+  }
+}
+@media (max-width: 740px) and (orientation: portrait) {
+  body[data-mode="duel"] .clock .light-toggle {
+    display: none;
+  }
+}
+.lamp-settings {
+  font-size: 14px;
+  gap: 9px;
+  font-weight: 600;
+  margin: 0 0 5px;
+}
+.pause-list .lamp-settings svg {
+  color: #bce5fd;
+}
+.lamp-settings label {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 12px;
+  color: #c0c9dc;
+}
+.lamp-settings label:first-of-type {
+  margin-left: auto;
+}
+.lamp-settings select {
+  font: inherit;
+  color: white;
+  color-scheme: dark;
+  background: #272f42;
+  border: 1px solid #ffffff40;
+  border-radius: 5px;
+  padding: 5px;
+}
+@media (max-width: 1260px) {
+  #setup .weather-icon {
+    display: none;
+  }
+}
+
+dialog[data-mode="setup"] {
+  width: min(780px, 94vw);
+  padding: 26px 30px;
+}
+#options {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  column-gap: 28px;
+}
+#options > fieldset,
+#options .guide-setting,
+#options footer {
+  grid-column: 1 / -1;
+}
+#options .choices {
+  gap: 7px;
+}
+#options .choices label {
+  height: 40px;
+  font-size: 14px;
+  padding: 3px;
+  gap: 6px;
+}
+#options .weather {
+  grid-template-columns: repeat(4, 1fr);
+}
+#options .weather label {
+  height: 66px;
+  flex-direction: column;
+  font-size: 13px;
+}
+#options .choices svg {
+  width: 20px;
+  height: 20px;
+}
+#options .time {
+  grid-template-columns: 1fr 1fr;
+}
+#options .layout {
+  padding-block: 12px;
+}
+#options .layout .circuit {
+  height: 68px;
+}
+#forecast {
+  margin-top: 17px;
+  flex-direction: column;
+  align-items: flex-start;
+  font-size: 14px;
+  gap: 6px;
+}
+#forecast small,
+.tyre-info,
+#cruise-note {
+  color: #b5bfd1;
+  font-size: 12px;
+}
+.conditions :where(#forecast) span {
+  font-weight: 600;
+}
+:where(#forecast) b,
+.rubber b {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid currentColor;
+  color: var(--rubber, #b3c3de);
+  font: italic 800 12px / 1 var(--display);
+}
+#options footer {
+  margin-top: 20px;
+}
+
+#tune {
+  margin-left: auto;
+  margin-right: 51px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: #ffffff0a;
+  border: 1px solid #ffffff28;
+  color: var(--yellow);
+  font-size: 14px;
+  font-weight: 600;
+}
+#tune:hover {
+  background: #ffffff17;
+  border-color: var(--yellow);
+}
+dialog:has(.tuning) {
+  width: min(1004px, 96vw);
+}
+.tuning .workshop {
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 22px;
+}
+.tuning .exhibition {
+  height: auto;
+  min-height: 100%;
+}
+#tuning {
+  --row: 38px;
+  --gap: 12px;
+  min-width: 0;
+  font-size: 14px;
+  align-self: center;
+}
+#tuning fieldset {
+  margin: 0;
+}
+.tune-heading {
+  gap: 12px;
+  margin-bottom: var(--gap);
+}
+.tune-heading span {
+  font-size: 12px;
+  color: #bdc6da;
+}
+.tune-heading button {
+  gap: 4px;
+  font-size: 12px;
+  margin-left: auto;
+  color: #d4dbea;
+  padding: 4px;
+}
+.tune-heading button:hover {
+  color: var(--yellow);
+}
+#tuning :is(.lamps, .rubber) label {
+  height: var(--row);
+  border-radius: 6px;
+  padding-block: 0;
+  font-size: 13px;
+}
+.rubber {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+#tuning .rubber label {
+  justify-content: flex-start;
+  gap: 10px;
+  padding-left: 14px;
+}
+.tyre-info {
+  margin: 9px 0 var(--gap);
+  line-height: 1.45;
+}
+.lamps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  column-gap: 6px;
+  align-items: center;
+  border-top: 1px solid #ffffff15;
+  padding: var(--gap) 0 6px 74px;
+  position: relative;
+}
+.lamps legend {
+  position: absolute;
+  left: 0;
+  top: var(--gap);
+  height: var(--row);
+  margin: 0;
+  font-size: inherit;
+  color: white;
+  font-weight: 600;
+}
+.slider {
+  display: grid;
+  grid-template-columns: 74px 1fr 77px;
+  align-items: center;
+  font-weight: 600;
+  min-height: var(--row);
+  font-size: inherit;
+}
+.slider output {
+  font: 700 14px / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--yellow);
+}
+#tuning input[type="range"] {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
+  appearance: none;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  cursor: pointer;
+  touch-action: none;
+  background:
+    linear-gradient(to right, var(--yellow) var(--fill), #465269 var(--fill)) no-repeat center / 100% 4px;
+}
+#tuning input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 18px;
+  transform: skewX(-10deg);
+  background: var(--yellow);
+  border: 2px solid #111823;
+  border-radius: 3px;
+}
+#tuning input[type="range"]::-moz-range-thumb {
+  background: var(--yellow);
+  border: 2px solid #111823;
+  border-radius: 3px;
+}
+#cruise-note {
+  display: block;
+  margin-top: 5px;
+}
+
+@media (max-height: 705px), (max-width: 790px) {
+  dialog[data-mode="setup"] {
+    padding: 16px 20px;
+  }
+  #options fieldset {
+    margin-top: 10px;
+  }
+  #options legend {
+    margin-bottom: 5px;
+    font-size: 13px;
+  }
+  #options .choices label {
+    height: 35px;
+  }
+  #options .weather label {
+    height: 54px;
+  }
+  #forecast {
+    margin-top: 10px;
+  }
+  #options footer {
+    margin-top: 14px;
+  }
+  #options .layout .circuit {
+    height: 51px;
+  }
+  #options .layout {
+    padding-block: 8px;
+  }
+  #tuning {
+    --row: 33px;
+    --gap: 8px;
+    font-size: 13px;
+  }
+  .tuning .workshop {
+    grid-template-columns: 278px minmax(0, 1fr);
+    gap: 13px;
+  }
+  #tuning :is(.lamps, .rubber) label {
+    font-size: 12px;
+  }
+  #tuning .rubber label {
+    padding-left: 8px;
+    gap: 7px;
+  }
+}
+@media (max-width: 684px), (max-height: 580px) {
+  dialog[data-mode="setup"] {
+    padding: 14px;
+    max-height: calc(100dvh - 14px);
+  }
+  dialog[data-mode="setup"] .close {
+    top: 9px;
+    right: 9px;
+  }
+  #options {
+    display: block;
+  }
+  #options fieldset {
+    margin-top: 8px;
+  }
+  #options :is(.race-fields, .conditions) fieldset {
+    position: relative;
+    padding-left: 66px;
+  }
+  #options :is(.race-fields, .conditions) legend {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    margin: 0;
+    font-size: 13px;
+    line-height: 1;
+  }
+  #options .choices {
+    gap: 5px;
+  }
+  #options .choices label {
+    height: clamp(32px, 5.5dvh, 40px);
+    font-size: 13px;
+    flex-direction: row;
+    gap: 4px;
+  }
+  #options .choices svg {
+    width: 16px;
+    height: 16px;
+  }
+  #forecast {
+    flex-direction: row;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+  #forecast small {
+    font-size: 11px;
+  }
+  #forecast b {
+    width: 16px;
+    height: 16px;
+    font-size: 10px;
+  }
+  #options .guide-setting {
+    margin-top: 11px;
+    padding-top: 10px;
+    gap: 6px;
+  }
+  #options .action {
+    height: 40px;
+  }
+  #tune {
+    font-size: 12px;
+    gap: 5px;
+    margin-right: 37px;
+    padding: 6px 8px;
+  }
+  .garage-title {
+    gap: 8px;
+  }
+  .garage-title h2 {
+    font-size: 17px;
+  }
+  .garage-title strong {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 660px) and (orientation: portrait) {
+  .tuning .exhibition {
+    min-height: 0;
+    height: clamp(130px, 100dvh - 607px, 274px);
+  }
+  .tuning .workshop {
+    gap: 10px;
+  }
+  #tuning {
+    width: 100%;
+    --row: clamp(29px, 4.25dvh, 37px);
+    --gap: 7px;
+  }
+  #garage-options.tuning footer {
+    margin-top: 10px;
+    gap: 9px;
+  }
+}
+@media (max-width: 416px) {
+  .garage-title h2 {
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  #tune {
+    font-size: 11px;
+    padding-inline: 6px;
+    white-space: nowrap;
+  }
+  #options .weather svg {
+    display: none;
+  }
+  #options .weather label {
+    font-size: 12px;
+  }
+  #forecast small {
+    display: none;
+  }
+  #options .choices {
+    gap: 4px;
+  }
+  #options :is(.race-fields, .conditions) fieldset {
+    padding-left: 56px;
+  }
+  #options :is(.race-fields, .conditions) legend {
+    font-size: 12px;
+  }
+}
+@media (max-height: 680px) and (orientation: portrait) {
+  dialog[data-mode="garage"]:has(.tuning) {
+    padding: 10px 12px;
+    max-height: calc(100dvh - 10px);
+  }
+  dialog:has(.tuning) .garage-title {
+    margin-bottom: 8px;
+  }
+  #garage-options.tuning #performance,
+  .tuning #vehicle-info p,
+  .tuning .drag-hint {
+    display: none;
+  }
+  .tuning #studio {
+    inset: 14px 0 0;
+  }
+  .tuning #vehicle-info {
+    top: 5px;
+  }
+  .tuning #vehicle-info h3 {
+    font-size: 14px;
+  }
+  .tuning .exhibition {
+    height: clamp(128px, 100dvh - 450px, 215px);
+  }
+  .tyre-info {
+    margin: 5px 0;
+  }
+  #tuning {
+    --row: 28px;
+    --gap: 5px;
+  }
+}
+@media (orientation: portrait) and (max-height: 558px) {
+  .tuning .exhibition {
+    height: clamp(82px, 100dvh - 400px, 128px);
+  }
+  #tuning {
+    --row: 25px;
+    --gap: 3px;
+  }
+  #tuning input[type="range"] {
+    height: 25px;
+  }
+  #options .layout .circuit {
+    height: 32px;
+  }
+  #options .layout {
+    padding-block: 3px;
+  }
+  #options fieldset {
+    margin-top: 5px;
+  }
+  #options .choices label {
+    height: 28px;
+  }
+  #options .guide-setting {
+    margin-top: 5px;
+    padding-top: 5px;
+  }
+  #options footer {
+    margin-top: 6px;
+  }
+}
+@media (orientation: landscape) and (max-height: 580px) and (min-width: 460px) {
+  dialog[data-mode="setup"] {
+    padding: 10px 14px;
+    width: min(800px, 97vw);
+  }
+  #options {
+    display: grid;
+    grid-template-columns: 0.95fr 1.15fr;
+    column-gap: 14px;
+  }
+  #options fieldset {
+    margin-top: 6px;
+  }
+  #options > fieldset:first-child {
+    grid-row: 1 / 3;
+    grid-column: 1;
+  }
+  #options #time-field,
+  #options #weather-field {
+    grid-row: auto;
+  }
+  #options .layouts {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  #options .layout {
+    display: grid;
+    grid-template-columns: 34% 1fr;
+    gap: 2px 7px;
+    padding: 3px 6px;
+    height: clamp(44px, 14.3dvh, 64px);
+  }
+  #options .layout svg.circuit {
+    height: clamp(30px, 11dvh, 48px);
+    width: 100%;
+    grid-row: 1 / 3;
+  }
+  #options :is(.race-fields, .conditions) fieldset {
+    padding-left: 56px;
+  }
+  #options :is(.race-fields, .conditions) legend {
+    font-size: 12px;
+  }
+  #options .choices label {
+    font-size: 12px;
+    height: clamp(28px, 9dvh, 40px);
+  }
+  #options .weather svg,
+  #forecast {
+    display: none;
+  }
+  #options .guide-setting {
+    grid-column: 1;
+    align-self: center;
+    padding: 0;
+    border: none;
+    margin-top: 7px;
+    gap: 3px;
+  }
+  #options footer {
+    grid-column: 2;
+    margin-top: 7px;
+  }
+  #options .action {
+    height: 36px;
+  }
+  #tuning {
+    --row: clamp(22px, 7dvh, 31px);
+    --gap: 4px;
+    font-size: 12px;
+  }
+  #tuning :is(.lamps, .rubber) label {
+    font-size: 11px;
+  }
+  #tuning input[type="range"] {
+    height: var(--row);
+  }
+  .slider output,
+  .tyre-info,
+  #cruise-note,
+  .tune-heading span {
+    font-size: 11px;
+  }
+  .slider {
+    grid-template-columns: 55px 1fr 61px;
+  }
+  .rubber {
+    gap: 4px;
+  }
+  .rubber b {
+    height: 16px;
+    width: 16px;
+    font-size: 10px;
+  }
+  .lamps {
+    padding-left: 58px;
+    padding-bottom: 2px;
+  }
+  .tune-heading {
+    gap: 6px;
+  }
+  .tyre-info {
+    margin: 4px 0;
+  }
+  #cruise-note {
+    margin-top: 1px;
+  }
+  .tuning .workshop {
+    grid-template-columns: 246px 1fr;
+    gap: 10px;
+  }
+  dialog[data-mode="garage"]:has(.tuning) {
+    padding: 8px 12px;
+    max-height: calc(100dvh - 10px);
+  }
+  dialog:has(.tuning) .garage-title {
+    margin-bottom: 6px;
+  }
+  #garage-options.tuning footer {
+    margin-top: 6px;
+  }
+  #garage-options.tuning .action {
+    height: 32px;
+  }
+  #garage-options.tuning #performance {
+    gap: 4px 12px;
+  }
+  .tuning .exhibition {
+    min-height: 0;
+    height: 100%;
+  }
+  dialog[data-mode="garage"]:has(.tuning) {
+    padding-block: 6px;
+  }
+  #tuning {
+    --gap: 2px;
+  }
+  .tune-heading button {
+    padding-block: 1px;
+  }
+  #tuning .tyre-info {
+    line-height: 1.16;
+  }
+  #tuning .lamps {
+    padding-block: 1px;
+  }
+  #tuning .lamps legend {
+    top: 1px;
+  }
+  #garage-options.tuning footer {
+    margin-top: 4px;
+  }
+}
+@media (orientation: landscape) and (max-width: 539px) {
+  #options {
+    column-gap: 8px;
+  }
+  #options .choices {
+    gap: 3px;
+  }
+  #options .choices label {
+    padding-inline: 1px;
+  }
+  #options .guide-key {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .tuning #vehicle-info p,
+  .tuning .drag-hint {
+    display: none;
+  }
+  .tuning #vehicle-info h3 {
+    font-size: 14px;
+  }
+}
+@media (orientation: landscape) and (max-height: 344px) {
+  #cruise-note {
+    display: none;
+  }
+  #tuning {
+    --row: 22px;
+  }
+}
+#performance strong {
+  color: #fff;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  min-width: 70px;
+  text-align: right;
+  white-space: nowrap;
+}
+@media (max-width: 840px), (max-height: 570px) {
+  #performance strong {
+    font-size: 11px;
+    min-width: 54px;
+  }
+}

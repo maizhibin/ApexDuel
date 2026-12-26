@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { clamp, mix } from '../game/circuit.ts'
-import type { Car } from '../game/race.ts'
+import type { Car, Race } from '../game/race.ts'
 import { paintTexture, seeded, type XYZ } from './graphics.ts'
 import { bonnet, type GT, patch, shell } from './gt-body.ts'
 import { box, combine, rod } from './parts.ts'
+import { glassWater } from './precipitation.ts'
 import { disc, inscription, marque, plane, screw, type Trim, tube } from './trim.ts'
 
 export function glass(
@@ -132,12 +133,13 @@ function laminate(frame: THREE.Group, model: GT) {
     ],
     true,
   )
+  return glassWater(pane)
 }
 
 function windscreen(g: THREE.Group, m: Trim, tex: THREE.Texture, model: GT) {
   const frame = new THREE.Group()
   g.add(frame)
-  laminate(frame, model)
+  const wipe = laminate(frame, model)
   // The windshield aperture follows the pane width. Only the frame is adapted,
   // so the driver's instruments and the world keep their own perspective.
   const slope = model === 'huracan' ? 0.103 : model === 'amg' ? 0.051 : 0.067
@@ -165,14 +167,18 @@ function windscreen(g: THREE.Group, m: Trim, tex: THREE.Texture, model: GT) {
     box(frame, m.cloth, [s * 0.678, -0.297, -0.58], [0.258, 0.21, 1.12], 0.04).rotation.y = s * 0.09
     rod(frame, m.gunmetal, [s * 0.784, -0.215, -1.13], [s * 0.467, -0.131, -0.245], 0.036)
   }
-  // Passenger-side wiper folds across the lower edge of the screen.
-  const wiper = model === 'gt3r' ? 0.88 : 1
-  rod(frame, m.rubber, [0.214, -0.277, -1.033], [0.589 * wiper, -0.164, -1.11], 0.012, 0.009)
-  rod(frame, m.gunmetal, [0.208, -0.27, -1.032], [0.581 * wiper, -0.158, -1.11], 0.006, 0.0045)
-  rod(frame, m.black, [0.576 * wiper, -0.161, -1.11], [0.939 * wiper, -0.064, -1.058], 0.007, 0.004)
-  const hinge: XYZ = [0.882 * wiper, -0.079, -1.066]
-  rod(frame, m.black, [0.809 * wiper, -0.099, -1.077], hinge, 0.009, 0.007)
-  rod(frame, m.rubber, [0.754 * wiper, -0.144, -1.115], [1.068 * wiper, 0.016, -0.996], 0.007, 0.003)
+  const mount = new THREE.Group()
+  mount.position.set(0.214, -0.277, -1.224)
+  mount.rotation.x = 0.805
+  const arm = new THREE.Group()
+  rod(arm, m.rubber, [0, 0, 0.01], [0.43, 0.022, 0.017], 0.011, 0.007)
+  rod(arm, m.gunmetal, [0.12, 0.007, 0.016], [0.436, 0.028, 0.021], 0.004)
+  rod(arm, m.black, [0.36, 0.025, 0.017], [0.542, 0.0, 0], 0.007, 0.005)
+  rod(arm, m.rubber, [0.21, 0, 0], [0.74, 0, 0], 0.0055)
+  for (const dx of [-0.156, 0.161]) rod(arm, m.black, [0.469, 0.015, 0.011], [0.469 + dx, 0, 0], 0.0045)
+  combine(arm)
+  mount.add(arm)
+  frame.add(mount)
   box(frame, m.cloth, [0, 0.284, -0.496], [4, 0.157, 0.116], 0.025)
   rod(frame, m.rubber, [-2, 0.208, -0.5], [2, 0.208, -0.5], 0.012)
   rod(frame, m.gunmetal, [-2, 0.227, -0.465], [2, 0.227, -0.465], 0.019)
@@ -188,7 +194,7 @@ function windscreen(g: THREE.Group, m: Trim, tex: THREE.Texture, model: GT) {
   glass(side, tex, [0, 0, 0.018], 0.182, 0.078, 0, 0.54)
   combine(side)
   combine(frame)
-  return frame
+  return { frame, arm, wipe }
 }
 
 function vents(g: THREE.Group, m: Trim, model: GT) {
@@ -273,7 +279,7 @@ function switches(g: THREE.Group, m: Trim, model: GT) {
 }
 export function closedCabin(g: THREE.Group, m: Trim, model: GT, seat: XYZ, texture: THREE.Texture) {
   hood(g, m, model, seat)
-  const frame = windscreen(g, m, texture, model)
+  const { frame, arm, wipe } = windscreen(g, m, texture, model)
   const mirror = monitor(g, m, texture)
   // A soft raised binnacle behind the dash cluster and a curved scuttle.
   box(g, m.deep, [0, -0.67, -0.906], [4, 0.881, 0.32], 0.05)
@@ -340,7 +346,14 @@ export function closedCabin(g: THREE.Group, m: Trim, model: GT, seat: XYZ, textu
   vents(g, m, model)
   switches(g, m, model)
   combine(g)
-  return (aspect: number, _car: Car, placement: { x: number; y: number; width: number }) => {
+  return (
+    aspect: number,
+    _car: Car,
+    placement: { x: number; y: number; width: number },
+    race: Race,
+    motion: number,
+  ) => {
+    arm.rotation.z = wipe(race, motion)
     const wide = clamp(aspect / 1.73, 0.14, 1.13)
     frame.scale.x = wide
     const scale = (placement.width * 0.405) / (0.86 * 0.319 + placement.width * 0.019)

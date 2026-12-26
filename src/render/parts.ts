@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { compounds, type Tyre } from '../game/setup.ts'
 import { teams, type Vehicle } from '../game/vehicles.ts'
 import { paintTexture, seeded, type XYZ } from './graphics.ts'
 
@@ -28,11 +29,25 @@ export function box(group: THREE.Group, m: Material, center: XYZ, size: XYZ, rou
   return attach(group, g, m, center)
 }
 
-export function body(group: THREE.Group, m: Material, sections: Section[], round = 0.67) {
+function fairing(sections: Section[]) {
+  // Subdivide a longitudinal loft with convex weights to keep the intake
+  // edges, cockpit and nose tips in place without overshooting thin fins.
+  if (sections.length < 3) return sections
+  const strips: Section[] = [sections[0]]
+  for (let i = 1; i < sections.length; i++) {
+    const a = sections[i - 1],
+      b = sections[i]
+    for (const t of [0.2, 0.8]) strips.push(a.map((v, j) => v + (b[j] - v) * t) as Section)
+  }
+  strips.push(sections[sections.length - 1])
+  return strips
+}
+export function body(group: THREE.Group, m: Material, profile: Section[], round = 0.67) {
+  const sections = fairing(profile)
   const pos: number[] = [],
     uv: number[] = [],
     idx: number[] = []
-  const steps = 28
+  const steps = 40
   const power = (x: number) => Math.sign(x) * Math.abs(x) ** round
   for (let i = 0; i < sections.length; i++) {
     const [z, x, r, y, h] = sections[i]
@@ -101,7 +116,7 @@ export function combine(group: THREE.Group) {
   }
 }
 
-function rubberGrain() {
+function rubberGrain(tyre: Tyre) {
   const rand = seeded(426)
   return paintTexture(256, 1024, (ctx) => {
     const g = ctx.createLinearGradient(0, 0, 256, 0)
@@ -128,6 +143,36 @@ function rubberGrain() {
       ctx.fillStyle = '#0003'
       ctx.fillRect(x, 0, 1.5, 1024)
     }
+    if (tyre !== 'slick' && tyre !== 'drift') {
+      const grooves =
+        tyre === 'sport' ? [86, 119, 137, 170] : tyre === 'wet' ? [74, 112, 144, 182] : [95, 161]
+      for (const dx of [2, 0]) {
+        ctx.strokeStyle = dx ? '#60616a' : '#0b0c11'
+        ctx.lineWidth = tyre === 'wet' ? 9 : 5
+        ctx.beginPath()
+        for (const x of grooves) {
+          ctx.moveTo(x + dx, 0)
+          ctx.lineTo(x + dx, 1024)
+        }
+        ctx.stroke()
+        for (const sign of [-1, 1]) {
+          const across = (x: number) => 128 + sign * x + dx
+          for (let y = -64; y <= 1088; y += tyre === 'wet' ? 64 : 32) {
+            ctx.beginPath()
+            ctx.moveTo(across(tyre === 'sport' ? 41 : 0), y)
+            ctx.quadraticCurveTo(across(55), y + 28, across(84), y + (tyre === 'wet' ? 52 : 27))
+            ctx.stroke()
+            if (tyre === 'winter') {
+              ctx.beginPath()
+              for (let j = 0; j < 12; j++) ctx.lineTo(across(7 * j), y + 13 + 2.2 * j + (j % 2) * 4)
+              ctx.lineWidth = 2
+              ctx.stroke()
+              ctx.lineWidth = 5
+            }
+          }
+        }
+      }
+    }
     const px = ctx.getImageData(0, 0, 256, 1024)
     for (let i = 0; i < px.data.length; i += 4) {
       const v = (rand() + rand() - 1) * 11
@@ -139,13 +184,16 @@ function rubberGrain() {
   })
 }
 
-// All cars use the same slicks. Cloning the texture shares the immutable
-// canvas source but still lets each car release its own texture on removal.
-let grain: THREE.CanvasTexture | undefined
-function tyreRubber() {
-  grain ??= rubberGrain()
+// Share the immutable tread canvas while keeping texture lifetimes per car.
+const grains = new Map<Tyre, THREE.CanvasTexture>()
+function tyreRubber(tyre: Tyre) {
+  const grain = grains.get(tyre) ?? rubberGrain(tyre)
+  grains.set(tyre, grain)
+  const map = grain.clone()
   return standard('#fff', {
-    map: grain.clone(),
+    map,
+    bumpMap: tyre === 'drift' || tyre === 'slick' ? null : map,
+    bumpScale: 0.019,
     roughness: 0.68,
     metalness: 0.03,
     envMapIntensity: 0.28,
@@ -194,6 +242,7 @@ export function wheel(side: number, front: boolean, mat: ReturnType<typeof paint
   const w = spec ? (front ? 0.319 : 0.335) : front ? 0.353 : 0.46,
     r = spec ? 0.341 : front ? 0.356 : 0.382
   const group = new THREE.Group()
+  if (front) group.name = 'front-wheel'
   group.position.set(
     side * (spec ? spec.width * 0.5 - w * 0.5 - 0.02 : front ? 0.863 : 0.833),
     r,
@@ -265,7 +314,7 @@ export function wheel(side: number, front: boolean, mat: ReturnType<typeof paint
   return group
 }
 
-export function paints(id: number) {
+export function paints(id: number, tyre: Tyre) {
   const { paint: base, accent: bright, name: team, shade } = teams[id]
   const lacquer = (color: string) =>
     new THREE.MeshPhysicalMaterial({
@@ -298,10 +347,19 @@ export function paints(id: number) {
   })
   const tyreLetter = paintTexture(512, 512, (ctx) => {
     ctx.translate(256, 256)
-    ctx.fillStyle = '#ffd526'
+    ctx.fillStyle = compounds[tyre].color
+    ctx.strokeStyle = compounds[tyre].color
+    ctx.lineWidth = 4
+    ctx.beginPath()
+    ctx.arc(0, 0, 231, 0, 2 * Math.PI)
+    ctx.stroke()
     ctx.textAlign = 'center'
     ctx.font = 'italic 900 35px Barlow, sans-serif'
     for (let i = 0; i < 2; i++) {
+      ctx.save()
+      ctx.rotate(Math.PI / 2)
+      ctx.fillText(compounds[tyre].code, 0, -188)
+      ctx.restore()
       for (const [index, char] of [...'VECTOR'].entries()) {
         ctx.save()
         ctx.rotate((index - 2.5) * 0.135)
@@ -327,7 +385,7 @@ export function paints(id: number) {
     metal: standard('#949ba4', { roughness: 0.25, metalness: 0.83 }),
     wheel: standard('#43454c', { roughness: 0.3, metalness: 0.81 }),
     rotor: standard('#929299', { roughness: 0.57, metalness: 0.68 }),
-    rubber: tyreRubber(),
+    rubber: tyreRubber(tyre),
     gilt: standard('#ffd229', { roughness: 0.42, metalness: 0.23 }),
     glass: standard('#203447', { roughness: 0.14, metalness: 0.88, envMapIntensity: 1.64 }),
     wing: new THREE.MeshBasicMaterial({ map: wing }),

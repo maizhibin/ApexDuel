@@ -4,6 +4,7 @@ import { asphaltEdge, type Circuit, circuits, clamp, wrap } from '../src/game/ci
 import { drive, maxTurnRate } from '../src/game/dynamics.ts'
 import { makeRace, timeStep } from '../src/game/race.ts'
 import { type Cue, racingLine, turnCue } from '../src/game/racing-line.ts'
+import type { Weather } from '../src/game/setup.ts'
 import { defaults, garage, type Model, vehicles } from '../src/game/vehicles.ts'
 
 test('the closed line stays smooth and uses the inside of every left and right apex', () => {
@@ -85,8 +86,8 @@ test('small throttle changes near a colour boundary do not flicker the turn prom
 
 // Drive with discrete key presses every 100 ms. The same steering controller
 // follows the line in both runs. Only the throttle and brake strategy differ.
-function follow(c: Circuit, model: Model, heed: boolean) {
-  const car = makeRace(c, 1, { ...defaults, vehicles: [model, model] }).cars[0]
+function follow(c: Circuit, model: Model, heed: boolean, weather: Weather = 'clear') {
+  const car = makeRace(c, 1, { ...defaults, weather, vehicles: [model, model] }).cars[0]
   const { path, forCar } = racingLine(c)
   const goal = heed ? c.length : 320
   let cue: Cue = 'clear'
@@ -119,6 +120,16 @@ function follow(c: Circuit, model: Model, heed: boolean) {
   assert.ok(car.distance >= goal)
   return { maxOffset, firstLift, firstBrake }
 }
+
+test('recommended wet and snow tyres can follow the live cues for a complete lap', () => {
+  for (const weather of ['rain', 'snow'] as const)
+    for (const c of circuits)
+      for (const model of garage)
+        assert.ok(
+          follow(c, model, true, weather).maxOffset < asphaltEdge,
+          `${weather} · ${model} · ${c.name}`,
+        )
+})
 
 test('all five cars can follow the cues for a lap, holding full throttle runs wide in turn one', () => {
   for (const c of circuits) {

@@ -1,5 +1,29 @@
 import type { Sample } from './circuit.ts'
 
+// Monotone cubic Hermite interpolation keeps a continuous grade. At
+// each crest or dip the tangent is horizontal to avoid overshooting.
+export function applyElevation(samples: Required<Sample>[], step: number, profile: number[][]) {
+  const slopes = profile.slice(1).map(([s, h], i) => (h - profile[i][1]) / (s - profile[i][0]))
+  const tangent = profile.map((_, i) => {
+    const a = slopes[i - 1] ?? 0
+    const b = slopes[i] ?? 0
+    return a * b > 0 ? (2 * a * b) / (a + b) : 0
+  })
+  let segment = 0
+  for (let i = 0; i < samples.length; i++) {
+    const s = i * step
+    while (s > profile[segment + 1][0]) segment++
+    const [start, y] = profile[segment]
+    const span = profile[segment + 1][0] - start
+    const t = (s - start) / span
+    const a = tangent[segment]
+    const b = 3 * slopes[segment] - 2 * a - tangent[segment + 1]
+    const c = a + tangent[segment + 1] - 2 * slopes[segment]
+    samples[i].height = y + (s - start) * (a + t * (b + t * c))
+    samples[i].grade = a + t * (2 * b + 3 * t * c)
+  }
+}
+
 // The same grid drives the grass mesh, tree roots, shadows and buildings.
 // Each finer tile is split along the same diagonal as THREE.PlaneGeometry.
 export const terrainStep = 8
@@ -10,7 +34,7 @@ function ramp(distance: number, start: number, end: number) {
   return t * t * (3 - 2 * t)
 }
 
-function landscape(samples: Required<Sample>[]) {
+function landscape(samples: Required<Sample>[], lake: boolean) {
   const cell = terrainStep
   const coarse = 8
   const spacing = cell * coarse
@@ -90,7 +114,7 @@ function landscape(samples: Required<Sample>[]) {
     const slope = ramp(Math.sqrt(nearest[k]), 20, 52)
     ground[k] = bed[k] + (ground[k] - bed[k]) * slope
   }
-  // Level the pit and grandstand platforms at T13 in both directions.
+  // Level the pit and grandstand platforms in both directions.
   for (let z = -208; z <= 208; z += cell) {
     for (let x = -112; x <= 112; x += cell) {
       const k = ((z - z0) / cell) * width + (x - x0) / cell
@@ -99,6 +123,21 @@ function landscape(samples: Required<Sample>[]) {
     }
   }
 
+  if (lake) {
+    // The western basin drops below the surface of the lake, clear of
+    // either pit lane. The grass grid and shadows share this shoreline.
+    for (let j = 0; j < depth; j++) {
+      const z = z0 + j * cell
+      const shore = -48 + 8 * Math.cos(z / 58)
+      const bay = 1 - ramp(Math.abs(z), 325, 560)
+      for (let i = 0; i < width && x0 + i * cell < -20; i++) {
+        const x = x0 + i * cell
+        const k = j * width + i
+        ground[k] += (-0.06 - ground[k]) * bay * ramp(-x, 20, 32)
+        ground[k] += (-6 - ground[k]) * ramp(shore - x, 0, 19)
+      }
+    }
+  }
   return (x: number, z: number) => {
     const gx = Math.max(0, Math.min(width - 2, (x - x0) / cell))
     const gz = Math.max(0, Math.min(depth - 2, (z - z0) / cell))
@@ -112,10 +151,10 @@ function landscape(samples: Required<Sample>[]) {
   }
 }
 
-export function ringGround(samples: Required<Sample>[]) {
+export function hillside(samples: Required<Sample>[], lake: boolean) {
   let grid: ReturnType<typeof landscape> | undefined
   return (x: number, z: number) => {
-    grid ??= landscape(samples)
+    grid ??= landscape(samples, lake)
     return grid(x, z)
   }
 }

@@ -159,14 +159,14 @@ test('each category remembers its own track when switching between all three', a
   }
 })
 
-test('the same eight layouts can be driven in both directions and reopening setup retains the choice', async ({
+test('all layouts can be driven in both directions and reopening setup retains the choice', async ({
   page,
 }) => {
   test.setTimeout(120000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await grid(page)
-  expect(circuits.length).toBe(8)
+  expect(circuits.length).toBe(11)
   const setup = page.locator('#setup')
   for (const c of circuits) {
     let outline: string | null = null
@@ -188,6 +188,7 @@ test('the same eight layouts can be driven in both directions and reopening setu
     }
   }
   await setup.click()
+  await page.click('[data-cmd="ring"]')
   await choose(page, 'direction', 'reverse')
   await choose(page, 'laps', 1)
   await page.click('#options .action')

@@ -111,7 +111,7 @@ export const nordschleife = {
 
 // Distance and elevation relative to T13 in metres. Compression leaves
 // room for a flat grid, and softens the steepest climbs for road cars.
-const profile = [
+export const ringProfile = [
   [0, 0],
   [210, 0],
   [600, -18],
@@ -157,27 +157,3 @@ const profile = [
   [20622, 0],
   [20832, 0],
 ]
-
-// Monotone cubic Hermite interpolation keeps a continuous grade. At
-// each crest or dip the tangent is horizontal to avoid overshooting.
-export function ringElevation(samples: { height: number; grade: number }[], step: number) {
-  const slopes = profile.slice(1).map(([s, h], i) => (h - profile[i][1]) / (s - profile[i][0]))
-  const tangent = profile.map((_, i) => {
-    const a = slopes[i - 1] ?? 0
-    const b = slopes[i] ?? 0
-    return a * b > 0 ? (2 * a * b) / (a + b) : 0
-  })
-  let segment = 0
-  for (let i = 0; i < samples.length; i++) {
-    const s = i * step
-    while (s > profile[segment + 1][0]) segment++
-    const [start, y] = profile[segment]
-    const span = profile[segment + 1][0] - start
-    const t = (s - start) / span
-    const a = tangent[segment]
-    const b = 3 * slopes[segment] - 2 * a - tangent[segment + 1]
-    const c = a + tangent[segment + 1] - 2 * slopes[segment]
-    samples[i].height = y + (s - start) * (a + t * (b + t * c))
-    samples[i].grade = a + t * (2 * b + 3 * t * c)
-  }
-}

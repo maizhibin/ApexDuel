@@ -1,0 +1,93 @@
+// Tangent intersections and bend radii in metres. The port and lake
+// run clockwise along the waterfront. The canyon turns left off the grid.
+export const originalRoutes = [
+  {
+    name: '星港滨海赛道',
+    difficulty: '高速',
+    theme: 'harbor',
+    lapLength: 4470,
+    points: [
+      [0, 0, 0],
+      [0, -900, 112],
+      [590, -900, 128],
+      // A pair of slower right angles inside the container terminal.
+      [590, -485, 80],
+      [320, -485, 66],
+      [320, -259, 70],
+      [733, -259, 134],
+      [873, 53, 185],
+      [667, 296, 134],
+      [463, 260, 176],
+      [344, 512, 87],
+      [0, 512, 118],
+    ],
+  },
+  {
+    name: '赤岩峡谷赛道',
+    difficulty: '技术',
+    theme: 'canyon',
+    lapLength: 3310,
+    points: [
+      [0, 0, 0],
+      [0, -383, 76],
+      // Two opposing hairpins feed a narrow run to the wind farm.
+      [-377, -383, 54],
+      [-137, -214, 51],
+      [-494, -214, 60],
+      [-494, -478, 47],
+      [-633, -478, 71],
+      [-762, -303, 74],
+      [-601, -66, 75],
+      [-743, 125, 84],
+      [-579, 311, 79],
+      [-388, 185, 69],
+      [-219, 396, 76],
+      [0, 327, 80],
+    ],
+  },
+  {
+    name: '镜湖山地赛道',
+    difficulty: '山路',
+    theme: 'lake',
+    lapLength: 3918,
+    points: [
+      [0, 0, 0],
+      [0, -470, 105],
+      [382, -470, 85],
+      [456, -754, 109],
+      [794, -697, 113],
+      [855, -488, 78],
+      // A slalom over the ridge, then a downhill run back to the shore.
+      [691, -295, 74],
+      [850, -97, 64],
+      [644, 23, 69],
+      [763, 251, 75],
+      [604, 510, 96],
+      [411, 402, 83],
+      [228, 612, 86],
+      [0, 430, 96],
+    ],
+  },
+] as const
+
+export type Theme = (typeof originalRoutes)[number]['theme']
+
+// Two low lakeside bridges frame a climb over the saddle. Heights relative
+// to the start straight. Leave a short plateau at the head of the slalom.
+export const lakeProfile = [
+  [0, 0],
+  [310, 0],
+  [590, 13],
+  [850, 29],
+  [1120, 33],
+  [1530, 59],
+  [1720, 64],
+  [1990, 56],
+  [2220, 60],
+  [2460, 49],
+  [2730, 33],
+  [2930, 27],
+  [3240, 9],
+  [3610, 0],
+  [3918, 0],
+]

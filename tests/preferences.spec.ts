@@ -71,6 +71,27 @@ test('confirmed grid survives reload, cancellation, car changes and switching pl
   await expect(route).toHaveAccessibleName(/上海.*正向，1 圈，5 名 AI/)
 })
 
+test('a prototype on the reverse lake route reloads in the same trial', async ({ page }) => {
+  await page.goto('/')
+  await ready(page)
+  await page.click('#trial')
+  await page.click('#garage-0')
+  await choose(page, 'vehicle', 'nova')
+  await page.click('#garage-options .action')
+  await page.click('#setup')
+  await choose(page, 'layout', 10)
+  await choose(page, 'direction', 'reverse')
+  await choose(page, 'weather', 'showers')
+  await page.click('#options .action')
+  await page.reload()
+  await ready(page)
+  await expect(page.locator('#trial')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#panel-0')).toHaveAttribute('data-vehicle', 'nova')
+  await expect(page.locator('#setup')).toHaveAccessibleName(/镜湖山地赛道，反向，单圈计时，阵雨/)
+  await page.click('#setup')
+  await expect(page.locator('#layouts input:checked')).toHaveValue('10')
+})
+
 test('storage denial keeps the currently confirmed course playable', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', {

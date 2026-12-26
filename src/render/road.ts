@@ -10,6 +10,7 @@ import {
 import type { Race } from '../game/race.ts'
 import { terrainSpan, terrainStep } from '../game/terrain.ts'
 import { type Batch, batch, lit, paintTexture, solid, type XYZ } from './graphics.ts'
+import { district, quay } from './original-scenery.ts'
 import type { Surfaces } from './surfaces.ts'
 
 export function trackPoint(circuit: Circuit, distance: number, side: number, height = 0): XYZ {
@@ -214,6 +215,10 @@ function armco(b: Batch, p: CrossSection, q: CrossSection, i: number, base: THRE
 }
 
 export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
+  const style = circuit.theme && district[circuit.theme]
+  const paved = circuit.theme === 'harbor' || circuit.theme === 'canyon'
+  const verge = paved ? mat.gravel : mat.grass
+  const infield = circuit.theme === 'canyon' ? lit('#ffc68e', 3.85) : new THREE.Color(0xffffff)
   const { chevron, distances } = sideSigns()
   const grid = batch(mat.base)
   gridPaint(grid, mat)
@@ -246,8 +251,8 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
       const q = (d: number, y = 0) => place(end, d * side, y)
       const edge = asphaltEdge
       const w = barrier
-      const terrace = straight ? '#b6bbbf' : '#e1e5f1'
-      const stripe = i % 2 === 0 ? '#f22a32' : '#ffffff'
+      const terrace = straight ? '#b6bbbf' : paved ? infield : '#e1e5f1'
+      const stripe = i % 2 === 0 ? (style?.accent ?? '#f22a32') : '#ffffff'
       b.quad(
         p(edge - 0.19, 0.011),
         p(edge, 0.011),
@@ -271,23 +276,30 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
         q(edge + 0.82, 0.072),
         lit(stripe, 0.65),
       )
-      b.quad(p(edge + 0.93), p(edge + 1.23), q(edge + 1.23), q(edge + 0.93), '#058964', mat.paint)
+      b.quad(
+        p(edge + 0.93),
+        p(edge + 1.23),
+        q(edge + 1.23),
+        q(edge + 0.93),
+        style?.wall ?? '#058964',
+        mat.paint,
+      )
       b.quad(
         p(edge + 1.23),
         p(w + 0.1),
         q(w + 0.1),
         q(edge + 1.23),
         terrace,
-        straight ? mat.gravel : mat.grass,
+        straight ? mat.gravel : verge,
         0,
         s / 12,
         0.28,
         (s + ds) / 12,
       )
-      if (circuit.series === 'ring' && !straight) {
+      if (circuit.elevated && !straight) {
         armco(b, p, q, i, mat.base)
       } else {
-        const color = straight ? '#d9dce1' : i % 6 < 3 ? '#f4f4f5' : '#e9333e'
+        const color = straight ? '#d9dce1' : i % 6 < 3 ? '#f4f4f5' : (style?.wall ?? '#e9333e')
         b.quad(
           p(w),
           q(w),
@@ -389,13 +401,19 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
   const footprint = new THREE.Box2()
   const point = new THREE.Vector2()
   for (const { x, z } of circuit.samples) footprint.expandByPoint(point.set(x, z))
-  if (circuit.series !== 'ring') {
+  if (!circuit.elevated) {
     footprint.expandByScalar(800)
+    // The docks border two sides of the port. End the concrete at the
+    // quay wall so there is no coplanar surface under the water.
+    if (circuit.theme === 'harbor') {
+      if (circuit.reversed) footprint.max.set(-quay.x, -quay.z)
+      else footprint.min.set(quay.x, quay.z)
+    }
     const { x: width, y: depth } = footprint.getSize(point)
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), mat.grass)
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), verge)
     ground.geometry.setAttribute(
       'color',
-      new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3),
+      new THREE.Float32BufferAttribute(Array(4).fill(infield.toArray()).flat(), 3),
     )
     ground.rotation.x = -Math.PI / 2
     const center = footprint.getCenter(point)
@@ -407,12 +425,12 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
   }
   // Keep the grid and first turn attached on the long loop. This also
   // retains every shared material for lighting setup and venue disposal.
-  const permanent = circuit.series === 'ring' ? Math.ceil(300 / ds) : pieces
+  const permanent = circuit.elevated ? Math.ceil(300 / ds) : pieces
   let firstChunk = 0
   for (; firstChunk < permanent; firstChunk += chunkSize) build(firstChunk, parent)
   if (firstChunk >= pieces) return () => {}
 
-  // Stream the 20 km loop by world-space proximity to both drivers. This
+  // Stream mountain terrain by world-space proximity to both drivers. This
   // also covers a nearby parallel road, reverse travel and the mirrors.
   // The 515 m far plane and ~36 m half-chunk fit inside the load radius
   // with room for the camera frustum, an update interval and the verges.

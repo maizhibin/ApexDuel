@@ -183,6 +183,9 @@ test('full grandstand and pit footprints, flags, wheel and trees clear all neigh
       assert.equal(layout.wheel, undefined)
       assert.ok(homeFlag(circuit.country))
       assert.equal(layout.canPlant({ x: -48, z: -112 }, 4), false)
+    } else if (circuit.theme) {
+      assert.equal(layout.wheel, undefined)
+      assert.equal(layout.canBuild(0, -115, 5), false)
     } else {
       assert.ok(layout.wheel)
       for (const p of circuit.samples) {

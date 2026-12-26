@@ -12,6 +12,7 @@ import './layouts.css'
 import './inputs.css'
 import './trial.css'
 import './cup.css'
+import './share.css'
 import { type CameraMode, isCamera, nextCamera } from './game/camera.ts'
 import { type Circuit, circuitFor } from './game/circuit.ts'
 import {
@@ -29,6 +30,7 @@ import { liveryFor, readLivery } from './game/livery.ts'
 import { makeRace, type Player, stepRace, timeStep } from './game/race.ts'
 import { type Recording, raceRecorder } from './game/replay.ts'
 import { equipment, factory, type Lamps, lampsOn, type Weather } from './game/setup.ts'
+import { readShare, sharedGrid } from './game/share.ts'
 import { makeSound } from './game/sound.ts'
 import { isRecord, trialKey } from './game/trial.ts'
 import { type Model, type Rules, vehicles } from './game/vehicles.ts'
@@ -48,6 +50,7 @@ import { padNavigation } from './ui/pad-nav.ts'
 import { bindFinish } from './ui/paint-editor.ts'
 import { recordBook } from './ui/records.ts'
 import { replayPlayer } from './ui/replay.ts'
+import { bindShare, sharePreview } from './ui/share.ts'
 import { playTrailer } from './ui/trailer.ts'
 import { forecast, loadSettings, saveSettings, updateTuning } from './ui/tuning.ts'
 
@@ -222,6 +225,7 @@ async function run() {
         ? inputPanel(el('input-config'), inputs, pads, race.humans === 1, driver)
         : undefined
     if (name === 'pause') syncTools()
+    if (name === 'setup') bindShare(race.rules.mode)
     if (!dialog.open) dialog.showModal()
     if (name === 'garage') {
       draft = { ...race.rules.setup[slot] }
@@ -332,6 +336,24 @@ async function run() {
     saveSettings({ circuit, laps, rules })
     prepare('grid', circuit, laps, rules)
   }
+  function receiveShare() {
+    const shared = readShare(location.hash)
+    if (!shared) return
+    // Consume once, so refresh after either choice returns to the saved grid.
+    try {
+      history.replaceState(history.state, '', location.href.split('#')[0])
+    } catch {
+      // A restricted file viewer may disallow rewriting the current URL.
+    }
+    if (modal || cup || replay.active || race.phase !== 'grid') return
+    openMenu('shared')
+    el('shared-info').innerHTML = sharePreview(shared)
+    el('apply-race').onclick = () => {
+      if (modal !== 'shared') return
+      const grid = sharedGrid(race, shared)
+      configure(grid.rules, grid.circuit, grid.laps)
+    }
+  }
   function pauseOnLeave() {
     release()
     replay.active?.pause()
@@ -342,7 +364,8 @@ async function run() {
     if (command === 'menu') {
       if (modal === 'setup' || modal === 'garage') dialog.querySelector('form')?.requestSubmit()
       else if (modal === 'inputs') closeMenu()
-      else if (modal === 'cup') dialog.querySelector<HTMLButtonElement>('.action')?.click()
+      else if (modal === 'cup' || modal === 'shared')
+        dialog.querySelector<HTMLButtonElement>('.action')?.click()
       else toggle()
       return
     }
@@ -612,6 +635,8 @@ async function run() {
   }).observe(canvas)
 
   render()
+  window.addEventListener('hashchange', receiveShare)
+  receiveShare()
   warmCameras()
   // Static screens don't redraw the 3D scene. Keep the menus usable by
   // controller, and sample just before physics on live racing frames.

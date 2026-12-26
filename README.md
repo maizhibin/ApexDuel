@@ -30,6 +30,20 @@ AI 分为入门、标准、专业三档。AI 按玩家的车型分组，分为 G
 
 每名 AI 采用不同的[走线、刹车与超车策略](docs/AI.md)。直道上会跟入尾流再择机抽头，弯前会判断并排空间，雨雪中更早减速。AI 与玩家遵守相同的车辆物理，落后时没有额外的加速补偿。
 
+## 分享比赛设置
+
+点赛道名称，调整好选项后点[复制链接](docs/share.webp)。当前选项会进入链接，自己的比赛仍需点「确认设置」才会保存。浏览器不允许自动复制时，可以手动复制选中的地址。
+
+在另一台设备打开链接，先查看[比赛设置预览](docs/share-preview.webp)。点「应用设置」后，本机会记住新的路线和规则。取消则保留原设置。分享只带本场赛制、赛道、方向、圈数、天气、时段、对手数量和适用的难度。车库、辅助、个人纪录和杯赛存档保留在各自的浏览器里。双人对决仍在同一台设备上分屏进行。
+
+| 打开配置 | 比赛条件 |
+| --- | --- |
+| [极光冰湾 · 六车夜赛](https://maizhibin.github.io/ApexDuel/#race/1/%E6%9E%81%E5%85%89%E5%86%B0%E6%B9%BE%E8%B5%9B%E9%81%93/reverse/clear/night/duel/5/4/normal) | 反向 5 圈，晴夜，双人加 4 名标准 AI |
+| [纽北 · 反向雨夜](https://maizhibin.github.io/ApexDuel/#race/1/%E7%BA%BD%E5%8D%9A%E6%A0%BC%E6%9E%97%E5%8C%97%E7%8E%AF/reverse/rain/night/solo/5/5/hard) | 反向 5 圈，雨夜，单人挑战 5 名专业 AI |
+| [星港 · 黄昏计时](https://maizhibin.github.io/ApexDuel/#race/1/%E6%98%9F%E6%B8%AF%E6%BB%A8%E6%B5%B7%E8%B5%9B%E9%81%93/forward/clear/dusk/trial/1) | 正向一圈，晴天黄昏，挑战个人计时 |
+| [飞翼 · 双人冲刺](https://maizhibin.github.io/ApexDuel/#race/1/%E9%A3%9E%E7%BF%BC%E9%AB%98%E9%80%9F%E7%8E%AF%E9%81%93/forward/clear/day/duel/1/0) | 正向一圈，晴朗白天，双人单挑 |
+| [镜湖 · 反向阵雨](https://maizhibin.github.io/ApexDuel/#race/1/%E9%95%9C%E6%B9%96%E5%B1%B1%E5%9C%B0%E8%B5%9B%E9%81%93/reverse/showers/dusk/duel/5/4/normal) | 反向 5 圈，黄昏阵雨，双人加 4 名标准 AI |
+
 ## 巅峰杯赛
 
 在发车区点奖杯图标，选择人数、AI 难度和系列。第一站按车库当前选车组成固定六车阵容。在站间返回发车区可以调整轮胎、头灯和操控。赛事使用预设的路线、方向和天气，离开后会恢复普通比赛原有设置。

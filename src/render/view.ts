@@ -20,6 +20,7 @@ import { ringMarkers } from './ring-markers.ts'
 import { addRoad } from './road.ts'
 import { makeSky, reflections, surfaceMaterials } from './surfaces.ts'
 import { addVenue } from './venue.ts'
+import { wetView } from './wet-view.ts'
 
 type Finish = Pick<Visual, 'model' | 'tyre' | 'paint' | 'pattern'>
 function matches(visual: Finish | undefined, model: Model, tyre: Tyre, paint: number, pattern: number) {
@@ -108,6 +109,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
   const effects = carEffects(scene)
   const ghost = personalGhost(scene)
   const weather = precipitation(scene)
+  const wet = wetView(scene)
   const models: Visual[] = []
   const interiors: (ReturnType<typeof cockpit> | undefined)[] = []
   // Keep only the currently previewed candidate. The showroom borrows its
@@ -304,6 +306,8 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       cam.lookAt(look.x, look.height + (gt ? 0.13 - 0.33 * (1 - blend) : 0.04) + t * 0.39, look.z)
       cam.rotateZ(clamp(point.bend * t * 1.85, -0.027, 0.027))
     }
+    if (warm || (race.phase === 'countdown' && race.countdown === 3))
+      wet.prepare(renderer, race, !reducedMotion.matches)
     ghost.show(race, models[0], views[0])
     for (let i = 0; i < race.humans; i++) {
       const mode = views[i]
@@ -362,7 +366,9 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
         course.guide.show(driver, race.laps * race.circuit.length - driver.distance)
       }
       weather.show(race, i, focus, !reducedMotion.matches)
+      wet.show(race, driver, mode, cameras[i], !reducedMotion.matches)
       renderer.render(scene, cameras[i])
+      wet.hide()
       weather.drops.visible = false
       lighting.clearReflection()
       course.guide.mesh.visible = false

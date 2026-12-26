@@ -5,9 +5,9 @@ import { isPrototype, type Prototype } from '../game/vehicles.ts'
 import { paintTexture, seeded, type XYZ } from './graphics.ts'
 import { bonnet, type GT, patch, shell } from './gt-body.ts'
 import { box, combine, rod } from './parts.ts'
-import { glassWater } from './precipitation.ts'
 import { prototypeNose, prototypeSurface } from './prototype-body.ts'
 import { disc, inscription, marque, plane, screw, type Trim, tube } from './trim.ts'
+import { glassWater, wiperArm, wiperMount } from './wet-glass.ts'
 
 type Closed = GT | Prototype
 
@@ -206,15 +206,9 @@ function windscreen(g: THREE.Group, m: Trim, tex: THREE.Texture, model: Closed) 
     rod(frame, m.gunmetal, [s * 0.784, -0.215, -1.13], [s * 0.467, -0.131, -0.245], 0.036)
   }
   const mount = new THREE.Group()
-  mount.position.set(0.214, -0.277, -1.224)
-  mount.rotation.x = 0.805
-  const arm = new THREE.Group()
-  rod(arm, m.rubber, [0, 0, 0.01], [0.43, 0.022, 0.017], 0.011, 0.007)
-  rod(arm, m.gunmetal, [0.12, 0.007, 0.016], [0.436, 0.028, 0.021], 0.004)
-  rod(arm, m.black, [0.36, 0.025, 0.017], [0.542, 0.0, 0], 0.007, 0.005)
-  rod(arm, m.rubber, [0.21, 0, 0], [0.74, 0, 0], 0.0055)
-  for (const dx of [-0.156, 0.161]) rod(arm, m.black, [0.469, 0.015, 0.011], [0.469 + dx, 0, 0], 0.0045)
-  combine(arm)
+  mount.position.set(...wiperMount.pivot)
+  mount.rotation.x = wiperMount.rake
+  const arm = wiperArm()
   mount.add(arm)
   frame.add(mount)
   box(frame, m.cloth, [0, 0.284, -0.496], [4, 0.157, 0.116], 0.025)
@@ -404,13 +398,13 @@ export function closedCabin(g: THREE.Group, m: Trim, model: Closed, seat: XYZ, t
   combine(g)
   return (
     aspect: number,
-    _car: Car,
+    car: Car,
     placement: { x: number; y: number; width: number },
     race: Race,
     motion: number,
   ) => {
-    arm.rotation.z = wipe(race, motion)
     const wide = clamp(aspect / 1.73, 0.14, 1.13)
+    arm.rotation.z = wipe(race, car, !!motion, wide)
     frame.scale.x = wide
     const scale = (placement.width * 0.405) / (0.86 * 0.319 + placement.width * 0.019)
     const unit = (0.405 - scale * 0.019) / 0.86

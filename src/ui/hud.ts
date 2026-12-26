@@ -1,5 +1,6 @@
 import { type CameraMode, cameraNames, nextCamera } from '../game/camera.ts'
 import { type Circuit, clamp } from '../game/circuit.ts'
+import { type Championship, calendar } from '../game/cup.ts'
 import { paints, patterns } from '../game/livery.ts'
 import {
   type Car,
@@ -273,8 +274,9 @@ export function makeHUD() {
   const trial = el('trial')
   const solo = el('solo'),
     duel = el('duel')
-  solo.innerHTML = `${icon('solo')}<span>单人 AI</span>`
-  duel.innerHTML = `${icon('duel')}<span>双人分屏</span>`
+  solo.innerHTML = `${icon('solo')}<span>单人<i> AI</i></span>`
+  duel.innerHTML = `${icon('duel')}<span>双人<i>分屏</i></span>`
+  el('cup').innerHTML = `${icon('trophy')}<span>杯赛</span>`
   trial.innerHTML = `${icon('timer')}<span>计时赛</span>`
   el('help').innerHTML = icon('question')
   el('inputs').innerHTML = `${icon('pad')}<span>操控</span>`
@@ -287,7 +289,7 @@ export function makeHUD() {
   let outline: ReturnType<typeof mapPath>
   let dots: SVGCircleElement[] = []
   let ghostDot: SVGCircleElement | undefined
-  return (race: Race, keys: readonly [Controls, Controls]) => {
+  return (race: Race, keys: readonly [Controls, Controls], cup?: Championship) => {
     const racing = race.phase === 'racing'
     if (last !== race) {
       const c = race.circuit
@@ -298,15 +300,18 @@ export function makeHUD() {
       const { time, weather } = race.rules
       const conditions = `${weatherNames[weather]} · ${timeNames[time]}`
       const direction = c.reversed ? '反向' : '正向'
+      const progress = cup
+        ? `第 ${cup.rounds.length + 1}/${calendar[cup.id].stages.length} 站`
+        : `${race.laps} 圈`
       setup.title = `${c.name} · ${direction} · ${conditions} · ${timingRun ? '设置赛道、天气和影子车' : '设置赛道、天气、圈数和 AI 对手'}`
       setup.dataset.direction = c.reversed ? 'reverse' : 'forward'
       setup.setAttribute(
         'aria-label',
-        `比赛设置，${c.name}，${direction}，${timingRun ? '单圈计时' : `${race.laps} 圈，${rivals} 名 AI`}，${conditions}`,
+        `${cup ? calendar[cup.id].title : '比赛设置'}，${c.name}，${direction}，${timingRun ? '单圈计时' : `${progress}，${rivals} 名 AI`}，${conditions}`,
       )
       const symbols =
         time === 'day' ? icon(weather) : (weather === 'clear' ? '' : icon(weather)) + icon(time)
-      setup.innerHTML = `${mapPath(c).svg}<span>${c.name}</span>${c.reversed ? '<b class="reverse">反向</b>' : ''}<i></i><span>${race.laps} 圈</span>${extra}<span class="weather-icon">${symbols}</span><span class="more">${icon('more')}</span>`
+      setup.innerHTML = `${mapPath(c).svg}<span>${c.name}</span>${c.reversed ? '<b class="reverse">反向</b>' : ''}<i></i><span>${progress}</span>${extra}<span class="weather-icon">${symbols}</span><span class="more">${icon('more')}</span>`
       document.body.dataset.mode = single ? 'solo' : 'duel'
       document.body.toggleAttribute('data-trial', !!timingRun)
       document.body.dataset.ai = String(rivals > 0)

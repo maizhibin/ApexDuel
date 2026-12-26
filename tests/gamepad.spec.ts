@@ -493,3 +493,27 @@ function assertBox(
 ): asserts box is NonNullable<typeof box> {
   if (!box) throw new Error('Missing pedal')
 }
+
+test('the D-pad enters a split cup and chooses a series without a pointer', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await load(page)
+  await page.evaluate(() => window.connectPad(0))
+  await expect(page.locator('#inputs')).toHaveAttribute('data-count', '1')
+  await press(page, 0, 12)
+  await expect(page.locator('#setup')).toBeFocused()
+  await press(page, 0, 14)
+  await expect(page.locator('#cup')).toBeFocused()
+  await press(page, 0, 0)
+  await expect(page.locator('dialog')).toHaveAttribute('data-mode', 'cup')
+  await press(page, 0, 12)
+  await expect(page.locator('#series-extreme')).toBeFocused()
+  await press(page, 0, 14)
+  await press(page, 0, 14)
+  await press(page, 0, 0)
+  await expect(page.locator('#series-alpine')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#series-alpine')).toBeFocused()
+  await press(page, 0, 9)
+  await expect(page.locator('body')).toHaveAttribute('data-mode', 'duel')
+  await expect(page.locator('#setup')).toContainText('星港滨海赛道')
+  await expect(page.locator('#setup')).toContainText('第 1/3 站')
+})

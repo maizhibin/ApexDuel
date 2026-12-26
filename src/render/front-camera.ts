@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { clamp } from '../game/circuit.ts'
 import type { Car } from '../game/race.ts'
+import { isGT, isPrototype } from '../game/vehicles.ts'
 import { shapes } from './gt-body.ts'
+import { prototypes } from './prototype-body.ts'
 
 // Both mounts follow the chassis, not the circuit tangent. When the rear
 // breaks loose the driver sees where the car points rather than the next apex.
@@ -14,11 +16,16 @@ export function frontCamera(
   shake: number,
   bumper: boolean,
 ) {
-  const gt = car.model !== 'formula' ? shapes[car.model].cabin : undefined
+  const gt = isGT(car.model) ? shapes[car.model].cabin : undefined
+  const p1 = isPrototype(car.model) ? prototypes[car.model].windscreen : undefined
   // Mount the lens just above the slope of the actual windscreen on each
   // body. The painted bonnet (or the open-wheel nose) remains in the shot.
-  const z = bumper ? -car.spec.length / 2 - 0.07 : gt ? gt[0] + 0.45 * (gt[1] - gt[0]) : -0.755
-  const y = bumper ? 0.34 : gt ? gt[4] - 0.105 : 0.94
+  const z = bumper
+    ? -car.spec.length / 2 - 0.07
+    : gt
+      ? gt[0] + 0.45 * (gt[1] - gt[0])
+      : (p1?.[1] ?? -0.755)
+  const y = bumper ? 0.34 : gt ? gt[4] - 0.105 : (p1?.[0] ?? 0.94)
   const speed = clamp(Math.abs(car.speed) / 82, 0, 1) * motion
   const focal = clamp(aspect * 0.89, Math.min(aspect * 1.38, 0.5), bumper ? 0.81 : 0.9)
   camera.aspect = aspect

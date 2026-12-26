@@ -8,6 +8,7 @@ import { castCarShadows } from './finish.ts'
 import { openCabin } from './formula-seat.ts'
 import { disposeGroup, type XYZ } from './graphics.ts'
 import { instruments } from './instruments.ts'
+import { prototypes } from './prototype-body.ts'
 import { steering } from './steering.ts'
 import { trim } from './trim.ts'
 
@@ -26,6 +27,10 @@ const eye: Record<Model, XYZ> = {
   vantage: [-0.342, 1.054, 0.46],
   mustang: [-0.348, 1.116, 0.407],
   rcf: [-0.351, 1.102, 0.39],
+  lyra: [-0.326, 1.024, 0.527],
+  vela: [-0.327, 0.961, 0.116],
+  orion: prototypes.orion.seat,
+  nova: prototypes.nova.seat,
 }
 const horizon = 0.406
 function project(camera: THREE.PerspectiveCamera, aspect: number, focal: number) {

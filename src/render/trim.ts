@@ -18,6 +18,10 @@ export const dialAccent: Record<Model, string> = {
   vantage: '#61e5b3',
   mustang: '#648eff',
   rcf: '#b6a5fd',
+  lyra: '#ffc672',
+  vela: '#89ffcc',
+  orion: '#ff962e',
+  nova: '#1ee0ff',
 }
 export const marque: Record<Model, string> = {
   m4: 'BMW M4 GT3',
@@ -33,6 +37,10 @@ export const marque: Record<Model, string> = {
   vantage: 'VANTAGE',
   mustang: 'MUSTANG',
   rcf: 'RC F GT3',
+  lyra: 'LYRA GT',
+  vela: 'VELA GT',
+  orion: 'ORION P1',
+  nova: 'NOVA P1',
 }
 
 export const brand: Record<Model, string> = {
@@ -49,6 +57,10 @@ export const brand: Record<Model, string> = {
   vantage: 'ASTON MARTIN',
   mustang: 'FORD',
   rcf: 'LEXUS',
+  lyra: 'APEX LYRA',
+  vela: 'APEX VELA',
+  orion: 'APEX ORION',
+  nova: 'APEX NOVA',
 }
 
 export function weave() {

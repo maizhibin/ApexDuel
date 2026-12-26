@@ -1,11 +1,15 @@
 import * as THREE from 'three'
 import { clamp, mix } from '../game/circuit.ts'
 import type { Car, Race } from '../game/race.ts'
+import { isPrototype, type Prototype } from '../game/vehicles.ts'
 import { paintTexture, seeded, type XYZ } from './graphics.ts'
 import { bonnet, type GT, patch, shell } from './gt-body.ts'
 import { box, combine, rod } from './parts.ts'
 import { glassWater } from './precipitation.ts'
+import { prototypeNose, prototypeSurface } from './prototype-body.ts'
 import { disc, inscription, marque, plane, screw, type Trim, tube } from './trim.ts'
+
+type Closed = GT | Prototype
 
 export function glass(
   g: THREE.Group,
@@ -69,7 +73,7 @@ function hood(g: THREE.Group, m: Trim, model: GT, [sx, sy, sz]: XYZ) {
 
 // Laminated windscreen, with a sun strip, a printed ceramic edge and the
 // faint reflection of the top of the dash. Keep the sightline optically clear.
-function laminate(frame: THREE.Group, model: GT) {
+function laminate(frame: THREE.Group, model: Closed) {
   const map = paintTexture(1024, 512, (ctx) => {
     const tint = ctx.createLinearGradient(0, 0, 0, 512)
     tint.addColorStop(0, '#051a31b3')
@@ -127,16 +131,19 @@ function laminate(frame: THREE.Group, model: GT) {
     18,
     7,
     (u, v) => [
-      mix(mix(-0.747, 1.205, u), mix(-0.457, 0.521, u), v),
+      isPrototype(model)
+        ? (2 * u - 1) * mix(0.943, 0.463, v)
+        : mix(mix(-0.747, 1.205, u), mix(-0.457, 0.521, u), v),
       mix(-0.256, 0.304, v),
-      mix(-1.159, -0.538, v) - 4 * u * (1 - u) * (model === 'huracan' ? 0.115 : 0.068),
+      mix(-1.159, -0.538, v) -
+        4 * u * (1 - u) * (isPrototype(model) ? 0.147 : model === 'huracan' ? 0.115 : 0.068),
     ],
     true,
   )
   return glassWater(pane)
 }
 
-function windscreen(g: THREE.Group, m: Trim, tex: THREE.Texture, model: GT) {
+function windscreen(g: THREE.Group, m: Trim, tex: THREE.Texture, model: Closed) {
   const frame = new THREE.Group()
   g.add(frame)
   const wipe = laminate(frame, model)
@@ -144,6 +151,37 @@ function windscreen(g: THREE.Group, m: Trim, tex: THREE.Texture, model: GT) {
   // so the driver's instruments and the world keep their own perspective.
   const slope = model === 'huracan' ? 0.103 : model === 'amg' ? 0.051 : 0.067
   for (const s of [-1, 1]) {
+    if (isPrototype(model)) {
+      // The closed prototypes wrap the screen and the welded hoop around
+      // the driver; the narrow central Nova has matching pillars on both sides.
+      const d = model === 'orion' ? 0.088 : 0
+      const arc: XYZ[] = [
+        [0.942 * s + d, -0.32, -1.117],
+        [0.722 * s + d, -0.103, -0.926],
+        [0.507 * s + d * 0.47, 0.143, -0.619],
+        [0.354 * s, 0.227, -0.529],
+        [0, 0.241, -0.526],
+      ]
+      tube(frame, m.carbon, arc, 0.052, 10, 24)
+      tube(
+        frame,
+        m.paint,
+        arc.map(([x, y, z]) => [x + 0.044 * s, y, z + 0.013]),
+        0.023,
+        8,
+        20,
+      )
+      tube(
+        frame,
+        m.trim,
+        arc.map(([x, y, z]) => [x - 0.038 * s, y, z + 0.043]),
+        0.005,
+        6,
+        20,
+      )
+      rod(frame, m.gunmetal, [s * 0.795, -0.198, -1.072], [s * 0.504, -0.138, -0.293], 0.031)
+      continue
+    }
     const x = s === -1 ? -0.745 : 1.201
     const roof = s === -1 ? -0.45 : 0.504
     const a: XYZ = [x, -0.324, -1.12],
@@ -182,24 +220,36 @@ function windscreen(g: THREE.Group, m: Trim, tex: THREE.Texture, model: GT) {
   box(frame, m.cloth, [0, 0.284, -0.496], [4, 0.157, 0.116], 0.025)
   rod(frame, m.rubber, [-2, 0.208, -0.5], [2, 0.208, -0.5], 0.012)
   rod(frame, m.gunmetal, [-2, 0.227, -0.465], [2, 0.227, -0.465], 0.019)
-  const side = new THREE.Group()
-  frame.add(side)
-  side.position.set(-0.904, -0.041, -1.029)
-  side.scale.setScalar(0.88)
-  side.rotation.y = 0.41
-  rod(side, m.black, [0.096, -0.027, -0.02], [0.127, -0.163, 0.04], 0.009)
-  rod(side, m.carbon, [0.015, -0.022, -0.01], [0.127, -0.163, 0.04], 0.014, 0.024)
-  box(side, m.paint, [0, 0, -0.015], [0.204, 0.102, 0.056], 0.023)
-  box(side, m.black, [0, 0, 0.009], [0.198, 0.093, 0.017], 0.008)
-  glass(side, tex, [0, 0, 0.018], 0.182, 0.078, 0, 0.54)
-  combine(side)
+  for (const s of isPrototype(model) ? [-1, 1] : [-1]) {
+    const side = new THREE.Group()
+    frame.add(side)
+    const p1 = isPrototype(model)
+    side.position.set(
+      s * (p1 ? 0.628 : 0.904) + (model === 'orion' ? 0.081 : 0),
+      p1 ? -0.15 : -0.041,
+      -1.029,
+    )
+    side.scale.setScalar(p1 ? 0.858 : 0.88)
+    side.rotation.y = -s * 0.41
+    rod(side, m.black, [-s * 0.096, -0.027, -0.02], [-s * 0.127, -0.163, 0.04], 0.009)
+    rod(side, m.carbon, [-s * 0.015, -0.022, -0.01], [-s * 0.127, -0.163, 0.04], 0.014, 0.024)
+    box(side, p1 ? m.carbon : m.paint, [0, 0, -0.015], [0.204, 0.102, 0.056], 0.023)
+    if (p1) box(side, m.trim, [0, 0.046, 0.014], [0.149, 0.003, 0.007])
+    box(side, m.black, [0, 0, 0.009], [0.198, 0.093, 0.017], 0.008)
+    glass(side, tex, [0, 0, 0.018], 0.182, 0.078, s < 0 ? 0 : 0.46, s < 0 ? 0.54 : 1)
+    combine(side)
+  }
   combine(frame)
   return { frame, arm, wipe }
 }
 
-function vents(g: THREE.Group, m: Trim, model: GT) {
-  const positions = model === 'amg' ? [-0.4, 0.32, 0.45, 0.58] : [-0.407, 0.352, 0.563]
-  const round = model === 'amg' || model === 'gt3r'
+function vents(g: THREE.Group, m: Trim, model: Closed) {
+  const positions = isPrototype(model)
+    ? [-0.39, 0.39]
+    : model === 'amg'
+      ? [-0.4, 0.32, 0.45, 0.58]
+      : [-0.407, 0.352, 0.563]
+  const round = model === 'amg' || model === 'gt3r' || model === 'lyra' || model === 'orion'
   for (const x of positions) {
     const vent = new THREE.Group()
     g.add(vent)
@@ -232,7 +282,7 @@ function vents(g: THREE.Group, m: Trim, model: GT) {
   }
 }
 
-function switches(g: THREE.Group, m: Trim, model: GT) {
+function switches(g: THREE.Group, m: Trim, model: Closed) {
   const console = new THREE.Group()
   g.add(console)
   console.rotation.set(-0.21, -0.18, 0)
@@ -277,8 +327,14 @@ function switches(g: THREE.Group, m: Trim, model: GT) {
     ctx.fillText(marque[model], 384, 134, 711)
   })
 }
-export function closedCabin(g: THREE.Group, m: Trim, model: GT, seat: XYZ, texture: THREE.Texture) {
-  hood(g, m, model, seat)
+export function closedCabin(g: THREE.Group, m: Trim, model: Closed, seat: XYZ, texture: THREE.Texture) {
+  if (isPrototype(model)) {
+    const nose = new THREE.Group()
+    prototypeNose(nose, m, prototypeSurface(model), true)
+    combine(nose)
+    nose.position.set(-seat[0], -seat[1], -seat[2])
+    g.add(nose)
+  } else hood(g, m, model, seat)
   const { frame, arm, wipe } = windscreen(g, m, texture, model)
   const mirror = monitor(g, m, texture)
   // A soft raised binnacle behind the dash cluster and a curved scuttle.

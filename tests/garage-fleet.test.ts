@@ -10,6 +10,7 @@ import {
   defaults,
   editions,
   garage,
+  isGT,
   marques,
   startingField,
   teams,
@@ -45,7 +46,7 @@ test('each GT has its own body profile fitted to both axles and a complete drive
   const profiles = new Set<string>()
   for (const model of garage) {
     assert.ok(marques[model] && editions[model] && marque[model] && dialAccent[model])
-    if (model === 'formula') continue
+    if (!isGT(model)) continue
     const { front, rear, length, width } = vehicles[model]
     const { sections, cabin } = shapes[model]
     profiles.add(JSON.stringify(sections))
@@ -65,12 +66,12 @@ test('each GT has its own body profile fitted to both axles and a complete drive
       }
     }
   }
-  assert.ok(profiles.size >= 12)
-  assert.equal(profiles.size, garage.length - 1)
+  assert.ok(profiles.size >= 14)
+  assert.equal(profiles.size, garage.filter(isGT).length)
 })
 
 test('every GT can be picked as an AI rival, with no duplicates on a six-car GT grid', () => {
-  const gt = garage.filter((model) => model !== 'formula')
+  const gt = garage.filter(isGT)
   const rivals = new Set<string>()
   for (const model of gt) {
     const field = startingField({

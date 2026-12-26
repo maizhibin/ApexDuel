@@ -4,7 +4,7 @@ import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
 import { makeFormula } from './chassis.ts'
 import { paintTexture } from './graphics.ts'
-import { makeGT } from './gt.ts'
+import { makeClosedCar } from './gt.ts'
 import { attach } from './parts.ts'
 
 export function carModel(
@@ -17,7 +17,9 @@ export function carModel(
   const paint = paintFor(id, paintIndex)
   const pattern = patternFor(id, patternIndex)
   const car =
-    model === 'formula' ? makeFormula(id, tyre, paint, pattern) : makeGT(id, model, tyre, paint, pattern)
+    model === 'formula'
+      ? makeFormula(id, tyre, paint, pattern)
+      : makeClosedCar(id, model, tyre, paint, pattern)
   const heads = new THREE.Group()
   heads.name = 'headlamps'
   const map = paintTexture(128, 128, (ctx) => {
@@ -35,7 +37,7 @@ export function carModel(
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     transparent: true,
-    color: model === 'm4' ? 0xffefd2 : 0xe4f6ff,
+    color: model === 'm4' || model === 'lyra' || model === 'orion' ? 0xffefd2 : 0xe4f6ff,
   })
   glow.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(

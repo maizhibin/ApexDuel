@@ -13,7 +13,16 @@ import {
   stepRace,
   timeStep,
 } from '../src/game/race.ts'
-import { defaults, garage, type Model, type Rules, speedInBend, vehicles } from '../src/game/vehicles.ts'
+import {
+  defaults,
+  garage,
+  isGT,
+  isPrototype,
+  type Model,
+  type Rules,
+  speedInBend,
+  vehicles,
+} from '../src/game/vehicles.ts'
 
 const idle = idleControls()
 const gas = { ...idle, gas: true }
@@ -57,12 +66,12 @@ test('the tachometer responds independently before launch and drops at the first
   }
 })
 
-test('each GT has a six-speed drivetrain, distinct launch and braking on the same straight', () => {
+test('GTs have six gears, P1 and Formula seven, with distinct launches on the same straight', () => {
   const times = new Map<Model, number>()
   for (const model of garage) {
     const r = running({ vehicles: [model, model] })
     const a = r.cars[0]
-    assert.equal(gear(a.spec.top, a.spec), model === 'formula' ? '7' : '6')
+    assert.equal(gear(a.spec.top, a.spec), isGT(model) ? '6' : '7')
     let shifted = false
     while (a.speed * 3.6 < 100 && r.elapsed < 5) {
       stepRace(r, [gas, idle])
@@ -80,12 +89,16 @@ test('each GT has a six-speed drivetrain, distinct launch and braking on the sam
   assert.equal(new Set(times.values()).size, garage.length)
   assert.deepEqual(launches, [
     'formula',
+    'nova',
+    'orion',
     'gt3r',
     'c8',
+    'vela',
     'f296',
     'm720',
     'huracan',
     'r8',
+    'lyra',
     'vantage',
     'amg',
     'gtr',
@@ -187,7 +200,8 @@ test('one, three or five opponents fill the selected class and ignore the P2 inp
       assert.equal(r.cars.length, 1 + opponents)
       assert.equal(r.cars[0].model, model)
       assert.ok(r.cars.every((c) => (c.model === 'formula') === (model === 'formula')))
-      if (model !== 'formula') assert.equal(new Set(r.cars.map((a) => a.model)).size, opponents + 1)
+      assert.ok(r.cars.every((c) => isPrototype(c.model) === isPrototype(model)))
+      if (isGT(model)) assert.equal(new Set(r.cars.map((a) => a.model)).size, opponents + 1)
       advance(r, 0.1, idle, gas)
       assert.ok(r.cars.every((c) => c.speed === 0))
       advance(r, 3, idle, brake)
@@ -270,6 +284,7 @@ test('split-screen keeps two independent player slots and matches AI classes in 
         )
         for (const rival of r.cars.slice(2)) {
           assert.equal(rival.model === 'formula', r.cars[rival.id % 2].model === 'formula')
+          assert.equal(isPrototype(rival.model), isPrototype(r.cars[rival.id % 2].model))
         }
         advance(r, 1, brake, gas)
         assert.ok(r.cars[0].speed < 0 && r.cars[1].speed > 0)

@@ -22,13 +22,18 @@ function path(...coords: number[]): Path {
 type Front = {
   grille: Path
   intake: Path
-  // Lower edge in bumper XY, upper edge in bonnet XZ from the nose.
-  edge: [number, number, number, number]
-  tips: [number, number, number, number]
-  seam: number
-  guides: Path[]
   emblem: [text: string, y: number, width: number]
-}
+} & (
+  | { lamp: 'round' }
+  | {
+      lamp?: 'rail'
+      // Lower edge in bumper XY, upper edge in bonnet XZ from the nose.
+      edge: [number, number, number, number]
+      tips: [number, number, number, number]
+      seam: number
+      guides: Path[]
+    }
+)
 
 const fronts: Record<Sport, Front> = {
   f296: {
@@ -115,6 +120,25 @@ const fronts: Record<Sport, Front> = {
     ],
     emblem: ['RC F', 0.515, 0.183],
   },
+  lyra: {
+    grille: path(0, 459, 225, 451, 305, 423, 347, 366, 337, 265, 236, 198, 0, 184),
+    intake: path(405, 305, 776, 346, 802, 303, 753, 214, 552, 191, 395, 209),
+    lamp: 'round',
+    emblem: ['APEX', 0.346, 0.188],
+  },
+  vela: {
+    grille: path(0, 242, 209, 319, 379, 257, 486, 169, 254, 171, 0, 206),
+    intake: path(396, 294, 647, 352, 846, 251, 799, 176, 677, 195, 559, 176),
+    edge: [0.209, 0.35, 0.851, 0.272],
+    tips: [0.611, 0.064, 0.875, 0.512],
+    seam: 0.474,
+    guides: [
+      path(46, 139, 247, 226, 531, 302, 883, 936),
+      path(455, 277, 588, 316, 876, 123, 907, 439, 844, 755),
+      path(702, 382, 793, 651),
+    ],
+    emblem: ['APEX', 0.367, 0.142],
+  },
 }
 
 export function hasFascia(model: GT): model is Sport {
@@ -134,7 +158,8 @@ export function headlamp(
   s: number,
 ): XYZ {
   const { poly, line, label, face, z } = bumper
-  const { grille, intake, tips, edge, seam, guides, emblem } = fronts[model]
+  const front = fronts[model]
+  const { grille, intake, emblem } = front
   const stroke = (mat: Material, points: Path, width = 0.016) => line(mat, points, width, 0.034, s)
   poly(mesh, grille, 0.018, s)
   poly(mesh, intake, 0.016, s)
@@ -142,7 +167,54 @@ export function headlamp(
   stroke(m.carbon, [...intake, intake[0]])
   if (s === 1) label(emblem[0], 0, emblem[1], emblem[2], 0.062, 0.043)
 
+  if (front.lamp === 'round') {
+    // Lyra's projector rings wrap over the fenders. Following the stamped
+    // face keeps both recessed lamps visible from shallow side angles.
+    stroke(m.metal, grille, 0.012)
+    for (let i = 0; i < 4; i++) {
+      const x = 61 + 65 * i
+      stroke(m.carbon, path(x, 205 + 7 * i, x - 30, 440 - 5 * i), 0.017)
+    }
+    stroke(m.accent, path(396, 211, 553, 193, 757, 214), 0.019)
+    for (const [x, y, r] of [
+      [0.458, 0.432, 0.085],
+      [0.689, 0.488, 0.132],
+    ]) {
+      const ring = (mat: Material, from: number, to: number, depth: number, lip: number) =>
+        patch(
+          g,
+          mat,
+          32,
+          2,
+          (u, v) => {
+            const a = u * Math.PI * 2
+            const radius = r * mix(from, to, v)
+            return face(
+              s * (x + 1.054 * radius * Math.cos(a)),
+              y + radius * Math.sin(a),
+              mix(depth, lip, v),
+            )
+          },
+          s > 0,
+        )
+      ring(housing, 0.89, 1.085, 0.041, 0.006)
+      ring(m.metal, 0.843, 0.913, 0.045, 0.041)
+      ring(m.black, 0.005, 0.86, 0.044, 0.041)
+      ring(light, 0.631, 0.745, 0.052, 0.048)
+      ring(m.metal, 0.328, 0.44, 0.068, 0.048)
+      ring(m.glass, 0.004, 0.332, 0.077, 0.067)
+      ring(glass, 0.003, 0.844, 0.08, 0.045)
+    }
+    return face(s * 0.689, 0.488, 0.084)
+  }
+
   switch (model) {
+    case 'vela':
+      stroke(m.carbon, path(0, 319, 299, 394, 479, 411), 0.033)
+      stroke(light, path(0, 321, 217, 375), 0.011)
+      stroke(m.accent, path(288, 166, 501, 163, 646, 335), 0.021)
+      stroke(m.carbon, path(658, 341, 764, 203), 0.037)
+      break
     case 'mustang':
       poly(mesh, path(0, 371, 406, 363, 548, 181, 0, 168), 0.016, s)
       stroke(m.carbon, path(0, 366, 409, 369, 531, 185), 0.028)
@@ -178,6 +250,7 @@ export function headlamp(
       break
   }
 
+  const { edge, tips, seam, guides } = front
   // Bend a continuous lamp from the bumper up over the shoulder. The leading
   // edge, sweep, depth and LED guides have independent profiles for each car.
   const rounded = model === 'm720' || model === 'vantage'
@@ -192,7 +265,9 @@ export function headlamp(
     const t = (v - seam) / (1 - seam)
     const curvature = Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2))
     const depth = (mix(tips[1], tips[3], u) + (rounded ? 0.072 : 0.016) * curvature) * t
-    const [px, py, pz] = base.corner(x, base.deck(x, z + depth) + layer, z + depth)
+    // The long Vela lens feathers flush with the fender at its trailing tip.
+    const rise = model === 'vela' ? layer * (1 - 0.77 * t * t) : layer
+    const [px, py, pz] = base.corner(x, base.deck(x, z + depth) + rise, z + depth)
     return [px, py, pz - layer * (1 - t)]
   }
   patch(g, housing, 20, 18, (u, v) => lens(u, v, 0.006), s < 0)
@@ -215,7 +290,7 @@ export function headlamp(
       steps,
     )
   }
-  const focus = model === 'mustang' ? 0.25 : 0.415
+  const focus = model === 'mustang' ? 0.25 : model === 'vela' ? 0.326 : 0.415
   const level = model === 'm720' ? 0.504 : model === 'f296' ? 0.729 : model === 'vantage' ? 0.479 : 0.392
   const radius = model === 'f296' ? 0.021 : model === 'mustang' ? 0.034 : 0.026
   const vector = (u: number, v: number) => new THREE.Vector3(...lens(u, v, 0.017))
@@ -381,6 +456,31 @@ export const rears: Record<Sport, Rear> = {
     plate: 0.428,
     endplate: path(-244, 142, 199, 137, 222, -26, 94, -113, -122, -85, -217, -33),
   },
+  lyra: {
+    vents: path(0, 496, 523, 499, 775, 477, 751, 359, 398, 329, 0, 348),
+    cluster: path(0, 688, 542, 719, 794, 707, 821, 624, 763, 551, 405, 534, 0, 557),
+    rails: [
+      path(359, 627, 442, 663, 593, 674, 747, 666, 766, 641, 747, 612, 574, 599, 431, 601, 359, 627),
+      path(0, 627, 331, 627),
+      path(486, 632, 694, 633),
+    ],
+    pipes: [[0.678, 0.336, 0.087]],
+    glow: [0.595, 0.633],
+    plate: 0.423,
+    endplate: path(-227, 36, -134, 109, 148, 127, 201, 86, 194, -29, 142, -78, -119, -51),
+  },
+  vela: {
+    vents: path(0, 454, 368, 491, 839, 604, 802, 334, 589, 279, 0, 283),
+    cluster: path(0, 641, 417, 677, 859, 757, 799, 608, 507, 491, 601, 583, 0, 496),
+    rails: [
+      path(0, 568, 522, 644, 803, 715, 763, 635, 548, 520),
+      path(193, 558, 632, 632, 708, 653, 565, 576),
+    ],
+    pipes: [[0.687, 0.442, 0.073]],
+    glow: [0.631, 0.652],
+    plate: 0.386,
+    endplate: path(-311, 127, -231, 159, 227, 104, 163, 14, 191, -69, 64, -49, -139, -132, -178, -7),
+  },
 }
 
 export function wingEnd(g: THREE.Group, m: Paints, model: Sport, [x, y, z]: XYZ) {
@@ -456,7 +556,7 @@ export function taillight(
     for (const [i, rail] of rails.entries()) {
       const width = model === 'mustang' ? 0.025 : i === 0 ? 0.022 : model === 'c8' ? 0.019 : 0.012
       if (i < 2 || model === 'mustang') line(smoked, rail, width * 2.72, 0.031, s)
-      if (model === 'm720' || model === 'vantage')
+      if (model === 'm720' || model === 'vantage' || model === 'lyra')
         tube(
           g,
           lit,

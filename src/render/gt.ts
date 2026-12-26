@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { clamp, mix } from '../game/circuit.ts'
 import type { Tyre } from '../game/setup.ts'
-import { vehicles } from '../game/vehicles.ts'
+import { isPrototype, type Prototype, vehicles } from '../game/vehicles.ts'
 import { occupant } from './driver.ts'
 import { finishBody } from './finish.ts'
 import { paintTexture, tile, type XYZ } from './graphics.ts'
@@ -20,6 +20,7 @@ import {
   standard,
   wheel,
 } from './parts.ts'
+import { prototypeBody } from './prototype.ts'
 import { brand, marque } from './trim.ts'
 
 type XY = [number, number]
@@ -718,7 +719,9 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
   const panel = bumper(g, m, base, -1)
   const { poly, line, z, face } = panel
   const sources: XYZ[] = []
-  const light = new THREE.MeshBasicMaterial({ color: model === 'm4' ? '#ffef9e' : '#f3faff' })
+  const light = new THREE.MeshBasicMaterial({
+    color: model === 'm4' || model === 'lyra' ? '#ffef9e' : '#f3faff',
+  })
   const lensGlass = new THREE.MeshPhysicalMaterial({
     color: '#859ab3',
     metalness: 0.45,
@@ -1158,17 +1161,31 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
   return sources
 }
 
-export function makeGT(id: number, model: GT, tyre: Tyre, paint: number, pattern: number) {
-  const group = new THREE.Group()
-  const frame = new THREE.Group()
-  const m = paints(id, tyre, paint, pattern, model)
-  const mesh = perforations()
-  const light = new THREE.MeshBasicMaterial({ color: '#ff2934' })
+function gtBody(frame: THREE.Group, m: Paints, id: number, model: GT, mesh: Material, light: Material) {
   const shape = shell(model)
   sculpt(frame, m, id, model, shape)
   occupant(frame, m, model, shape)
   const sources = front(frame, m, model, shape, mesh)
   back(frame, m, model, shape, mesh, light, id)
+  const [x, y] = hasFascia(model) ? rears[model].glow : [0.64, model === 'm4' ? 0.685 : 0.642]
+  return { shape, sources, glowPoint: [-x, y, shape.z1 + 0.123] as XYZ }
+}
+
+export function makeClosedCar(
+  id: number,
+  model: GT | Prototype,
+  tyre: Tyre,
+  paint: number,
+  pattern: number,
+) {
+  const group = new THREE.Group()
+  const frame = new THREE.Group()
+  const m = paints(id, tyre, paint, pattern, model)
+  const mesh = perforations()
+  const light = new THREE.MeshBasicMaterial({ color: '#ff2934' })
+  const { shape, sources, glowPoint } = isPrototype(model)
+    ? prototypeBody(frame, m, id, model, mesh, light)
+    : gtBody(frame, m, id, model, mesh, light)
   combine(frame)
   finishBody(frame, model, shape)
   const glowMap = paintTexture(128, 64, (ctx) => {
@@ -1187,8 +1204,7 @@ export function makeGT(id: number, model: GT, tyre: Tyre, paint: number, pattern
     depthWrite: false,
   })
   const glow = new THREE.Sprite(halo)
-  const [x, y] = hasFascia(model) ? rears[model].glow : [0.64, model === 'm4' ? 0.685 : 0.642]
-  glow.position.set(-x, y, shape.z1 + 0.123)
+  glow.position.set(...glowPoint)
   glow.scale.set(1.66, 0.405, 1)
   const right = glow.clone()
   right.position.x *= -1

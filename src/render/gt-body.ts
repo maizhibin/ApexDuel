@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { clamp, mix } from '../game/circuit.ts'
-import { teams, vehicles } from '../game/vehicles.ts'
+import { isPrototype, type Prototype, teams, vehicles } from '../game/vehicles.ts'
 import { paintTexture, type XYZ } from './graphics.ts'
 import { type GT, type Slice, shapes } from './gt-shapes.ts'
 import { attach, box, type Material, type Paints, rod, standard } from './parts.ts'
@@ -42,7 +42,7 @@ export function patch(
   return attach(g, mesh, m, [0, 0, 0])
 }
 
-function sample(table: Slice[], z: number, col: number) {
+export function sample(table: Slice[], z: number, col: number) {
   let i = 1
   while (i < table.length - 1 && table[i][0] < z) i++
   const l = table[i - 1],
@@ -129,7 +129,7 @@ export function shell(model: GT) {
 }
 export type Shell = ReturnType<typeof shell>
 
-function raceDecal(id: number, model: GT, m: Paints) {
+export function raceDecal(id: number, model: GT | Prototype, m: Paints) {
   const map = paintTexture(m.pattern === 0 ? 768 : 200, 256, (ctx) => {
     const team = teams[id]
     ctx.fillStyle = '#10151d'
@@ -148,7 +148,7 @@ function raceDecal(id: number, model: GT, m: Paints) {
     ctx.fillStyle = '#10151d'
     ctx.textAlign = 'center'
     ctx.font = 'italic 900 29px Barlow, sans-serif'
-    ctx.fillText('GT   /   PRO', 100, 32, 170)
+    ctx.fillText(isPrototype(model) ? 'P1   /   PRO' : 'GT   /   PRO', 100, 32, 170)
     ctx.font = 'italic 900 160px Barlow, sans-serif'
     ctx.fillText(String(id + 1).padStart(2, '0'), 96, 195, 167)
     if (m.pattern !== 0) return
@@ -163,7 +163,7 @@ function raceDecal(id: number, model: GT, m: Paints) {
   return new THREE.MeshBasicMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide })
 }
 
-function windshieldBanner(m: Paints) {
+export function windshieldBanner(m: Paints) {
   const map = paintTexture(1024, 92, (ctx) => {
     ctx.fillStyle = '#10131d'
     ctx.fillRect(0, 0, 1024, 92)
@@ -366,7 +366,7 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
   } else if (wedge || style === 'mid') {
     // High rear haunches buttress the fastback, with a vented engine cover
     // between them. Each profile has its own taper, vane pitch and count.
-    const count = model === 'r8' ? 6 : model === 'f296' ? 3 : 4
+    const count = model === 'r8' ? 6 : model === 'f296' ? 3 : model === 'vela' ? 7 : 4
     const span = model === 'c8' ? 0.53 : model === 'm720' ? 0.39 : 0.474
     for (const s of [-1, 1]) {
       patch(
@@ -385,6 +385,27 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
         },
         s < 0,
       )
+      if (model === 'vela') {
+        // Two hollow flying buttresses bridge the short glasshouse and the
+        // wide rear haunches, leaving daylight over the engine cover.
+        const bridge = (t: number, v: number, thick: number): XYZ => {
+          const x = mix(0.494, 0.877, v) + t * mix(0.108, 0.045, v)
+          const z = mix(0.347, 1.647, v) - t * 0.086
+          const y = mix(h - 0.055, deck(x, 1.647) - 0.033, v ** 1.88)
+          return [s * x, y + 0.01 * Math.sin(t * Math.PI) - 0.016 * t - thick, z]
+        }
+        patch(g, m.paint, 5, 20, (u, v) => bridge(u, v, 0), s < 0)
+        patch(g, m.carbon, 5, 20, (u, v) => bridge(u, v, 0.036), s > 0)
+        for (const edge of [0, 1])
+          patch(
+            g,
+            edge ? m.accent : m.paint,
+            2,
+            20,
+            (u, v) => bridge(edge, v, u * 0.036),
+            s === 1 - edge * 2,
+          )
+      }
     }
     for (let i = 0; i < count; i++) {
       const at = mix(back, tail, 0.36 + (0.49 * i) / count)
@@ -474,7 +495,14 @@ export function bonnet(g: THREE.Group, m: BonnetMaterials, model: GT, base: Shel
         sign < 0,
       )
     }
-    const stripe = model === 'huracan' ? 0.605 : model === 'gt3r' || model === 'm720' ? 0.193 : 0.414
+    const stripe =
+      model === 'huracan'
+        ? 0.605
+        : model === 'gt3r' || model === 'm720'
+          ? 0.193
+          : model === 'lyra'
+            ? 0.035
+            : 0.414
     if (m.pattern === 0)
       for (const [offset, span, mat] of [
         [0, 0.107, m.white],
@@ -493,6 +521,31 @@ export function bonnet(g: THREE.Group, m: BonnetMaterials, model: GT, base: Shel
           sign < 0,
         )
       }
+    if (model === 'lyra') {
+      // A pair of raised, rear-facing extraction ducts along the long bonnet.
+      const duct = (u: number, v: number, d = 0): XYZ => {
+        const z = mix(-1.869, -0.869 + u * 0.07, v)
+        const x = sign * (mix(0.202, 0.259, v) + mix(0.137, 0.237, v) * u)
+        return [x, deck(x, z) + 0.005 + (1 - d) * v ** 1.6 * (0.029 + 0.036 * Math.sin(Math.PI * u)), z]
+      }
+      patch(g, m.paint, 9, 18, (u, v) => duct(u, v), sign < 0)
+      patch(g, m.black, 9, 1, (u, v) => duct(u, 1, 1 - v), sign < 0)
+      for (const edge of [0, 1])
+        patch(g, m.paint, 1, 18, (u, v) => duct(edge, v, u), sign === 1 - 2 * edge)
+      for (let j = 0; j < 3; j++)
+        patch(
+          g,
+          m.carbon,
+          7,
+          2,
+          (u, v) => {
+            const [x, y, z] = duct(0.104 + 0.77 * u, 0.682 + j * 0.092 + 0.04 * v)
+            return [x, y + 0.005 + v * 0.005, z]
+          },
+          sign < 0,
+        )
+      continue
+    }
     const style = shapes[model].style
     const vents = style === 'wedge' ? 2 : style === 'mid' ? 3 : model === 'mustang' ? 7 : 5
     for (let i = 0; i < vents; i++) {
@@ -553,6 +606,15 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
     const x = width(z) * (2 * u - 1)
     return base.corner(x, deck(x, z), z)
   })
+  if (model === 'lyra') {
+    const lip = (u: number, v: number, dy: number) => {
+      const x = (2 * u - 1) * 0.814
+      const z = mix(z1 - 0.141, z1 - 0.015, v)
+      return base.corner(x, deck(x, z) + 0.005 + v ** 1.6 * (0.072 - 0.063 * x * x) - dy, z)
+    }
+    patch(g, m.paint, 32, 7, (u, v) => lip(u, v, 0))
+    patch(g, m.carbon, 32, 1, (u, v) => lip(u, 1, 0.036 * v))
+  }
   for (const s of [-1, 1]) {
     patch(
       g,
@@ -676,7 +738,27 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
           sign < 0,
         )
       }
-    if (style === 'mid' || model === 'r8' || model === 'c8') {
+    if (model === 'vela') {
+      // Stepped side intake. The sill turns up to feed three separate vanes.
+      const port = (u: number, v: number, depth: number) => {
+        const a = 0.609 - 0.466 * v
+        return flank(mix(a, 0.819 + v * 0.041, u), 0.125 + 0.823 * v, sign, depth)
+      }
+      patch(g, m.black, 12, 12, (u, v) => port(u, v, 0.019), sign < 0)
+      patch(g, m.accent, 2, 8, (u, v) => port(u * 0.066, v, 0.038), sign < 0)
+      for (let i = 0; i < 3; i++) {
+        const t = i * 0.191 + 0.18
+        patch(
+          g,
+          m.paint,
+          10,
+          3,
+          (u, v) =>
+            port(0.07 + 0.916 * u, t + 0.178 * u + 0.069 * v, 0.028 + 0.048 * Math.sin(Math.PI * u)),
+          sign < 0,
+        )
+      }
+    } else if (style === 'mid' || model === 'r8' || model === 'c8') {
       // The mouth widens toward the rear axle and rolls over the door seam.
       const inset = (v: number) =>
         model === 'r8'
@@ -730,7 +812,14 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
         sign < 0,
       )
     }
-    const doorZ = style === 'coupe' ? 0.563 : style === 'mid' || model === 'c8' ? 0.159 : 0.351
+    const doorZ =
+      style === 'coupe'
+        ? 0.563
+        : model === 'vela'
+          ? 0.07
+          : style === 'mid' || model === 'c8'
+            ? 0.159
+            : 0.351
     box(g, m.carbon, flank(doorZ, 0.865, sign, 0.004), [0.028, 0.043, 0.159], 0.011)
     box(g, m.metal, flank(doorZ, 0.869, sign, 0.018), [0.012, 0.012, 0.092], 0.004)
     if (style === 'coupe' || style === 'sedan') {

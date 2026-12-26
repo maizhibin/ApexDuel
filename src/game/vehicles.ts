@@ -1,6 +1,7 @@
 import { clamp, smooth } from './circuit.ts'
 import { factory, type Setup, type TimeOfDay, type Weather } from './setup.ts'
 
+export type Prototype = 'orion' | 'nova'
 export type Model =
   | 'm4'
   | 'amg'
@@ -15,6 +16,19 @@ export type Model =
   | 'vantage'
   | 'mustang'
   | 'rcf'
+  | 'lyra'
+  | 'vela'
+  | Prototype
+export type GT = Exclude<Model, 'formula' | Prototype>
+
+export function isPrototype(model: Model): model is Prototype {
+  return model === 'orion' || model === 'nova'
+}
+
+export function isGT(model: Model): model is GT {
+  return model !== 'formula' && !isPrototype(model)
+}
+
 export type Difficulty = 'easy' | 'normal' | 'hard'
 
 export type Rules = {
@@ -53,6 +67,10 @@ export const marques: Record<Model, string> = {
   vantage: '阿斯顿·马丁',
   mustang: '福特',
   rcf: '雷克萨斯',
+  lyra: 'APEX 天琴',
+  vela: 'APEX 船帆',
+  orion: '耐力原型',
+  nova: '耐力原型',
 }
 export const editions: Record<Model, string> = {
   m4: 'M4 GT3 EVO',
@@ -68,6 +86,10 @@ export const editions: Record<Model, string> = {
   vantage: 'Vantage GT3',
   mustang: 'Mustang GT3',
   rcf: 'RC F GT3',
+  lyra: 'Lyra GT',
+  vela: 'Vela GT',
+  orion: 'Orion P1',
+  nova: 'Nova P1',
 }
 
 // Dimensions use metres. These are game balancing parameters, not homologation data.
@@ -381,25 +403,119 @@ export const vehicles: Record<Model, Vehicle> = {
     cylinders: 8,
     redline: 7800,
   },
+  lyra: {
+    name: 'APEX Lyra GT',
+    short: 'Lyra GT',
+    engine: '前中置 V8 · 自然吸气',
+    character: '制动平稳',
+    length: 4.92,
+    width: 2.06,
+    front: 1.422,
+    rear: 1.392,
+    mass: 1320,
+    frontWeight: 0.503,
+    power: 446,
+    launch: 10.53,
+    grip: 17.27,
+    aero: 0.00284,
+    brake: 21.2,
+    top: 81.7,
+    response: 8.2,
+    shifts: [22, 33.4, 44.5, 56, 68.9, 81.7],
+    cylinders: 8,
+    redline: 8150,
+  },
+  vela: {
+    name: 'APEX Vela GT',
+    short: 'Vela GT',
+    engine: '中置 V6 · 双涡轮',
+    character: '转向灵活',
+    length: 4.52,
+    width: 2.025,
+    front: 1.286,
+    rear: 1.289,
+    mass: 1268,
+    frontWeight: 0.427,
+    power: 416,
+    launch: 11.16,
+    grip: 17.03,
+    aero: 0.00339,
+    brake: 20.1,
+    top: 78.2,
+    response: 10.8,
+    shifts: [18.9, 29.2, 39.8, 51.2, 64, 78.2],
+    cylinders: 6,
+    redline: 8670,
+  },
+  orion: {
+    name: 'APEX Orion P1',
+    short: 'Orion P1',
+    engine: '原型车 · V8 双涡轮',
+    character: '长尾低阻',
+    length: 5.18,
+    width: 2.04,
+    front: 1.487,
+    rear: 1.536,
+    mass: 1050,
+    frontWeight: 0.454,
+    power: 519,
+    launch: 12.55,
+    grip: 18.71,
+    aero: 0.00387,
+    brake: 23.4,
+    top: 89,
+    response: 9.45,
+    shifts: [21, 32.5, 43.9, 55.2, 66.8, 77.9, 89],
+    cylinders: 8,
+    redline: 8440,
+  },
+  nova: {
+    name: 'APEX Nova P1',
+    short: 'Nova P1',
+    engine: '原型车 · V6 涡轮混动',
+    character: '高速过弯',
+    length: 5.02,
+    width: 2.01,
+    front: 1.517,
+    rear: 1.419,
+    mass: 1030,
+    frontWeight: 0.436,
+    power: 506,
+    launch: 13.2,
+    grip: 19.31,
+    aero: 0.00452,
+    brake: 24.1,
+    top: 85,
+    response: 10.45,
+    shifts: [20.2, 30.6, 41.3, 51.5, 62.3, 73.6, 85],
+    cylinders: 6,
+    redline: 9480,
+  },
 }
 
 export const garage = Object.keys(vehicles) as Model[]
 
-// Add a row at a time to a split-screen race. A mixed GT/Formula duel
-// gets a rival from each class in each row.
+// Add a row at a time. Each column matches the human driver's class.
 export function startingField(rules: Rules) {
   if (rules.mode === 'trial') return [rules.vehicles[0]]
   const single = rules.mode === 'solo'
   const players = rules.vehicles.slice(0, single ? 1 : 2)
   const count = single ? rules.opponents : rules.duelOpponents
   // Rotate the grid with the selected GT so every model can appear as a rival.
-  const gt = garage.filter((model) => model !== 'formula')
+  const gt = garage.filter(isGT)
   const start = gt.findIndex((model) => players.includes(model)) + 1
   const others = [...gt.slice(start), ...gt.slice(0, start)].filter((model) => !players.includes(model))
   let next = 0
-  const rivals = Array.from({ length: count }, (_, i) =>
-    players[i % players.length] === 'formula' ? 'formula' : others[next++ % others.length],
-  )
+  const rivals = Array.from({ length: count }, (_, i) => {
+    const player = players[i % players.length]
+    if (player === 'formula') return player
+    if (isPrototype(player)) {
+      // The two P1s alternate by row, starting with the other prototype.
+      if (Math.floor(i / players.length) % 2) return player
+      return player === 'orion' ? 'nova' : 'orion'
+    }
+    return others[next++ % others.length]
+  })
   return [...players, ...rivals]
 }
 

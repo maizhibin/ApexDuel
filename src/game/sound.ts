@@ -1,170 +1,361 @@
 import type { CameraMode } from './camera.ts'
-import { clamp, wrap } from './circuit.ts'
-import type { Car, Player, Race } from './race.ts'
+import { clamp } from './circuit.ts'
+import { combustion, effects, sampleRate } from './engine-samples.ts'
+import type { Car, Race } from './race.ts'
+import { enclosed, engineMix, impact, rival, roadMix } from './sound-mix.ts'
+import type { Model } from './vehicles.ts'
 
-function engine(ctx: AudioContext, output: GainNode, id: Player) {
+function soundBank(ctx: BaseAudioContext) {
+  function buffer(...channels: Float32Array[]) {
+    const result = ctx.createBuffer(channels.length, channels[0].length, sampleRate)
+    channels.forEach((data, channel) => {
+      result.getChannelData(channel).set(data)
+    })
+    return result
+  }
+  const fx = effects()
+  const motors = new Map<Model, { exhaust: AudioBuffer; intake: AudioBuffer; turbo: boolean }>()
+  return {
+    air: buffer(...fx.air),
+    gearbox: buffer(fx.gearbox),
+    slip: buffer(fx.slip),
+    kerb: buffer(fx.kerb),
+    grit: buffer(fx.grit),
+    shift: buffer(fx.shift),
+    impact: buffer(fx.impact),
+    lift: buffer(fx.lift),
+    vent: buffer(fx.vent),
+    motor(car: Car) {
+      // Weather updates can replace car.spec. Cache by the immutable model.
+      let cached = motors.get(car.model)
+      if (!cached) {
+        const { exhaust, intake, turbo } = combustion(car.spec)
+        cached = { exhaust: buffer(...exhaust), intake: buffer(intake), turbo }
+        motors.set(car.model, cached)
+      }
+      return cached
+    },
+  }
+}
+
+function control(param: AudioParam, initial: number) {
+  param.value = initial
+  let last = initial
+  return (value: number, now: number, lag: number) => {
+    if (value === last) return
+    last = value
+    param.setTargetAtTime(value, now, lag)
+  }
+}
+
+// At most two persistent voices: two local drivers, or one driver and the
+// nearest rival. Changing view only moves filters and gains.
+function voice(output: AudioNode, bank: ReturnType<typeof soundBank>, phase: number) {
+  const ctx = output.context
   const stereo = ctx.createStereoPanner()
-  stereo.pan.value = id === 0 ? -0.58 : 0.58
-  stereo.connect(output)
-  const tone = ctx.createBiquadFilter()
-  tone.type = 'lowpass'
-  tone.Q.value = 1.8
-  tone.connect(stereo)
-  const motor = ctx.createGain()
-  motor.gain.value = 0
-  motor.connect(tone)
-  const waves = [0.5, 1, 2.01, 3.01].map((ratio, i) => {
-    const osc = ctx.createOscillator()
-    osc.type = i === 0 ? 'sawtooth' : i === 1 ? 'triangle' : 'sine'
-    const gain = ctx.createGain()
-    gain.gain.value = [0.19, 0.46, 0.105, 0.048][i]
-    osc.connect(gain).connect(motor)
-    osc.start()
-    return { osc, ratio }
-  })
-  const transmission = ctx.createOscillator()
-  const whine = ctx.createGain()
-  whine.gain.value = 0
-  transmission.connect(whine).connect(stereo)
-  transmission.start()
-  const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
-  const data = buffer.getChannelData(0)
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-  const noise = ctx.createBufferSource()
-  noise.buffer = buffer
-  noise.loop = true
-  const wind = ctx.createBiquadFilter()
-  wind.type = 'lowpass'
-  wind.frequency.value = 670
-  const air = ctx.createGain()
-  air.gain.value = 0
-  noise.connect(wind).connect(air).connect(stereo)
-  const tyres = ctx.createBiquadFilter()
-  tyres.type = 'bandpass'
-  tyres.frequency.value = 1470
-  tyres.Q.value = 11
-  const slip = ctx.createGain()
-  slip.gain.value = 0
-  noise.connect(tyres).connect(slip).connect(stereo)
-  noise.start()
-  return (car: Car, load: number, pan: number, attenuation = 1, inside = false, rain = 0, water = 0) => {
-    const speed = Math.abs(car.speed)
-    const now = ctx.currentTime
-    stereo.pan.setTargetAtTime(pan, now, 0.09)
-    // Four-stroke firing frequency. Emphasise the lower bank pulse on the V8.
-    const firing = (car.rpm * car.spec.redline * car.spec.cylinders) / 120
-    const hz = car.spec.cylinders === 8 ? firing * 0.5 : firing
-    for (const w of waves) w.osc.frequency.setTargetAtTime(hz * w.ratio, now, 0.047)
-    const level = car.finish !== null ? 0.025 : 0.048 + load * 0.081 + speed * 0.0012
-    motor.gain.setTargetAtTime(level * attenuation * (car.shift > 0 ? 0.52 : 1), now, 0.052)
-    // The closed GT cabin filters wind and high engine harmonics. The open car
-    // keeps its wind noise even with the driver camera selected.
-    const closed = inside && car.model !== 'formula'
-    transmission.frequency.setTargetAtTime(210 + speed * 14.5, now, 0.036)
-    whine.gain.setTargetAtTime(
-      Math.min(1, speed / 17) * attenuation * (closed ? 0.0085 : 0.002) * (car.shift > 0 ? 0.24 : 1),
-      now,
-      0.033,
-    )
-    tone.frequency.setTargetAtTime((470 + load * 420 + hz * 1.3) * (closed ? 0.69 : 1), now, 0.055)
-    wind.frequency.setTargetAtTime((closed ? 358 : 670) + rain * (closed ? 245 : 612), now, 0.08)
-    air.gain.setTargetAtTime(
-      attenuation *
-        (speed * (0.0015 + water * 0.0008) +
-          0.034 * rain +
-          car.jolt ** 3 * 0.62 +
-          car.dirt * speed * 0.0035),
-      now,
-      0.022,
-    )
-    slip.gain.setTargetAtTime(
-      attenuation * clamp(car.skid + Number(car.braking) * 0.55, 0, 1) * speed * 0.0038,
-      now,
-      0.07,
-    )
+  const pan = control(stereo.pan, 0)
+  const mix = ctx.createGain()
+  const gain = control(mix.gain, 0)
+  mix.connect(stereo).connect(output)
+
+  function loop(
+    buffer: AudioBuffer,
+    now: number,
+    rate = 1,
+    filter?: BiquadFilterType,
+    to: AudioNode = mix,
+  ) {
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.loop = true
+    const pitch = control(source.playbackRate, rate)
+    const amp = ctx.createGain()
+    const level = control(amp.gain, 0)
+    let frequency: ReturnType<typeof control> | undefined
+    if (filter) {
+      const eq = ctx.createBiquadFilter()
+      eq.type = filter
+      eq.Q.value = filter === 'lowpass' ? -2 : 0.87
+      frequency = control(eq.frequency, 780)
+      source.connect(eq).connect(amp)
+    } else source.connect(amp)
+    amp.connect(to)
+    source.start(now, buffer.duration * phase)
+    return {
+      level,
+      pitch,
+      frequency,
+      end(at: number) {
+        level(0, at, 0.009)
+        source.onended = () => amp.disconnect()
+        source.stop(at + 0.055)
+      },
+    }
+  }
+
+  function startEngine(car: Car, now: number, rate: number) {
+    const data = bank.motor(car)
+    // The exhaust note sweeps through a fixed body resonance as revs rise.
+    const body = ctx.createBiquadFilter()
+    body.type = 'peaking'
+    body.frequency.value = (car.spec.frontWeight >= 0.47 ? 1060 : 1480) / car.spec.length
+    body.Q.value = 1.45
+    body.gain.value = 4.2
+    body.connect(mix)
+    return {
+      model: car.model,
+      turbo: data.turbo,
+      exhaust: loop(data.exhaust, now, rate, 'lowpass', body),
+      intake: loop(data.intake, now, rate, 'bandpass'),
+    }
+  }
+  function startRoad(now: number) {
+    return {
+      wind: loop(bank.air, now, 1, 'lowpass'),
+      spray: loop(bank.air, now, 1, 'bandpass'),
+      gearbox: loop(bank.gearbox, now),
+      slip: loop(bank.slip, now),
+      kerb: loop(bank.kerb, now),
+      grit: loop(bank.grit, now),
+    }
+  }
+  let road: ReturnType<typeof startRoad> | undefined
+  let engine: ReturnType<typeof startEngine> | undefined
+  let previous: Car | undefined
+  let gear = 0
+  let jolt = 0
+  let blipEnd = 0
+  let loaded = false
+  let nextLift = 0
+  let nextHit = 0
+  const shots = new Set<AudioBufferSourceNode>()
+  function play(data: AudioBuffer, now: number, volume: number, rate: number) {
+    const sound = ctx.createBufferSource()
+    sound.buffer = data
+    sound.playbackRate.value = rate
+    const amp = ctx.createGain()
+    amp.gain.value = volume
+    sound.connect(amp).connect(mix)
+    shots.add(sound)
+    sound.onended = () => {
+      shots.delete(sound)
+      amp.disconnect()
+    }
+    sound.start(now)
+  }
+  return {
+    silence(now: number) {
+      if (!previous) return
+      gain(0, now, 0.009)
+      engine?.intake.end(now)
+      engine?.exhaust.end(now)
+      if (road) for (const part of Object.values(road)) part.end(now)
+      engine = undefined
+      road = undefined
+      for (const shot of shots) shot.stop(now + 0.046)
+      shots.clear()
+      previous = undefined
+    },
+    update(
+      race: Race,
+      car: Car,
+      now: number,
+      view: CameraMode | 'rival',
+      side: number,
+      volume: number,
+      doppler = 1,
+    ) {
+      const local = view !== 'rival'
+      const same = previous === car
+      if (!same) {
+        nextLift = nextHit = blipEnd = 0
+        loaded = false
+      }
+      previous = car
+      if (same && car.finish === null && local) {
+        const cabin = enclosed(car, view)
+        if (car.gearIndex !== gear) {
+          const down = car.gearIndex < gear
+          if (down) blipEnd = now + 0.105
+          play(bank.shift, now, cabin ? 0.206 : 0.145, (down ? 0.83 : 1.12) + car.gearIndex * 0.032)
+        }
+        if (loaded && car.throttle < 0.2) {
+          if (now >= nextLift && car.rpm > 0.51 && car.speed > 9) {
+            const level = (cabin ? 0.15 : 0.24) * car.rpm
+            play(engine?.turbo ? bank.vent : bank.lift, now, level, 0.69 + 0.42 * car.rpm)
+            nextLift = now + 0.37
+          }
+          loaded = false
+        }
+        const hit = impact(car, jolt)
+        if (hit && now >= nextHit) {
+          play(bank.impact, now, 0.11 + hit * 0.35, 1.24 - hit * 0.37)
+          nextHit = now + 0.14
+        }
+      }
+      if (car.throttle > 0.63) loaded = true
+      gear = car.gearIndex
+      jolt = car.jolt
+      pan(side, now, same ? 0.058 : 0.012)
+      gain(volume * (car.finish === null ? 1 : 0.22), now, same ? 0.043 : 0.015)
+      const blip = clamp((blipEnd - now) / 0.105, 0, 1)
+      const motor = engineMix(car, view, race.elapsed - race.countdown, blip)
+      const rate = motor.rate * doppler
+      if (engine?.model !== car.model) {
+        engine?.intake.end(now)
+        engine?.exhaust.end(now)
+        engine = startEngine(car, now, rate)
+      }
+      engine.exhaust.pitch(rate, now, 0.024)
+      engine.intake.pitch(rate, now, 0.024)
+      engine.exhaust.level(motor.exhaust, now, 0.014)
+      engine.intake.level(motor.intake, now, 0.013)
+      engine.exhaust.frequency?.(motor.exhaustHz, now, 0.033)
+      engine.intake.frequency?.(motor.intakeHz, now, 0.032)
+      if (view === 'rival') return
+      road ??= startRoad(now)
+      const speed = Math.abs(car.speed)
+      const surface = roadMix(car, view, race.sky, race.elapsed)
+      road.gearbox.level(surface.gearbox, now, 0.028)
+      road.gearbox.pitch(0.19 + speed * 0.0143, now, 0.031)
+      road.wind.level(surface.wind, now, 0.067)
+      road.wind.frequency?.(370 + speed * 6.9, now, 0.12)
+      const boost = engine.turbo
+        ? car.rpm ** 2 * car.throttle * (enclosed(car, view) ? 0.031 : 0.068)
+        : 0
+      road.spray.level(surface.spray + boost, now, 0.091)
+      road.spray.frequency?.(surface.sprayHz, now, 0.087)
+      road.slip.level(surface.slip, now, 0.026)
+      road.slip.pitch(surface.slipRate, now, 0.031)
+      road.kerb.level(surface.kerb, now, 0.008)
+      road.kerb.pitch(Math.max(0.22, speed / 51), now, 0.021)
+      road.grit.level(surface.grit, now, 0.012)
+      road.grit.pitch(0.43 + speed * 0.012, now, 0.037)
+    },
+  }
+}
+
+export function raceMixer(ctx: BaseAudioContext) {
+  const bank = soundBank(ctx)
+  const master = ctx.createGain()
+  const volume = control(master.gain, 0)
+  // A shaper clamps its input to [-1, 1]. Leave room for simultaneous
+  // impacts in split screen before applying the soft knee.
+  const mix = ctx.createGain()
+  const headroom = 3
+  mix.gain.value = 1 / headroom
+  const limiter = ctx.createWaveShaper()
+  const knee = new Float32Array(2049)
+  for (let i = 0; i < knee.length; i++) {
+    const x = 1.92 * headroom * (i / 1024 - 1)
+    knee[i] = (0.88 * x) / Math.sqrt(1 + x * x)
+  }
+  limiter.curve = knee
+  mix.connect(limiter).connect(master).connect(ctx.destination)
+  const player = voice(mix, bank, 0)
+  let second: ReturnType<typeof voice> | undefined
+  let nearby: Car | undefined
+  let last: Race | undefined
+  let cue = ''
+  let signal: OscillatorNode | undefined
+  let playing = false
+
+  function beep(now: number, go: boolean) {
+    const tone = ctx.createOscillator()
+    tone.frequency.value = go ? 1080 : 660
+    const amp = ctx.createGain()
+    const length = go ? 0.47 : 0.24
+    amp.gain.setValueAtTime(0, now)
+    amp.gain.linearRampToValueAtTime(0.146, now + 0.008)
+    amp.gain.exponentialRampToValueAtTime(0.0001, now + length)
+    tone.connect(amp).connect(mix)
+    tone.onended = () => {
+      if (signal === tone) signal = undefined
+      amp.disconnect()
+    }
+    tone.start(now)
+    tone.stop(now + length)
+    signal = tone
+  }
+
+  return (race: Race, muted: boolean, views: readonly CameraMode[], now = ctx.currentTime) => {
+    const active = !muted && (race.phase === 'countdown' || race.phase === 'racing')
+    if (playing && (!active || race !== last)) {
+      volume(0, now, 0.007)
+      signal?.stop(now + 0.038)
+      player.silence(now)
+      second?.silence(now)
+      nearby = undefined
+    }
+    playing = active
+    if (!active) return false
+    const next =
+      race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : race.elapsed < 0.5 ? 'go' : ''
+    if (next && (race !== last || next !== cue)) beep(now, next === 'go')
+    cue = next
+    last = race
+    const split = race.humans === 2
+    volume(split ? 0.71 : 1, now, 0.014)
+    player.update(race, race.cars[0], now, views[0], split ? -0.64 : 0, 1)
+    if (split) {
+      second ??= voice(mix, bank, 0.397)
+      second.update(race, race.cars[1], now, views[1], 0.64, 1)
+    } else {
+      const other = rival(race, nearby)
+      nearby = other?.car
+      if (other) {
+        second ??= voice(mix, bank, 0.397)
+        const level = other.gain * (enclosed(race.cars[0], views[0]) ? 0.56 : 1)
+        second.update(race, other.car, now, 'rival', other.pan, level, other.doppler)
+      } else second?.silence(now)
+    }
+    return true
   }
 }
 
 export function makeSound() {
   let context: AudioContext | undefined
-  let master: GainNode | undefined
-  let engines: ReturnType<typeof engine>[] = []
-  let previous = ''
+  let update: ReturnType<typeof raceMixer> | undefined
   let enabled = true
-
+  let sleep: number | undefined
   function unlock() {
     if (!enabled || !window.AudioContext) return
-    if (!context) {
-      context = new AudioContext()
-      master = context.createGain()
-      master.gain.value = 0
-      master.connect(context.destination)
-      engines = [engine(context, master, 0), engine(context, master, 1)]
-    }
-    if (context.state === 'suspended') void context.resume()
-  }
-  function beep(hz: number, length: number) {
-    if (!context || !master) return
-    const tone = context.createOscillator()
-    tone.frequency.value = hz
-    const vol = context.createGain()
-    const now = context.currentTime
-    vol.gain.setValueAtTime(0, now)
-    vol.gain.linearRampToValueAtTime(0.16, now + 0.01)
-    vol.gain.exponentialRampToValueAtTime(0.001, now + length)
-    tone.connect(vol).connect(master)
-    tone.start(now)
-    tone.stop(now + length)
-  }
-
-  function update(race: Race, paused: boolean, views: readonly CameraMode[]) {
-    if (!context || !master) return
-    const active = !paused && enabled && ['countdown', 'racing'].includes(race.phase)
-    master.gain.setTargetAtTime(active ? 0.69 : 0, context.currentTime, 0.018)
-    if (!active) return
-    const cue =
-      race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : race.elapsed < 0.5 ? 'go' : ''
-    if (cue !== previous && cue) beep(cue === 'go' ? 1080 : 660, cue === 'go' ? 0.53 : 0.26)
-    previous = cue
-    if (race.humans === 2) {
-      for (const id of [0, 1] as const)
-        engines[id](
-          race.cars[id],
-          race.cars[id].throttle,
-          id === 0 ? -0.58 : 0.58,
-          1,
-          views[id] === 'cockpit' || views[id] === 'windshield',
-          race.sky.rain,
-          race.sky.water,
-        )
-    } else {
-      const player = race.cars[0]
-      const enclosed = views[0] === 'cockpit' || views[0] === 'windshield'
-      engines[0](player, player.throttle, 0, 1, enclosed, race.sky.rain, race.sky.water)
-      let closest = race.cars[1] ?? player,
-        distance = Infinity
-      const length = race.circuit.length
-      for (const other of race.cars) {
-        if (other.id === 0 || other.finish !== null) continue
-        const d = wrap(other.distance - player.distance + length * 0.5, length) - length * 0.5
-        const gap = Math.hypot(d, other.offset - player.offset)
-        if (gap < distance) {
-          distance = gap
-          closest = other
-        }
+    window.clearTimeout(sleep)
+    sleep = undefined
+    if (!context || context.state === 'closed') {
+      try {
+        context = new AudioContext()
+      } catch {
+        // The device may have temporarily exhausted its audio sessions.
+        return
       }
-      engines[1](
-        closest,
-        closest.throttle,
-        clamp((closest.offset - player.offset) / 6, -0.85, 0.85),
-        (enclosed && player.model !== 'formula' ? 0.42 : 0.62) / (1 + distance * 0.083),
-      )
+      update = raceMixer(context)
     }
+    if (context.state !== 'running') void context.resume().catch(() => {})
   }
   return {
     unlock,
-    update,
-    toggle: () => {
+    update(race: Race, paused: boolean, views: readonly CameraMode[]) {
+      if (!update || !context || context.state === 'closed') return
+      // Avoid queuing countdown beeps and transients at a frozen clock
+      // during a system interruption. Pause must still close the gates.
+      const muted = paused || !enabled
+      if (
+        !muted &&
+        context.state !== 'running' &&
+        (race.phase === 'countdown' || race.phase === 'racing')
+      )
+        return
+      const playing = update(race, muted, views)
+      if (!playing && sleep === undefined) {
+        // Give the output envelope time to fade before idling the audio
+        // thread. Resume only from unlock() in the next user gesture.
+        sleep = window.setTimeout(() => {
+          void context?.suspend().catch(() => {})
+        }, 86)
+      }
+    },
+    toggle() {
       enabled = !enabled
       if (enabled) unlock()
       return enabled

@@ -1,10 +1,13 @@
 import * as THREE from 'three'
-import { barrier, type Circuit, type Sample } from '../game/circuit.ts'
-import { type Batch, batch, lit, paintTexture, seeded, solid, tile, type XYZ } from './graphics.ts'
+import { barrier, type Circuit, type Point, type Sample } from '../game/circuit.ts'
+import { spectators, terrace } from './crowd.ts'
+import { type FlagFabric, flagFabric, homeFlag } from './flags.ts'
+import { type Batch, batch, lit, paintTexture, seeded, solid, type XYZ } from './graphics.ts'
+import { type Stand, venueLayout } from './grounds.ts'
 import { place, trackPoint } from './road.ts'
 import type { Surfaces } from './surfaces.ts'
 
-function board(title: string, accent: string, background: string, start = false) {
+function board(title: string, accent: string, background: string, start = false, station?: string) {
   return solid(
     paintTexture(2048, 256, (ctx) => {
       const w = 2048
@@ -16,106 +19,45 @@ function board(title: string, accent: string, background: string, start = false)
           ctx.translate(w, 0)
           ctx.scale(-1, 1)
         }
-        ctx.transform(1, 0, -0.42, 1, 0, 0)
+        ctx.transform(1, 0, station ? -0.22 : -0.42, 1, 0, 0)
         ctx.fillStyle = accent
-        ctx.fillRect(0, 0, 260, 256)
-        for (let i = 0; i < 3; i++) {
-          ctx.fillRect(291 + i * 74, 0, 52 - i * 12, 256)
+        if (station) {
+          ctx.fillRect(0, 0, 549, 256)
+          ctx.fillRect(564, 0, 11, 256)
+        } else {
+          ctx.fillRect(0, 0, 260, 256)
+          for (let i = 0; i < 3; i++) {
+            ctx.fillRect(291 + i * 74, 0, 52 - i * 12, 256)
+          }
         }
         if (start) {
-          for (let i = 0; i < 5; i++) {
+          for (let i = 0; i < (station ? 3 : 5); i++) {
             for (let j = 0; j < 5; j++) {
               if ((i + j) % 2 === 0) {
                 ctx.fillStyle = '#ffffff'
-                ctx.fillRect(487 + i * 52, j * 52, 52, 52)
+                ctx.fillRect((station ? 587 : 487) + i * 52, j * 52, 52, 52)
               }
             }
           }
         }
         ctx.restore()
       }
+      if (station) {
+        ctx.fillStyle = background
+        ctx.textAlign = 'center'
+        ctx.font = 'italic 900 123px Barlow, sans-serif'
+        for (const x of [256, w - 264]) ctx.fillText(station, x, 173, 444)
+      }
       ctx.fillStyle = background === '#ffcf16' ? '#161d28' : '#fff'
       ctx.font = 'italic 900 187px Barlow, sans-serif'
       ctx.textAlign = 'center'
       ctx.letterSpacing = start ? '10px' : '4px'
-      ctx.fillText(title, 1016, 195, start ? 575 : 1024)
+      ctx.fillText(title, 1016, 195, start ? 540 : 1024)
       ctx.fillStyle = '#ffffff15'
       ctx.fillRect(0, 0, 2048, 109)
       ctx.fillStyle = '#141b2626'
       ctx.fillRect(0, 242, 2048, 14)
     }),
-  )
-}
-
-function supporters() {
-  return solid(
-    tile(
-      paintTexture(1024, 512, (ctx) => {
-        const rand = seeded(497)
-        const shirts = [
-          '#f53031',
-          '#1978d0',
-          '#f8f9f3',
-          '#f8bb18',
-          '#f8f9fa',
-          '#dc2622',
-          '#171a25',
-          '#195d9a',
-          '#31456f',
-          '#fc6033',
-          '#63bbc1',
-        ]
-        const skin = ['#86563c', '#d89c75', '#ffca99', '#ab7653', '#f8b57b']
-        ctx.fillStyle = '#182639'
-        ctx.fillRect(0, 0, 1024, 512)
-        for (let r = 0; r < 15; r++) {
-          ctx.fillStyle = '#465465'
-          ctx.fillRect(0, r * 35 + 2, 1024, 7)
-          for (let i = 0; i < 47; i++) {
-            const x = i * 22 + rand() * 9
-            const y = r * 35 + rand() * 10 + 8
-            const shirt = shirts[Math.floor(rand() * shirts.length)]
-            if (rand() < 0.08) continue
-            ctx.fillStyle = shirt
-            ctx.beginPath()
-            ctx.roundRect(x - 10, y + 9, 20, 27, 6)
-            ctx.fill()
-            ctx.fillStyle = '#171a2748'
-            ctx.fillRect(x - 10, y + 16, 6, 17)
-            ctx.fillRect(x - 10, y + 28, 20, 5)
-            ctx.fillStyle = skin[Math.floor(rand() * skin.length)]
-            ctx.beginPath()
-            ctx.ellipse(x, y + 5, 5, 6, 0, 0, Math.PI * 2)
-            ctx.fill()
-            ctx.fillStyle = rand() < 0.7 ? '#231c23' : shirt
-            ctx.fillRect(x - 5, y - 2, 11, 5)
-            if (rand() < 0.13) {
-              ctx.strokeStyle = '#f8bb90'
-              ctx.lineWidth = 3
-              ctx.beginPath()
-              ctx.moveTo(x - 8, y + 12)
-              ctx.lineTo(x - 14, y - 6)
-              ctx.moveTo(x + 7, y + 12)
-              ctx.lineTo(x + 16, y - 9)
-              ctx.stroke()
-            }
-          }
-          ctx.fillStyle = '#131a2775'
-          ctx.fillRect(0, r * 35 + 32, 1024, 4)
-        }
-        for (let x = 0; x < 1024; x += 512) {
-          ctx.fillStyle = '#b9b9af'
-          ctx.fillRect(x, 0, 27, 512)
-          ctx.fillStyle = '#55585f'
-          for (let y = 0; y < 512; y += 18) ctx.fillRect(x, y, 27, 7)
-        }
-        const grad = ctx.createLinearGradient(0, 0, 0, 512)
-        grad.addColorStop(0, '#14202ac4')
-        grad.addColorStop(1, '#11192800')
-        ctx.fillStyle = grad
-        ctx.fillRect(0, 0, 1024, 512)
-      }),
-    ),
   )
 }
 
@@ -147,35 +89,94 @@ type Materials = ReturnType<typeof createBrands>
 
 function addStand(
   b: Batch,
-  pt: Sample,
+  { point: pt, depth, bays: n }: Stand,
   side: number,
   brands: Materials,
-  crowd: THREE.Material,
-  n: number,
+  crowd: ReturnType<typeof spectators>,
 ) {
   const p = (d: number, y: number, s: number) => place(pt, side * d, y, s)
   const angle = Math.atan2(pt.tx, -pt.tz)
-  const w = 9
+  const { bay: w, rows, tread, rise, edge, floor } = terrace
   const end = (n * w) / 2
   const pale = '#f1f4f8',
     steel = '#9eaab2'
-  b.box(p(23, 1.33, 0), 16.4, 2.78, end * 2, '#b4b9bc', angle)
+  b.box(p(23, (floor - depth) / 2, 0), 16.4, floor + depth, end * 2, '#b4b9bc', angle)
   b.box(p(30, 6, 0), 2.4, 11.8, end * 2, '#3c485b', angle)
+  crowd.fill(pt, side, n)
+  const top = edge + rows * tread
+  for (let row = 0; row < rows; row++) {
+    const back = edge + (row + 1) * tread
+    const y = floor + row * rise
+    if (row) {
+      b.quad(
+        p(back - tread, y - rise, -end),
+        p(back - tread, y - rise, end),
+        p(back - tread, y, end),
+        p(back - tread, y, -end),
+        '#39465d',
+      )
+      b.quad(
+        p(back - tread, y, -end),
+        p(back - tread, y, end),
+        p(back, y, end),
+        p(back, y, -end),
+        '#657083',
+      )
+    }
+    for (let i = 0; i < n; i++) {
+      const aisle = i * w - end
+      const low = aisle + 0.49,
+        high = aisle + w - 0.49
+      b.quad(
+        p(back - 0.23, y, low),
+        p(back - 0.23, y, high),
+        p(back - 0.23, y + 0.21, high),
+        p(back - 0.23, y + 0.21, low),
+        '#233348',
+      )
+      b.box(
+        p(back - 0.32, y + 0.29, aisle + w * 0.5),
+        0.44,
+        0.16,
+        w - 0.98,
+        row % 3 === 0 ? '#133c71' : '#1e497f',
+        angle,
+      )
+      if (!i || !row) continue
+      for (let j = 1; j < 3; j++) {
+        const d = back - tread - (tread * (3 - j)) / 3
+        const h = y - (rise * (3 - j)) / 3
+        const a = aisle - 0.5,
+          c = aisle + 0.5
+        b.quad(p(d, h - rise / 3, a), p(d, h - rise / 3, c), p(d, h, c), p(d, h, a), '#758090')
+        b.quad(p(d, h, a), p(d, h, c), p(d + tread / 3, h, c), p(d + tread / 3, h, a), '#e0e3de')
+      }
+    }
+  }
+  const landing = floor + (rows - 1) * rise
   b.quad(
-    p(15, 2.7, -end),
-    p(15, 2.7, end),
-    p(29.3, 10.6, end),
-    p(29.3, 10.6, -end),
-    '#ffffff',
-    crowd,
-    0,
-    0,
-    n * 0.33,
-    1,
+    p(top, landing, -end),
+    p(top, landing, end),
+    p(28.86, landing, end),
+    p(28.86, landing, -end),
+    '#606f80',
   )
-  b.quad(p(15, 2.7, -end), p(15, 2.7, end), p(15, 2.95, end), p(15, 2.95, -end), steel)
   for (const f of [-end, end]) {
-    b.quad(p(15, 2.5, f), p(31, 2.4, f), p(31, 10.6, f), p(29.3, 10.6, f), '#9198a1')
+    b.quad(p(edge, 2.6, f), p(29, 2.6, f), p(29, 9, f), p(top, 9, f), '#7f8997')
+    b.beam(p(edge, floor + 0.97, f), p(top, 9.68, f), 0.082, pale)
+  }
+  b.beam(p(14.94, 3.63, -end), p(14.94, 3.63, end), 0.095, pale)
+  b.beam(p(14.94, 3.15, -end), p(14.94, 3.15, end), 0.052, steel)
+  for (let i = 0; i <= n; i++) {
+    const s = i * w - end
+    for (let j = 0; j < (i === n ? 1 : 3); j++)
+      b.beam(p(14.94, 2.67, s + 3 * j), p(14.94, 3.69, s + 3 * j), 0.072, steel)
+    if (i % 2 === 0 && i !== 0 && i !== n) b.beam(p(edge, floor + 0.97, s), p(top, 9.68, s), 0.074, pale)
+    else if (i !== 0 && i !== n) continue
+    for (let r = 0; r < rows; r += 3) {
+      const d = edge + (r + 0.65) * tread
+      b.beam(p(d, floor + r * rise, s), p(d, floor + r * rise + 1.29, s), 0.063, steel)
+    }
   }
   const fascia = (s: number) => p(13.8, 14.7, s)
   for (let i = 0; i < n; i++) {
@@ -193,7 +194,9 @@ function addStand(
     for (const d of [17.4, 24.8]) {
       const y = 14.55 - 0.138 * (d - 13.8)
       b.beam(p(d, y, s), p(d, y, t), 0.14, '#c6cfd8')
-      b.beam(p(d, y - 0.08, s + 0.38), p(d, y - 0.08, t - 0.38), 0.078, '#fffcdf')
+      // Leave enough headroom in the baked linear colour for the strip
+      // lights to remain visible when the scenery switches to moonlight.
+      b.beam(p(d, y - 0.08, s + 0.38), p(d, y - 0.08, t - 0.38), 0.078, lit('#fffcdf', 5.2))
     }
     b.quad(fascia(s), fascia(t), p(13.8, 15.29, t), p(13.8, 15.29, s), i % 4 === 1 ? '#ffcf11' : pale)
     b.quad(p(32, 12.25, s), p(32, 12.25, t), p(13.8, 15.29, t), p(13.8, 15.29, s), '#f9ffff')
@@ -261,14 +264,32 @@ function pitLane(b: Batch, brands: Materials) {
   for (let i = 0; i < 4; i++) b.box([20 + i * 2.8, 22.1, -35], 0.1, 2.9, 0.1, dark)
 }
 
-function flag(b: Batch, p: XYZ, color: string, height: number, width: number) {
+function flag(
+  b: Batch,
+  p: XYZ,
+  color: string,
+  height: number,
+  span: number,
+  host?: FlagFabric,
+  heading = 0,
+) {
   const [x, y, z] = p
+  // The signed span keeps the cloth on the track side of the pole, clear
+  // of the terrace even when a straight runs across the world X axis.
+  const co = Math.cos(heading),
+    si = Math.sin(heading)
   b.box([x, y + height / 2, z], 0.078, height, 0.078, '#f0f1ec')
   function point(i: number, v: number): XYZ {
+    const u = (span * i) / 6,
+      fold = 0.26 * Math.sin(i * 1.25)
     return [
-      x + (width * i) / 6,
-      y + height - 0.04 + Math.sin(i * 1.14) * 0.1 - v * width * 0.61,
-      z + 0.26 * Math.sin(i * 1.25),
+      x + co * u - si * fold,
+      y +
+        height -
+        0.04 +
+        Math.sin(i * 1.14) * 0.1 -
+        v * Math.abs(span) * (host ? 1 / host.aspect : 0.61),
+      z + si * u + co * fold,
     ]
   }
   for (let i = 0; i < 6; i++) {
@@ -277,12 +298,18 @@ function flag(b: Batch, p: XYZ, color: string, height: number, width: number) {
       point(i + 1, 0),
       point(i + 1, 1),
       point(i, 1),
-      lit(color, 1 + Math.sin(i) * 0.24),
+      lit(host ? '#ffffff' : color, 1 + Math.sin(i) * 0.24),
+      host?.material,
+      i / 6,
+      1,
+      (i + 1) / 6,
+      0,
     )
-    if (i === 1 || i === 3) {
+    if (!host && (i === 1 || i === 3)) {
       const patch = (u: number, v: number): XYZ => {
         const pt = point(u, v)
-        pt[2] += 0.035
+        pt[0] -= si * 0.035
+        pt[2] += co * 0.035
         return pt
       }
       b.quad(
@@ -296,7 +323,15 @@ function flag(b: Batch, p: XYZ, color: string, height: number, width: number) {
   }
 }
 
-function gantry(b: Batch, pt: Sample, mat: Surfaces, map: THREE.Material, start: boolean) {
+function gantry(
+  b: Batch,
+  circuit: Circuit,
+  distance: number,
+  mat: Surfaces,
+  map: THREE.Material,
+  start: boolean,
+) {
+  const pt = circuit.at(distance)
   const angle = Math.atan2(pt.tx, -pt.tz)
   const p = (x: number, y: number, s = 0) => place(pt, x, y, s)
   const box = (x: number, y: number, s: number, w: number, h: number, d: number, color: string) =>
@@ -306,8 +341,10 @@ function gantry(b: Batch, pt: Sample, mat: Surfaces, map: THREE.Material, start:
   for (const side of [-1, 1]) {
     const x = side * 12
     for (const d of [-0.7, 0.7]) {
-      box(x, 3.95, d, 0.38, 8.1, 0.32, '#98a2ac')
-      box(x - side * 0.26, 3.94, d, 0.12, 8, 0.12, '#f8f6f2')
+      const [px, level, pz] = p(x, 0, d)
+      const bottom = Math.min(-0.1, circuit.groundAt(px, pz) - level - 0.18)
+      box(x, (8 + bottom) / 2, d, 0.38, 8 - bottom, 0.32, '#98a2ac')
+      box(x - side * 0.26, (7.94 + bottom) / 2, d, 0.12, 7.94 - bottom, 0.12, '#f8f6f2')
     }
     for (let i = 0; i < 7; i++) {
       b.beam(p(x, i, -0.72), p(x, i + 1, 0.72), 0.135, '#a2aab0')
@@ -317,8 +354,9 @@ function gantry(b: Batch, pt: Sample, mat: Surfaces, map: THREE.Material, start:
   box(0, h + 1.23, 0, 2 * w, 2.63, 1.6, '#171c27')
   box(0, h + 2.64, 0, 2 * w + 0.14, 0.1, 1.8, '#c5cad0')
   box(0, h - 0.1, -0.68, 2 * w, 0.16, 0.29, '#99a1ac')
-  b.quad(p(-w, h, -0.83), p(w, h, -0.83), p(w, h + 2.5, -0.83), p(-w, h + 2.5, -0.83), '#fff', map)
+  b.quad(p(-w, h, -0.91), p(w, h, -0.91), p(w, h + 2.5, -0.91), p(-w, h + 2.5, -0.91), '#fff', map)
   if (start) {
+    b.quad(p(w, h, 0.91), p(-w, h, 0.91), p(-w, h + 2.5, 0.91), p(w, h + 2.5, 0.91), '#fff', map)
     box(0, h - 0.68, -0.54, 4.64, 1.4, 0.66, '#171a23')
     for (let i = 0; i < 5; i++) box((i - 2) * 0.86, h - 0.68, -0.96, 0.75, 1.42, 0.4, '#090e15')
     for (let i = 0; i < 23; i++) {
@@ -329,10 +367,10 @@ function gantry(b: Batch, pt: Sample, mat: Surfaces, map: THREE.Material, start:
     box(0, h + 3.14, -0.46, 23.5, 0.073, 0.073, '#626772')
   }
   b.quad(
-    p(-11.35, 0.034, 2.3),
-    p(11.35, 0.034, 2.3),
-    p(11.35, 0.034, 5.08),
-    p(-11.35, 0.034, 5.08),
+    trackPoint(circuit, distance + 2.3, -11.35, 0.034),
+    trackPoint(circuit, distance + 2.3, 11.35, 0.034),
+    trackPoint(circuit, distance + 5.08, 11.35, 0.034),
+    trackPoint(circuit, distance + 5.08, -11.35, 0.034),
     '#152338',
     mat.shadow,
   )
@@ -359,7 +397,7 @@ function startLights(parent: THREE.Group) {
   }
 }
 
-function observationWheel(parent: THREE.Group, mat: Surfaces) {
+function observationWheel(parent: THREE.Group, mat: Surfaces, centre: Point) {
   const b = batch(mat.base)
   const wheel = new THREE.Group()
   const color = '#eeeae4',
@@ -383,7 +421,7 @@ function observationWheel(parent: THREE.Group, mat: Surfaces) {
   }
   b.box([0, 0, 0], 3.48, 3.48, 4.43, red)
   b.addTo(wheel)
-  wheel.position.set(-44, 24, -137)
+  wheel.position.set(centre.x, 24, centre.z)
   wheel.rotation.y = 0.47
   parent.add(wheel)
   const legs = new THREE.Group()
@@ -398,10 +436,16 @@ function observationWheel(parent: THREE.Group, mat: Surfaces) {
   return wheel
 }
 
-function treeLine(parent: THREE.Group, circuit: Circuit, map: THREE.Texture) {
+function treeLine(
+  parent: THREE.Group,
+  circuit: Circuit,
+  map: THREE.Texture,
+  canPlant: ReturnType<typeof venueLayout>['canPlant'],
+) {
   map.colorSpace = THREE.SRGBColorSpace
   map.anisotropy = 4
-  const foliage = solid(map, { alphaTest: 0.52, alphaToCoverage: true })
+  // A hard cutout avoids bright sample-coverage fringes along dark treetops.
+  const foliage = solid(map, { alphaTest: 0.52 })
   const shade = solid(
     paintTexture(128, 128, (ctx) => {
       const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
@@ -421,46 +465,67 @@ function treeLine(parent: THREE.Group, circuit: Circuit, map: THREE.Texture) {
     [840, 1432],
     [1447, 1758],
   ]
-  for (let s = 0; s < circuit.length; s += 6 + rand() * 4) {
+  const forest = circuit.series === 'ring'
+  const bands = [
+    [14.6, 6],
+    [22, 12],
+    [37, 20],
+    [62, 37],
+  ]
+  const field = (x: number, z: number): XYZ => [x, circuit.groundAt(x, z) + 0.018, z]
+  let nextBatch = 180
+  for (let s = 0; s < circuit.length; s += forest ? 4.5 + rand() * 3 : 6 + rand() * 4) {
+    if (s < 85 || s > circuit.length - 103) continue
     for (const side of [-1, 1]) {
-      if (s < 85 || s > circuit.length - 103) continue
-      for (let i = 0; i < 3; i++) {
-        const d = side * (17 + rand() * 14 + 14 * i)
-        const loc = circuit.at(s + rand() * 8, d)
-        const type = Math.floor(rand() * 4)
+      // Vary the depths and colours of the tree line. Short, partly buried
+      // saplings fill in the space below the mature crowns on the forest lap.
+      const first = forest && rand() < 0.47 ? -1 : 0
+      for (let i = first; i < (forest ? bands.length : 3); i++) {
+        const shrub = i < 0
+        const type = shrub ? (rand() < 0.67 ? 2 : 0) : Math.floor(rand() * 4)
         const [left, right] = regions[type]
-        const h = (8 + rand() * 7) * (1 + i * 0.24)
-        const r = (h * (right - left)) / 1774
-        // Leave the neighbouring straight and any trackside buildings clear.
-        if (
-          circuit.samples.some(
-            (p, j) => j % 6 === 0 && (p.x - loc.x) ** 2 + (p.z - loc.z) ** 2 < (14 + r) ** 2,
-          )
-        )
-          continue
-        if (loc.x < 36 && loc.x > -39 && loc.z > -85 && loc.z < 95) continue
-        const color = lit('#ffffff', 0.74 + rand() * 0.34)
-        const reach = h * 0.38
-        const x = loc.x + r * 0.48,
-          z = loc.z - r * 0.27
-        b.quad(
-          [x - reach, -0.048, z + r],
-          [x + reach, -0.048, z + r],
-          [x + reach, -0.048, z - r],
-          [x - reach, -0.048, z - r],
-          '#ffffff',
-          shade,
-        )
+        const h = shrub
+          ? 2.8 + rand() * 3.7
+          : forest
+            ? (10.6 + rand() * 8.6) * (1 + i * 0.18)
+            : (8 + rand() * 7) * (1 + i * 0.24)
+        const r = ((h * (right - left)) / 1774) * (shrub ? 1.45 : 1)
+        const d = shrub
+          ? 14.35 + r + rand() * 4
+          : forest
+            ? bands[i][0] + r + rand() * bands[i][1]
+            : 17 + rand() * 14 + 14 * i
+        const loc = circuit.at(s + rand() * 7, side * d)
+        if (!canPlant(loc, r)) continue
+        const level = circuit.groundAt(loc.x, loc.z)
+        const root = level - (shrub ? h * 0.31 : forest ? h * 0.045 : 0.29)
+        const top = level + h - (shrub ? h * 0.31 : 0)
+        const color = lit(forest ? '#b9d8c5' : '#ffffff', 0.74 + rand() * 0.34)
+        const shadeColor = lit(color, forest ? 0.52 : 0.66)
+        if (!forest || i === 0) {
+          const reach = forest ? Math.min(4.2, r * 1.2) : h * 0.38
+          const depth = forest ? Math.min(3, r * 0.83) : r
+          const x = loc.x + depth * 0.48,
+            z = loc.z - depth * 0.27
+          const nearLeft = field(x - reach, z + depth),
+            nearRight = field(x + reach, z + depth),
+            farRight = field(x + reach, z - depth),
+            farLeft = field(x - reach, z - depth)
+          // Skip a decal if a sharp fold in the terrain would lift it.
+          if (!forest || Math.abs((nearLeft[1] + farRight[1]) * 0.5 - circuit.groundAt(x, z)) < 0.12)
+            b.quad(nearLeft, nearRight, farRight, farLeft, '#ffffff', shade)
+        }
+        const angle = Math.atan2(loc.tx, -loc.tz) + (forest ? rand() * Math.PI : 0.48)
         for (let j = 0; j < 2; j++) {
-          const a = Math.atan2(loc.tx, -loc.tz) + j * Math.PI * 0.5 + 0.48
+          const a = angle + j * Math.PI * 0.5
           const x = Math.cos(a) * r,
             z = Math.sin(a) * r
           b.quad(
-            [loc.x - x, -0.35, loc.z - z],
-            [loc.x + x, -0.35, loc.z + z],
-            [loc.x + x, h, loc.z + z],
-            [loc.x - x, h, loc.z - z],
-            lit(color, 0.66),
+            [loc.x - x, root, loc.z - z],
+            [loc.x + x, root, loc.z + z],
+            [loc.x + x, top, loc.z + z],
+            [loc.x - x, top, loc.z - z],
+            shadeColor,
             foliage,
             left / 1774,
             0.015,
@@ -471,26 +536,49 @@ function treeLine(parent: THREE.Group, circuit: Circuit, map: THREE.Texture) {
         }
       }
     }
-    if (s % 130 < 10) b.addTo(parent)
+    if (s >= nextBatch) {
+      b.addTo(parent)
+      nextBatch += 180
+    }
   }
   b.addTo(parent)
 }
 
 export function addVenue(parent: THREE.Group, circuit: Circuit, mat: Surfaces, trees: THREE.Texture) {
   const brands = createBrands()
-  const crowd = supporters()
+  const layout = venueLayout(circuit)
+  const station = homeFlag(circuit.country)
+  const host = station ? flagFabric(station) : undefined
+  const crowd = spectators(parent, host)
   const b = batch(mat.base)
   const { at, length } = circuit
-  const gantryMaterial = board('START', '#ffcc0a', '#121928', true)
+  const gantryMaterial = board('START', '#ffcc0a', '#121928', true, station?.title)
   const start = gantryMaterial.map
-  const finish = board('FINISH', '#ffcc0a', '#121928', true).map
-  gantry(b, at(1), mat, gantryMaterial, true)
-  addStand(b, at(0), -1, brands, crowd, 14)
-  pitLane(b, brands)
+  const finish = board('FINISH', '#ffcc0a', '#121928', true, station?.title).map
+  gantry(b, circuit, 1, mat, gantryMaterial, true)
+  if (layout.main) addStand(b, layout.main, -1, brands, crowd)
+  if (layout.pit) pitLane(b, brands)
   for (let i = 0; i < 11; i++) {
     const s = i * 9 - 34
-    flag(b, [-13.53, 0, -s], ['#ffca12', '#ec263e', '#167bf7'][i % 3], 7.36, 2.22)
-    flag(b, [15.63, 10.9, -s], ['#1270eb', '#f43535', '#ffcf18'][i % 3], 3.22, 2.28)
+    if (layout.main)
+      flag(
+        b,
+        [-14.1, 0, -s],
+        ['#ffca12', '#ec263e', '#167bf7'][i % 3],
+        7.36,
+        2.22,
+        i % 4 === 3 ? undefined : host,
+      )
+    // The Silverstone Wing replaces the exposed pit roof here.
+    if (layout.pit && circuit.country !== '英国')
+      flag(
+        b,
+        [15.63, 10.9, -s],
+        ['#1270eb', '#f43535', '#ffcf18'][i % 3],
+        3.22,
+        2.28,
+        i % 4 === 1 ? undefined : host,
+      )
   }
   for (const side of [-1, 1]) {
     for (let n = 0; n < 22; n++) {
@@ -510,35 +598,43 @@ export function addVenue(parent: THREE.Group, circuit: Circuit, mat: Surfaces, t
   b.addTo(parent)
   for (let i = 1; i <= 3; i++) {
     const s = length * i * 0.247
-    gantry(b, at(s), mat, brands[i], false)
+    gantry(b, circuit, s, mat, brands[i], false)
     b.addTo(parent)
   }
-  for (let s = 128; s < length - 133; s += 54) {
-    const side = Math.floor(s / 54) % 2 === 0 ? 1 : -1
-    if (
-      Math.abs(at(s).bend) < 0.003 &&
-      Math.abs(at(s - 22).bend) < 0.003 &&
-      Math.abs(at(s + 22).bend) < 0.003
-    ) {
-      if (s % 162 < 54) addStand(b, at(s), side, brands, crowd, 5)
-      for (let i = -2; i <= 2; i++) {
-        sideBanner(
-          b,
-          at(s + 8 * i),
-          side * (barrier - 0.04),
-          side,
-          0.12,
-          8,
-          0.91,
-          brands[Math.floor(s / 54) % brands.length],
-        )
-        flag(b, trackPoint(circuit, s + 8 * i, side * 13), i % 2 === 0 ? '#ef3a26' : '#ffcd05', 6.5, 2)
-      }
+  let batchStart = 0
+  for (const { distance: s, side, stand, flags } of layout.straights) {
+    if (s - batchStart >= 162) {
+      b.addTo(parent)
+      batchStart = s
     }
-    b.addTo(parent)
+    if (stand) addStand(b, stand, side, brands, crowd)
+    for (let i = -2; i <= 2; i++) {
+      sideBanner(
+        b,
+        at(s + 8 * i),
+        side * (barrier - 0.04),
+        side,
+        0.12,
+        8,
+        0.91,
+        brands[Math.floor(s / 54) % brands.length],
+      )
+    }
+    for (const [i, p] of flags.entries()) {
+      flag(
+        b,
+        [p.x, circuit.groundAt(p.x, p.z) - 0.06, p.z],
+        i % 2 === 0 ? '#ef3a26' : '#ffcd05',
+        6.5,
+        -side * 2,
+        i % 2 === 0 ? host : undefined,
+        Math.atan2(p.tx, -p.tz),
+      )
+    }
   }
-  treeLine(parent, circuit, trees)
-  const wheel = observationWheel(parent, mat)
+  b.addTo(parent)
+  treeLine(parent, circuit, trees, layout.canPlant)
+  const wheel = layout.wheel ? observationWheel(parent, mat, layout.wheel) : new THREE.Group()
   const lights = startLights(parent)
   const setFinish = (show: boolean) => {
     gantryMaterial.map = show ? finish : start
@@ -547,5 +643,5 @@ export function addVenue(parent: THREE.Group, circuit: Circuit, mat: Surfaces, t
     start?.dispose()
     finish?.dispose()
   }
-  return { wheel, lights, setFinish, dispose }
+  return { wheel, lights, setFinish, dispose, updateCrowd: crowd.update }
 }

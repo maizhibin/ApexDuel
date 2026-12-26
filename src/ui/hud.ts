@@ -1,4 +1,6 @@
+import { type CameraMode, cameraNames, nextCamera } from '../game/camera.ts'
 import { type Circuit, clamp } from '../game/circuit.ts'
+import { paints, patterns } from '../game/livery.ts'
 import {
   type Car,
   type Controls,
@@ -32,28 +34,34 @@ export function setIcon(button: HTMLElement, name: Icon, label: string) {
 }
 
 export function mapPath(c: Circuit, count = 0) {
-  const points = c.samples.filter((_, index) => index % 5 === 0)
+  const stride = Math.max(5, Math.floor(c.samples.length / 1500))
+  const points = c.samples.filter((_, index) => index % stride === 0)
   const minX = Math.min(...points.map((p) => p.x)),
     maxX = Math.max(...points.map((p) => p.x))
   const minZ = Math.min(...points.map((p) => p.z)),
     maxZ = Math.max(...points.map((p) => p.z))
   const w = maxZ - minZ,
     h = maxX - minX
-  const scale = Math.min(154 / w, 102 / h)
+  // The inverse circuit rotates the world to face down the grid. Undo
+  // that rotation on the map so the start arrow and dots change direction
+  // while landmarks stay put. The North Loop starts at the southern end.
+  const sign = c.reversed !== (c.series === 'ring') ? -1 : 1
+  const scale = sign * Math.min(154 / w, 102 / h)
   function pos(distance: number, offset = 0) {
     const { x, z } = c.at(distance, offset)
     return [88 + ((minZ + maxZ) / 2 - z) * scale, 62 + (x - (minX + maxX) / 2) * scale]
   }
   const path = points
     .map((_, i) =>
-      pos(i * c.step * 5)
+      pos(i * c.step * stride)
         .map((v) => v.toFixed(1))
         .join(' '),
     )
     .join('L')
   const [x, y] = pos(0)
+  const width = c.length > 10000 ? 2.4 : c.country ? (count ? 3.1 : 4.2) : count ? 5.5 : 8
   const svg = `<svg class="circuit" viewBox="0 0 176 124" aria-hidden="true">
-    <path d="M${path}Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="${count ? 5.5 : 8}"/>
+    <path d="M${path}Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="${width}"/>
     ${
       count
         ? `<path d="M${x} ${y - 7}v14" stroke="var(--yellow)" stroke-width="4"/>
@@ -63,7 +71,7 @@ export function mapPath(c: Circuit, count = 0) {
           `<circle id="dot-${i}" style="fill:${teams[i].color}" r="${i === 0 || count === 2 ? 7 : 5.4}"/>`,
       )
       .join('')}`
-        : ''
+        : `<g transform="translate(${x} ${y}) scale(${sign})"><path class="map-origin" d="M0 -6 V6 M4 -5 L10 0 L4 5" fill="none" stroke="var(--yellow)" stroke-width="3"/></g>`
     }</svg>`
   return { svg, pos }
 }
@@ -94,9 +102,10 @@ function playerPanel(id: Player) {
     <div class="top-info">
       <button type="button" class="car-pick" id="garage-${id}" aria-haspopup="dialog">
         <strong class="tag">P${id + 1}</strong>
-        <span class="car-name"></span><span class="change-car">调校</span>${icon('more')}
+        <span class="car-name"></span><span class="change-car">车库</span>${icon('more')}
       </button>
       <div class="lap-box">
+        <i class="lap-progress" aria-hidden="true"></i>
         <strong class="tag">P${id + 1}</strong>
         <div class="lap"><span class="lap-label">LAP</span><b class="current">1</b><span class="slash">/</span><b class="total">3</b></div>
       </div>
@@ -118,13 +127,14 @@ function playerPanel(id: Player) {
   </section>`
 }
 
-export function setCamera(id: Player, onboard: boolean) {
+export function setCamera(id: Player, mode: CameraMode) {
   const button = el(`camera-${id}`)
   const key = id === 0 ? 'C' : 'M'
-  const to = onboard ? '跟车' : '车内'
-  el(`panel-${id}`).dataset.view = onboard ? 'cockpit' : 'chase'
-  button.innerHTML = `${icon(onboard ? 'chase' : 'wheel')}<span>${to}<b>视角</b></span><kbd>${key}</kbd>`
-  button.title = `P${id + 1} 切换至${to}视角 (${key})`
+  const next = nextCamera(mode)
+  const to = cameraNames[next]
+  el(`panel-${id}`).dataset.view = mode
+  button.innerHTML = `${icon(next === 'cockpit' ? 'wheel' : next)}<span>${to}${to.length < 3 ? '<b>视角</b>' : ''}</span><kbd>${key}</kbd>`
+  button.title = `P${id + 1} 切换至${to}视角 (${key}) · 当前${cameraNames[mode]}`
   button.setAttribute('aria-keyshortcuts', key)
   button.setAttribute('aria-label', button.title)
 }
@@ -135,6 +145,7 @@ function playerNodes(id: Player) {
   return {
     panel,
     current: find('.current'),
+    progress: find('.lap-progress'),
     total: find('.total'),
     time: find('time'),
     position: find('.position'),
@@ -171,6 +182,9 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
   panel.tag.hidden =
     race.phase !== 'grid' || (!car.lights && car.kit.tyre === 'slick' && race.rules.weather === 'clear')
   text(panel.current, String(Math.min(car.lapTimes.length + 1, race.laps)))
+  const progress =
+    car.finish === null ? clamp(car.distance / race.circuit.length - car.lapTimes.length, 0, 1) : 1
+  if (racing) panel.progress.style.transform = `scaleX(${progress.toFixed(3)})`
   text(panel.total, String(race.laps))
   text(panel.time, formatTime(car.finish ?? race.elapsed))
   const n = Math.round(2 + car.rpm * 18)
@@ -253,12 +267,14 @@ export function makeHUD() {
       const extra = !single && rivals ? `<span class="duel-field">AI × ${rivals}</span>` : ''
       const { time, weather } = race.rules
       const conditions = `${weatherNames[weather]} · ${timeNames[time]}`
-      setup.title = `${conditions} · 设置赛道、天气、圈数和 AI 对手`
+      const direction = c.reversed ? '反向' : '正向'
+      setup.title = `${c.name} · ${direction} · ${conditions} · 设置赛道、天气、圈数和 AI 对手`
+      setup.dataset.direction = c.reversed ? 'reverse' : 'forward'
       setup.setAttribute(
         'aria-label',
-        `比赛设置，${c.name}，${race.laps} 圈，${rivals} 名 AI，${conditions}`,
+        `比赛设置，${c.name}，${direction}，${race.laps} 圈，${rivals} 名 AI，${conditions}`,
       )
-      setup.innerHTML = `${mapPath(c).svg}<span>${c.name}</span><i></i><span>${race.laps} 圈</span>${extra}<span class="weather-icon">${icon(weather === 'clear' && time === 'night' ? 'night' : weather)}${time === 'night' && weather !== 'clear' ? icon('night') : ''}</span><span class="more">${icon('more')}</span>`
+      setup.innerHTML = `${mapPath(c).svg}<span>${c.name}</span>${c.reversed ? '<b class="reverse">反向</b>' : ''}<i></i><span>${race.laps} 圈</span>${extra}<span class="weather-icon">${icon(weather === 'clear' && time === 'night' ? 'night' : weather)}${time === 'night' && weather !== 'clear' ? icon('night') : ''}</span><span class="more">${icon('more')}</span>`
       document.body.dataset.mode = race.rules.mode
       document.body.dataset.ai = String(rivals > 0)
       panels[1].panel.hidden = single
@@ -268,7 +284,7 @@ export function makeHUD() {
         'aria-label',
         single
           ? `单人赛车，对战 ${race.rules.opponents} 名 AI`
-          : `双人分屏赛车，左侧 P1 红色赛车，右侧 P2 蓝色赛车${rivals ? `，对战 ${rivals} 名 AI` : ''}`,
+          : `双人分屏赛车，左侧 P1 ${paints[race.cars[0].paint].name}，右侧 P2 ${paints[race.cars[1].paint].name}${rivals ? `，对战 ${rivals} 名 AI` : ''}`,
       )
       for (const [id, panel] of panels.entries()) {
         const car = race.cars[id]
@@ -279,8 +295,13 @@ export function makeHUD() {
         panel.tyre.textContent = rubber
         panel.tyre.dataset.code = compounds[car.kit.tyre].code
         panel.tyre.style.setProperty('--rubber', compounds[car.kit.tyre].color)
-        button.setAttribute('aria-label', `P${id + 1} 换车与调校，当前 ${car.spec.name}，${rubber}`)
-        button.title = `${car.spec.name} · ${rubber} · 选车与调校`
+        const finish = `${paints[car.paint].name} · ${patterns[car.pattern].name}`
+        button.style.setProperty('--paint', paints[car.paint].color)
+        button.setAttribute(
+          'aria-label',
+          `P${id + 1} 换车与调校，当前 ${car.spec.name}，${rubber}，${finish}`,
+        )
+        button.title = `${car.spec.name} · ${finish} · ${rubber} · 选车与调校`
         panel.panel.dataset.vehicle = car.model
       }
       const desc = ai.querySelector('span')
@@ -291,6 +312,8 @@ export function makeHUD() {
       )
       outline = mapPath(c, race.cars.length)
       map.innerHTML = outline.svg
+      // Use the same identities as the timing tower. Both drivers may
+      // independently choose the very same car, paint and livery.
       dots = [...map.querySelectorAll('circle')].reverse()
       if (!single) dots[1].setAttribute('r', '7')
       lineup = ''

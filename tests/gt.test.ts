@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { circuits, grid } from '../src/game/circuit.ts'
+import { circuitFor, circuits, grid } from '../src/game/circuit.ts'
 import { wallLimit } from '../src/game/dynamics.ts'
 import {
   type Controls,
@@ -19,8 +19,8 @@ const idle = idleControls()
 const gas = { ...idle, gas: true }
 const brake = { ...idle, brake: true }
 
-function running(options: Partial<Rules> = {}, track = 0) {
-  const r = makeRace(circuits[track], 1, { ...defaults, ...options })
+function running(options: Partial<Rules> = {}, track = 0, reversed = false) {
+  const r = makeRace(circuitFor(track, reversed), 1, { ...defaults, ...options })
   r.phase = 'racing'
   return r
 }
@@ -77,7 +77,22 @@ test('each GT has a six-speed drivetrain, distinct launch and braking on the sam
     assert.ok(a.distance - start > 14 && a.distance - start < 26)
   }
   const launches = [...times].sort((a, b) => a[1] - b[1]).map(([model]) => model)
-  assert.deepEqual(launches, ['formula', 'gt3r', 'huracan', 'amg', 'm4'])
+  assert.equal(new Set(times.values()).size, garage.length)
+  assert.deepEqual(launches, [
+    'formula',
+    'gt3r',
+    'c8',
+    'f296',
+    'm720',
+    'huracan',
+    'r8',
+    'vantage',
+    'amg',
+    'gtr',
+    'rcf',
+    'm4',
+    'mustang',
+  ])
   assert.ok(vehicles.amg.top > vehicles.m4.top)
   assert.ok(speedInBend(vehicles.huracan, 0.01) > speedInBend(vehicles.amg, 0.01))
 })
@@ -172,8 +187,7 @@ test('one, three or five opponents fill the selected class and ignore the P2 inp
       assert.equal(r.cars.length, 1 + opponents)
       assert.equal(r.cars[0].model, model)
       assert.ok(r.cars.every((c) => (c.model === 'formula') === (model === 'formula')))
-      if (model !== 'formula' && opponents >= 3)
-        assert.equal(new Set(r.cars.map((a) => a.model)).size, 4)
+      if (model !== 'formula') assert.equal(new Set(r.cars.map((a) => a.model)).size, opponents + 1)
       advance(r, 0.1, idle, gas)
       assert.ok(r.cars.every((c) => c.speed === 0))
       advance(r, 3, idle, brake)
@@ -200,22 +214,27 @@ test('AI leaves room for a stationary car until the pass is complete', () => {
   }
 })
 
-test('every AI difficulty brakes, laps and finishes every circuit, with faster pace at higher levels', () => {
-  for (const index of circuits.keys()) {
-    let previous = Infinity
-    for (const difficulty of ['easy', 'normal', 'hard'] as const) {
-      const r = running({ mode: 'solo', opponents: 1, difficulty }, index)
-      const ai = r.cars[1]
-      let braked = false
-      while (ai.finish === null && r.elapsed < 140) {
-        stepRace(r, [idle, idle])
-        if (ai.braking) braked = true
+test('AI brakes and finishes each layout in both directions, with faster laps at higher levels', () => {
+  for (const index of circuits.keys())
+    for (const reversed of [false, true]) {
+      let previous = Infinity
+      for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+        const r = running({ mode: 'solo', opponents: 1, difficulty }, index, reversed)
+        const ai = r.cars[1]
+        let braked = false
+        const budget = Math.max(140, r.circuit.length / 17)
+        while (ai.finish === null && r.elapsed < budget) {
+          stepRace(r, [idle, idle])
+          if (ai.braking) braked = true
+        }
+        assert.ok(
+          braked && ai.finish !== null && ai.finish < previous,
+          `${r.circuit.name} · ${reversed ? 'reverse' : 'forward'} · ${difficulty} · ${ai.finish}s (previous: ${previous})`,
+        )
+        previous = ai.finish
+        assert.deepEqual(ai.lapTimes, [ai.finish])
       }
-      assert.ok(braked && ai.finish !== null && ai.finish < previous)
-      previous = ai.finish
-      assert.deepEqual(ai.lapTimes, [ai.finish])
     }
-  }
 })
 
 test('a solo race waits for the player even after all five AI finish, with no invented times', () => {

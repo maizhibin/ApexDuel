@@ -3,7 +3,7 @@ import type { Model } from '../game/vehicles.ts'
 import { hands } from './gloves.ts'
 import type { XYZ } from './graphics.ts'
 import { attach, box, combine, type Material, rod } from './parts.ts'
-import { disc, inscription, screw, type Trim, tube } from './trim.ts'
+import { brand, dialAccent, disc, inscription, screw, type Trim, tube } from './trim.ts'
 
 type Vertex = [number, number]
 
@@ -119,13 +119,19 @@ function badge(g: THREE.Group, m: Trim, model: Model) {
     } else {
       ctx.font = model === 'formula' ? 'italic 900 66px Barlow, sans-serif' : 'bold 44px Arial'
       ctx.letterSpacing = '4px'
-      ctx.fillText(model === 'formula' ? 'APEX' : 'PORSCHE', 0, 16, 287)
+      ctx.fillText(brand[model], 0, 16, 287)
+      ctx.fillStyle = dialAccent[model]
+      ctx.fillRect(-85, 31, 170, 6)
     }
   })
 }
 
 function controls(g: THREE.Group, m: Trim, model: Model) {
-  const h = model === 'huracan' ? 0.073 : model === 'amg' ? 0.061 : 0.054
+  const h = ['huracan', 'c8', 'f296'].includes(model)
+    ? 0.073
+    : ['amg', 'm720', 'r8'].includes(model)
+      ? 0.061
+      : 0.054
   const half: Vertex[] = [
     [0, 0.021],
     [0.041, 0.025],
@@ -222,9 +228,9 @@ function controls(g: THREE.Group, m: Trim, model: Model) {
     screw(g, m, [0.035 * s, -0.061, 0.014])
     rod(g, m.black, [0.052 * s, -0.083, -0.005], [0, -0.089, -0.004], 0.011)
   }
-  if (model === 'amg' || model === 'gt3r') {
+  if (['amg', 'gt3r', 'gtr', 'vantage', 'mustang', 'rcf'].includes(model)) {
     // Offset the upper rim toward the driver to leave the fixed dash readable.
-    const y = model === 'amg' ? 0.04 : 0.049
+    const y = model === 'amg' || model === 'vantage' ? 0.04 : 0.049
     const crown: XYZ[] = [
       [-0.117, h + 0.014, 0],
       [-0.096, y + 0.013, 0.002],
@@ -235,7 +241,7 @@ function controls(g: THREE.Group, m: Trim, model: Model) {
       [0.117, h + 0.014, 0],
     ]
     tube(g, m.cloth, crown, 0.013, 16, 42)
-    rod(g, model === 'amg' ? m.trim : m.yellow, [-0.006, y, 0.006], [0.006, y, 0.006], 0.0136)
+    rod(g, model === 'gt3r' ? m.yellow : m.trim, [-0.006, y, 0.006], [0.006, y, 0.006], 0.0136)
     for (const s of [-1, 1]) {
       rod(g, m.black, [0.008 * s, y + 0.0002, 0.006], [0.01 * s, y + 0.0002, 0.006], 0.0135)
     }

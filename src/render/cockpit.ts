@@ -18,6 +18,14 @@ const eye: Record<Model, XYZ> = {
   huracan: [-0.33, 0.963, 0.217],
   gt3r: [-0.32, 1.067, 0.213],
   formula: [0, 0.858, 0.368],
+  f296: [-0.33, 1.005, 0.201],
+  m720: [-0.317, 0.987, 0.188],
+  r8: [-0.331, 1.017, 0.248],
+  gtr: [-0.35, 1.123, 0.36],
+  c8: [-0.335, 1.006, 0.156],
+  vantage: [-0.342, 1.054, 0.46],
+  mustang: [-0.348, 1.116, 0.407],
+  rcf: [-0.351, 1.102, 0.39],
 }
 const horizon = 0.406
 function project(camera: THREE.PerspectiveCamera, aspect: number, focal: number) {
@@ -28,7 +36,14 @@ function project(camera: THREE.PerspectiveCamera, aspect: number, focal: number)
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
 }
 
-export function cockpit(id: number, model: Model, environment: THREE.Texture, tyre: Tyre) {
+export function cockpit(
+  id: number,
+  model: Model,
+  environment: THREE.Texture,
+  tyre: Tyre,
+  paint: number,
+  pattern: number,
+) {
   const seat = eye[model]
   const gt = model !== 'formula'
   // A separate depth buffer keeps the steering wheel close and sharp without
@@ -44,7 +59,7 @@ export function cockpit(id: number, model: Model, environment: THREE.Texture, ty
   const hands = new THREE.Group()
   const cabin = new THREE.Group()
   room.add(cabin)
-  const materials = trim(id, model)
+  const materials = trim(id, model, paint, pattern)
   const mirror = new THREE.WebGLRenderTarget(512, 144, { depthBuffer: true, generateMipmaps: false })
   const rear = new THREE.PerspectiveCamera(31, 512 / 144, 0.08, 260)
   const frame = gt
@@ -102,13 +117,18 @@ export function cockpit(id: number, model: Model, environment: THREE.Texture, ty
       .set(seat[0] - lateral, seat[1] + bob, seat[2] + tilt)
       .applyQuaternion(root.quaternion)
       .add(root.position)
-    cam.rotation.set(tilt * 0.86, yaw - glance, lateral * 0.48 + bob * 0.56, 'YXZ')
+    cam.quaternion.copy(root.quaternion)
+    cam.rotateY(-glance)
+    cam.rotateX(tilt * 0.86)
+    cam.rotateZ(lateral * 0.48 + bob * 0.56)
     // The rear feed is a second actual track render from the tail of this car.
     rear.position
       .set(0, gt ? 1.08 : 0.88, car.spec.length * 0.48)
       .applyQuaternion(root.quaternion)
       .add(root.position)
-    rear.rotation.set(-0.07, yaw + Math.PI, 0, 'YXZ')
+    rear.quaternion.copy(root.quaternion)
+    rear.rotateY(Math.PI)
+    rear.rotateX(-0.07)
 
     project(lens, aspect, 0.86)
     lens.rotation.set(-tilt * 0.54, -glance, -0.54 * lateral, 'YXZ')
@@ -149,5 +169,5 @@ export function cockpit(id: number, model: Model, environment: THREE.Texture, ty
     mirror.dispose()
     disposeGroup(cabin)
   }
-  return { model, tyre, update, reflect, draw, dispose, align }
+  return { model, tyre, paint, pattern, update, reflect, draw, dispose, align }
 }

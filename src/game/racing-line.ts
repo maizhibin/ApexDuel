@@ -1,4 +1,4 @@
-import { asphaltEdge, type Circuit, clamp, mix, wrap } from './circuit.ts'
+import { asphaltEdge, type Circuit, clamp, mix, slopeAcceleration, wrap } from './circuit.ts'
 import type { Car } from './race.ts'
 import { brakeForce, speedInBend, tyreGrip, type Vehicle } from './vehicles.ts'
 
@@ -9,6 +9,24 @@ function fitLine(circuit: Circuit) {
   const h = circuit.length / n
   const edge = asphaltEdge - 3.8
   const knots = Array.from({ length: n }, (_, i) => circuit.at(h * i))
+  // Adjacent arcs of a tightening bend can have the same sign. Minimising
+  // curvature alone can put the whole second apex on the outside. Anchor
+  // the two knots around each sustained apex while fitting the entire lap.
+  const lower = new Float64Array(n).fill(-edge)
+  const upper = new Float64Array(n).fill(edge)
+  const { samples, step } = circuit
+  let entry = 0
+  while (entry < samples.length) {
+    const inside = Math.sign(samples[entry].bend)
+    let end = entry
+    while (end < samples.length && samples[end].bend * inside > 0.004) end++
+    if ((end - entry) * step >= 4 * h) {
+      const knot = Math.floor(((entry + end) * step) / (2 * h))
+      const bound = inside > 0 ? lower : upper
+      bound[knot] = bound[(knot + 1) % n] = inside * edge * 0.85
+    }
+    entry = Math.max(end, entry + 1)
+  }
   const bend = knots.map(({ x, z, tx, tz }, i) => {
     const a = knots[wrap(i - 1, n)]
     const b = knots[(i + 1) % n]
@@ -31,7 +49,7 @@ function fitLine(circuit: Circuit) {
     for (let i = 0; i < n; i++) residual[i] = bend[i] + difference(guess, i)
     for (let i = 0; i < n; i++) {
       const delta = (difference(residual, i) + penalty * guess[i]) / (16 + penalty)
-      const value = clamp(guess[i] - delta, -edge, edge)
+      const value = clamp(guess[i] - delta, lower[i], upper[i])
       guess[i] = value + (pass / (pass + 3)) * (value - offsets[i])
       offsets[i] = value
     }
@@ -71,7 +89,8 @@ function describeLine(circuit: Circuit) {
     let road = 0
     for (let j = -10; j <= 10; j++) road += circuit.samples[wrap(i + j, n)].bend
     const k = Math.max(Math.abs(bend), Math.abs(road / 21))
-    return { x, z, offset, bend: k, ds: Math.hypot(next.x - x, next.z - z) }
+    const slope = slopeAcceleration(circuit.samples[i].grade)
+    return { x, z, offset, bend: k, slope, ds: Math.hypot(next.x - x, next.z - z) }
   })
 }
 type Line = ReturnType<typeof describeLine>
@@ -90,7 +109,8 @@ function speedProfile(line: Line, step: number, spec: Vehicle, margin: typeof ma
   // Leave headroom for slipstreaming. Reaching top speed on the straight
   // alone is never a reason to brake.
   const free = Math.max(90, spec.top * 1.3)
-  const limits = line.map(({ bend }) => speedInBend(spec, bend, margin.grip, free))
+  const limits = new Float64Array(n)
+  for (let i = 0; i < n; i++) limits[i] = speedInBend(spec, line[i].bend, margin.grip, free)
   // Two passes carry the next braking zone over the lap seam.
   for (let j = 2 * n - 1; j >= 0; j--) {
     const i = j % n
@@ -98,23 +118,31 @@ function speedProfile(line: Line, step: number, spec: Vehicle, margin: typeof ma
     const load = tyreGrip(spec, v2)
     const side = v2 * line[i].bend
     const available = Math.sqrt(Math.max(0, load * load - side * side))
-    const decel = margin.braking * Math.min(brakeForce(spec, v2), available)
+    // Gravity changes the stopping distance even while coasting. Reuse
+    // the projection for both cues and every tyre or weather profile.
+    const braking = margin.braking * Math.min(brakeForce(spec, v2), available)
+    const decel = Math.max(0, braking + line[i].slope)
     limits[i] = Math.min(limits[i], Math.sqrt(v2 + 2 * decel * line[i].ds))
   }
   // Compare at the latest point reached during the driver's reaction.
   // Propagate warnings earlier, without ever clearing one before corner exit.
-  return limits.map((speed, i) => {
+  // Keep the iterative solve in double precision. Only pack its final
+  // speeds, as showers can cache 25 profiles per driver on a 20 km lap.
+  const plan = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    const speed = limits[i]
     const look = (margin.reaction * speed) / step
     const ahead = Math.floor(look)
     const later = mix(limits[(i + ahead) % n], limits[(i + ahead + 1) % n], look - ahead)
-    return Math.min(speed, later)
-  })
+    plan[i] = Math.min(speed, later)
+  }
+  return plan
 }
 
 function build(circuit: Circuit) {
   const path = describeLine(circuit)
   const lastBend = circuit.samples.findLastIndex((p) => Math.abs(p.bend) > 0.001)
-  const profiles = new WeakMap<Vehicle, { lift: number[]; brake: number[] }>()
+  const profiles = new WeakMap<Vehicle, { lift: Float32Array; brake: Float32Array }>()
   function forCar(car: Pick<Car, 'distance' | 'speed' | 'spec'>, remaining = Infinity) {
     let plan = profiles.get(car.spec)
     if (!plan) {

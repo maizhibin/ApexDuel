@@ -54,6 +54,8 @@ export const compounds = {
 }
 export type Tyre = keyof typeof compounds
 export type Setup = {
+  paint?: number
+  pattern?: number
   tyre: Tyre | 'auto'
   lamps: Lamps
   maximum: number

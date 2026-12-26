@@ -1,104 +1,11 @@
 import * as THREE from 'three'
 import { clamp, mix } from '../game/circuit.ts'
-import { type Model, teams, vehicles } from '../game/vehicles.ts'
+import { teams, vehicles } from '../game/vehicles.ts'
 import { paintTexture, type XYZ } from './graphics.ts'
+import { type GT, type Slice, shapes } from './gt-shapes.ts'
 import { attach, box, type Material, type Paints, rod, standard } from './parts.ts'
 
-export type GT = Exclude<Model, 'formula'>
-type Slice = [z: number, halfWidth: number, center: number, shoulder: number]
-type Shape = {
-  sections: Slice[]
-  // front glass foot / front roof / rear roof / rear glass foot / roof height / half-cabin width
-  cabin: [number, number, number, number, number, number]
-  wing: number
-}
-export const shapes: Record<GT, Shape> = {
-  m4: {
-    sections: [
-      [-2.398, 0.94, 0.733, 0.675],
-      [-2.322, 0.961, 0.754, 0.716],
-      [-2.139, 0.992, 0.769, 0.756],
-      [-1.75, 1.009, 0.783, 0.811],
-      [-1.381, 1.017, 0.797, 0.82],
-      [-1.024, 0.993, 0.822, 0.794],
-      [-0.789, 0.945, 0.861, 0.786],
-      [-0.5, 0.933, 0.883, 0.804],
-      [0.31, 0.941, 0.874, 0.828],
-      [0.84, 0.967, 0.87, 0.845],
-      [1.26, 1.013, 0.86, 0.881],
-      [1.58, 1.02, 0.863, 0.889],
-      [1.98, 1.002, 0.88, 0.871],
-      [2.232, 0.96, 0.893, 0.851],
-      [2.345, 0.935, 0.89, 0.817],
-    ],
-    cabin: [-0.795, 0.021, 0.884, 1.816, 1.334, 0.831],
-    wing: 1.352,
-  },
-  amg: {
-    sections: [
-      [-2.245, 0.892, 0.592, 0.565],
-      [-2.137, 0.929, 0.642, 0.627],
-      [-1.992, 0.985, 0.683, 0.687],
-      [-1.627, 1.012, 0.729, 0.788],
-      [-1.327, 1.025, 0.739, 0.827],
-      [-1.05, 1.003, 0.77, 0.812],
-      [-0.739, 0.931, 0.786, 0.767],
-      [-0.41, 0.906, 0.797, 0.756],
-      [0.11, 0.917, 0.795, 0.748],
-      [0.779, 0.964, 0.81, 0.813],
-      [1.247, 1.026, 0.842, 0.896],
-      [1.53, 1.02, 0.857, 0.897],
-      [1.927, 0.982, 0.865, 0.844],
-      [2.092, 0.939, 0.851, 0.806],
-      [2.196, 0.922, 0.815, 0.765],
-    ],
-    cabin: [-0.488, 0.262, 0.864, 1.942, 1.263, 0.798],
-    wing: 1.258,
-  },
-  huracan: {
-    sections: [
-      [-2.172, 0.841, 0.443, 0.418],
-      [-2.035, 0.94, 0.514, 0.502],
-      [-1.814, 1.008, 0.574, 0.662],
-      [-1.519, 1.019, 0.637, 0.793],
-      [-1.31, 1.023, 0.666, 0.811],
-      [-1.044, 0.993, 0.71, 0.772],
-      [-0.79, 0.945, 0.762, 0.749],
-      [-0.315, 0.933, 0.778, 0.752],
-      [0.28, 0.947, 0.789, 0.77],
-      [0.759, 0.986, 0.808, 0.81],
-      [1.122, 1.008, 0.837, 0.852],
-      [1.38, 1.02, 0.837, 0.879],
-      [1.83, 1.001, 0.808, 0.828],
-      [2.066, 0.968, 0.786, 0.766],
-      [2.15, 0.941, 0.754, 0.729],
-    ],
-    cabin: [-1.17, -0.068, 0.631, 1.852, 1.16, 0.846],
-    wing: 1.189,
-  },
-  gt3r: {
-    sections: [
-      [-2.162, 0.833, 0.464, 0.477],
-      [-2.05, 0.886, 0.514, 0.579],
-      [-1.884, 0.949, 0.544, 0.679],
-      [-1.62, 1.007, 0.598, 0.779],
-      [-1.31, 1.018, 0.631, 0.839],
-      [-1.033, 0.988, 0.691, 0.821],
-      [-0.82, 0.95, 0.741, 0.771],
-      [-0.52, 0.916, 0.779, 0.753],
-      [-0.044, 0.911, 0.806, 0.759],
-      [0.474, 0.944, 0.839, 0.789],
-      [0.944, 1.005, 0.855, 0.863],
-      [1.3, 1.025, 0.865, 0.907],
-      [1.592, 1.013, 0.839, 0.897],
-      [1.904, 0.97, 0.805, 0.813],
-      [2.096, 0.886, 0.743, 0.731],
-      [2.15, 0.86, 0.702, 0.672],
-    ],
-    cabin: [-0.891, -0.122, 0.574, 1.925, 1.296, 0.789],
-    wing: 1.293,
-  },
-}
+export { type GT, shapes } from './gt-shapes.ts'
 
 type Surface = (u: number, v: number) => XYZ
 // A regular patch with shared vertices keeps highlights continuous over the
@@ -149,9 +56,9 @@ function sample(table: Slice[], z: number, col: number) {
 }
 
 export function shell(model: GT) {
-  const profile = shapes[model].sections
-  const coupe = model === 'gt3r' || model === 'amg'
-  const wedge = model === 'huracan'
+  const { sections: profile, style } = shapes[model]
+  const coupe = style === 'round' || style === 'coupe' || style === 'mid'
+  const wedge = style === 'wedge'
   const z0 = profile[0][0],
     z1 = profile[profile.length - 1][0]
   // The transverse strips reuse a cross-section at many lateral samples.
@@ -173,7 +80,7 @@ export function shell(model: GT) {
     const { width, center, shoulder } = section(z)
     const fraction = Math.abs(x) / width
     const crown = clamp(fraction / (coupe ? 0.797 : 0.854), 0, 1)
-    const bulb = model === 'gt3r' ? 1.96 : wedge ? 2.02 : model === 'amg' ? 1.48 : 1.18
+    const bulb = style === 'mid' ? 2.19 : style === 'round' ? 1.96 : wedge ? 2.02 : coupe ? 1.48 : 1.18
     const arch = Math.sin((crown ** bulb * Math.PI) / 2) ** 2
     // Cross the fender crest into a continuously curving shoulder. The lip
     // rolls into the bumper rather than ending in a flat cut across the nose.
@@ -181,8 +88,14 @@ export function shell(model: GT) {
     const roll = (coupe ? 0.062 : wedge ? 0.044 : 0.052) * bevel ** 2.75
     const lip = clamp(1 - Math.min(z - z0, z1 - z) / 0.095, 0, 1)
     const edge = (coupe ? 0.023 : wedge ? 0.013 : 0.018) * lip ** 3
-    const centerline = model === 'amg' ? 0.029 : 0.012
-    return mix(center, shoulder, arch) - roll - edge + centerline * (1 - crown * crown) ** 2
+    const centerline = style === 'coupe' ? 0.029 : 0.012
+    const bulge =
+      model === 'mustang' || model === 'gtr'
+        ? (model === 'mustang' ? 0.037 : 0.024) *
+          clamp(1 - Math.abs(z + 1.496) / 0.83, 0, 1) *
+          (1 - crown ** 4) ** 6
+        : 0
+    return mix(center, shoulder, arch) - roll - edge + centerline * (1 - crown * crown) ** 2 + bulge
   }
   // Curve the outer corners back towards the wheel arches. All panels,
   // vents and light guides share this surface, including the cockpit hood.
@@ -216,8 +129,8 @@ export function shell(model: GT) {
 }
 export type Shell = ReturnType<typeof shell>
 
-function raceDecal(id: number, model: GT) {
-  const map = paintTexture(768, 256, (ctx) => {
+function raceDecal(id: number, model: GT, m: Paints) {
+  const map = paintTexture(m.pattern === 0 ? 768 : 200, 256, (ctx) => {
     const team = teams[id]
     ctx.fillStyle = '#10151d'
     ctx.beginPath()
@@ -238,22 +151,23 @@ function raceDecal(id: number, model: GT) {
     ctx.fillText('GT   /   PRO', 100, 32, 170)
     ctx.font = 'italic 900 160px Barlow, sans-serif'
     ctx.fillText(String(id + 1).padStart(2, '0'), 96, 195, 167)
+    if (m.pattern !== 0) return
     ctx.fillStyle = '#fff'
     ctx.font = 'italic 900 106px Barlow, sans-serif'
     ctx.fillText(team.name, 444, 116, 397)
     ctx.font = '700 38px Barlow, sans-serif'
     ctx.letterSpacing = '7px'
-    ctx.fillStyle = team.accent
+    ctx.fillStyle = m.palette.accent
     ctx.fillText(model === 'huracan' ? 'S Q U A D R A' : 'MOTORSPORT', 431, 170, 351)
   })
   return new THREE.MeshBasicMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide })
 }
 
-function windshieldBanner(id: number) {
+function windshieldBanner(m: Paints) {
   const map = paintTexture(1024, 92, (ctx) => {
     ctx.fillStyle = '#10131d'
     ctx.fillRect(0, 0, 1024, 92)
-    ctx.fillStyle = teams[id].accent
+    ctx.fillStyle = m.pattern === 5 ? m.palette.color : m.palette.accent
     ctx.fillRect(0, 81, 1024, 11)
     ctx.fillRect(0, 0, 186, 92)
     ctx.fillRect(838, 0, 186, 92)
@@ -269,10 +183,11 @@ function windshieldBanner(id: number) {
 function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
   const { deck } = base
   const [nose, front, back, tail, h, w] = shapes[model].cabin
-  const round = model === 'gt3r'
-  const wedge = model === 'huracan'
-  const amg = model === 'amg'
-  const saloon = model === 'm4'
+  const style = shapes[model].style
+  const round = style === 'round' || style === 'mid'
+  const wedge = style === 'wedge'
+  const fastback = style === 'coupe' || model === 'mustang'
+  const saloon = style === 'sedan' && !fastback
   const roof = standard('#1a202c', { roughness: 0.26, metalness: 0.55 })
   const glass = new THREE.MeshPhysicalMaterial({
     color: '#0d1824',
@@ -285,25 +200,30 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
     opacity: 0.67,
     depthWrite: false,
   })
-  const banner = windshieldBanner(id)
+  const banner = windshieldBanner(m)
   const seal = standard('#111318', { roughness: 0.59, envMapIntensity: 0.21 })
   const cabinSections: Slice[] = [
     [nose, w, deck(0, nose) - 0.018, 0],
     [mix(nose, front, 0.14), w * 0.982, mix(deck(0, nose), h, 0.159), 0],
     [mix(nose, front, 0.69), w * 0.875, h - (wedge ? 0.117 : round ? 0.154 : 0.14), 0],
     [front, w * (round ? 0.824 : 0.81), h - (round ? 0.067 : wedge ? 0.032 : 0.046), 0],
-    [mix(front, back, 0.44), w * (amg ? 0.783 : 0.798), h, 0],
-    [mix(front, back, 0.78), w * (amg ? 0.769 : 0.792), h - (round ? 0.012 : saloon ? 0.006 : 0.008), 0],
+    [mix(front, back, 0.44), w * (fastback ? 0.783 : 0.798), h, 0],
+    [
+      mix(front, back, 0.78),
+      w * (fastback ? 0.769 : 0.792),
+      h - (round ? 0.012 : saloon ? 0.006 : 0.008),
+      0,
+    ],
     [back, w * (round ? 0.808 : 0.792), h - (wedge ? 0.019 : round ? 0.038 : saloon ? 0.023 : 0.029), 0],
     [
       mix(back, tail, 0.26),
-      w * (round ? 0.841 : amg ? 0.81 : 0.827),
+      w * (round ? 0.841 : fastback ? 0.81 : 0.827),
       h - (round ? 0.123 : wedge ? 0.125 : 0.101),
       0,
     ],
     [
       mix(back, tail, 0.65),
-      w * (round ? 0.875 : amg ? 0.845 : 0.867),
+      w * (round ? 0.875 : fastback ? 0.845 : 0.867),
       mix(deck(0, tail), h, round ? 0.37 : saloon ? 0.316 : 0.334),
       0,
     ],
@@ -312,7 +232,7 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
   ]
   function top(u: number, z: number, dy = 0): XYZ {
     const height = sample(cabinSections, z, 2)
-    const crown = round ? 0.046 : amg ? 0.038 : wedge ? 0.021 : 0.028
+    const crown = round ? 0.046 : fastback ? 0.038 : wedge ? 0.021 : 0.028
     const rail = (wedge ? 0.029 : 0.039) * u ** 8
     return [sample(cabinSections, z, 1) * u, height - crown * u * u - rail + dy, z]
   }
@@ -320,13 +240,13 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
     const upper = top(sign, z)
     const x =
       mix(w + 0.014 * Math.sin(z * 1.8), Math.abs(upper[0]), v) +
-      (round ? 0.042 : amg ? 0.032 : wedge ? 0.01 : 0.024) * Math.sin(v * Math.PI)
+      (round ? 0.042 : fastback ? 0.032 : wedge ? 0.01 : 0.024) * Math.sin(v * Math.PI)
     const y = mix(deck(x, z) - 0.038, upper[1], v)
     return [sign * (x + dx), y, z]
   }
   for (const sign of [-1, 1]) {
     const left = nose + (wedge ? 0.224 : 0.17)
-    const right = tail - (wedge ? 0.58 : saloon ? 0.31 : amg ? 0.516 : 0.497)
+    const right = tail - (wedge ? 0.58 : saloon ? 0.31 : fastback ? 0.516 : 0.497)
     // Round the quarter windows into the rear pillar. The upright touring
     // car has a kicked-up sill while the fastbacks taper over a longer run.
     const upper = (u: number) =>
@@ -383,7 +303,7 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
     box(g, m.black, mount, [0.042, 0.094, 0.118], 0.017)
     box(
       g,
-      id === 0 ? m.gilt : m.accent,
+      id === 0 && m.pattern === 0 ? m.gilt : m.accent,
       [sign * 1.061, 0.949, mirrorZ - 0.09],
       [0.228, 0.098, 0.13],
       0.043,
@@ -417,19 +337,22 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
     top(mix(0.903, -0.903, u), mix(front - 0.173, front - 0.011, v), 0.005),
   )
   patch(g, m.paint, 24, 12, (u, v) => top(mix(-0.91, 0.91, u), mix(front, back, v)))
-  patch(g, roof, 16, 6, (u, v) => top(mix(-0.705, 0.705, u), mix(front + 0.029, back - 0.019, v), 0.005))
+  if (m.pattern === 0)
+    patch(g, roof, 16, 6, (u, v) =>
+      top(mix(-0.705, 0.705, u), mix(front + 0.029, back - 0.019, v), 0.005),
+    )
   patch(g, wedge ? roof : glass, 24, 23, (u, v) => top(mix(-0.905, 0.905, u), mix(back, tail, v)))
   const start = top(-0.13, nose + 0.045, 0.025)
   const joint = top(-0.593, nose + 0.174, 0.041)
   rod(g, m.carbon, start, joint, 0.014, 0.009)
   rod(g, m.black, top(-0.287, nose + 0.108, 0.019), top(-0.847, nose + 0.218, 0.021), 0.01)
-  if (!wedge) {
+  if (!wedge && style !== 'mid') {
     for (let i = 1; i < 8; i++) {
       const z = mix(back, tail, i / 9 + 0.033)
       patch(g, m.carbon, 12, 1, (u, v) => top(mix(-0.85, 0.85, u), z + 0.002 * v, 0.005))
     }
   }
-  if (wedge) {
+  if (model === 'huracan') {
     for (let i = 0; i < 7; i++) {
       const z = back + 0.196 + i * 0.122
       patch(g, m.carbon, 12, 2, (u, v) => top(mix(-0.78, 0.78, u), z + 0.087 * v, 0.025 + v * 0.021))
@@ -440,11 +363,46 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
       const z = mix(0.49, 1.977, u)
       return [0, mix(top(0, z)[1], mix(h + 0.069, 0.911, u), v), z]
     })
+  } else if (wedge || style === 'mid') {
+    // High rear haunches buttress the fastback, with a vented engine cover
+    // between them. Each profile has its own taper, vane pitch and count.
+    const count = model === 'r8' ? 6 : model === 'f296' ? 3 : 4
+    const span = model === 'c8' ? 0.53 : model === 'm720' ? 0.39 : 0.474
+    for (const s of [-1, 1]) {
+      patch(
+        g,
+        m.paint,
+        8,
+        26,
+        (u, v) => {
+          const t = Math.sin(v * Math.PI)
+          const z = mix(back, tail, v)
+          const start = top(s * (0.798 - t * 0.15), z)
+          const x = mix(Math.abs(start[0]), w - 0.024, u)
+          const lift = (model === 'f296' ? 0.096 : model === 'c8' ? 0.067 : 0.046) * t
+          const y = mix(start[1] + 0.007, deck(x, z) - 0.012, u ** 2) + lift * Math.sin(Math.PI * u)
+          return [s * x, y, z]
+        },
+        s < 0,
+      )
+    }
+    for (let i = 0; i < count; i++) {
+      const at = mix(back, tail, 0.36 + (0.49 * i) / count)
+      patch(g, m.carbon, 14, 2, (u, v) => {
+        const z = at + 0.056 * v
+        const x = (2 * u - 1) * span
+        return [
+          x,
+          Math.max(deck(x, z), top(x / sample(cabinSections, z, 1), z)[1]) + 0.013 + 0.019 * v,
+          z,
+        ]
+      })
+    }
   } else {
     box(g, m.carbon, [0, h + 0.016, front + 0.178], [0.296, 0.057, 0.287], 0.023).rotation.x = 0.09
     box(g, m.black, [0, h + 0.027, front + 0.034], [0.23, 0.049, 0.027])
   }
-  if (round) {
+  if (model === 'gt3r') {
     for (let i = 0; i < 8; i++) {
       const z = tail - 0.31 + i * 0.048
       box(
@@ -461,7 +419,9 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
 
 // The chase view and the view across the windscreen use exactly the
 // same bodywork, stripes and louvres, all in vehicle coordinates.
-type BonnetMaterials = Record<'paint' | 'black' | 'metal' | 'white' | 'carbon' | 'accent', Material>
+type BonnetMaterials = Record<'paint' | 'black' | 'metal' | 'white' | 'carbon' | 'accent', Material> & {
+  pattern: number
+}
 export function bonnet(g: THREE.Group, m: BonnetMaterials, model: GT, base: Shell) {
   const { width, z0, deck } = base
   const spec = vehicles[model]
@@ -514,33 +474,36 @@ export function bonnet(g: THREE.Group, m: BonnetMaterials, model: GT, base: Shel
         sign < 0,
       )
     }
-    const stripe = model === 'huracan' ? 0.605 : model === 'gt3r' ? 0.193 : 0.414
-    for (const [offset, span, mat] of [
-      [0, 0.107, m.white],
-      [0.131, 0.042, m.accent],
-    ] as const) {
-      patch(
-        g,
-        mat,
-        4,
-        36,
-        (u, v) => {
-          const z = mix(z0, start + 0.097, v)
-          const x = sign * (stripe * (0.65 + 0.35 * v) + offset + span * u)
-          return base.corner(x, deck(x, z) + 0.005, z)
-        },
-        sign < 0,
-      )
-    }
-    for (let i = 0; i < (model === 'huracan' ? 2 : 5); i++) {
-      const z = z0 + 0.253 + i * 0.067
+    const stripe = model === 'huracan' ? 0.605 : model === 'gt3r' || model === 'm720' ? 0.193 : 0.414
+    if (m.pattern === 0)
+      for (const [offset, span, mat] of [
+        [0, 0.107, m.white],
+        [0.131, 0.042, m.accent],
+      ] as const) {
+        patch(
+          g,
+          mat,
+          4,
+          36,
+          (u, v) => {
+            const z = mix(z0, start + 0.097, v)
+            const x = sign * (stripe * (0.65 + 0.35 * v) + offset + span * u)
+            return base.corner(x, deck(x, z) + 0.005, z)
+          },
+          sign < 0,
+        )
+      }
+    const style = shapes[model].style
+    const vents = style === 'wedge' ? 2 : style === 'mid' ? 3 : model === 'mustang' ? 7 : 5
+    for (let i = 0; i < vents; i++) {
+      const z = z0 + (style === 'sedan' ? 0.435 : 0.253) + i * 0.067
       patch(
         g,
         m.carbon,
         6,
         2,
         (u, v) => {
-          const x = sign * (0.077 + 0.176 * u)
+          const x = sign * ((style === 'mid' ? 0.25 : 0.077) + (model === 'mustang' ? 0.254 : 0.176) * u)
           return [x, deck(x, z) + 0.009 + v * 0.009, z + v * 0.046 + u * 0.039]
         },
         sign < 0,
@@ -554,7 +517,8 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
   const { width, deck, z0, z1 } = base
   const spec = vehicles[model]
   const axes = [-spec.front, spec.rear]
-  const badge = raceDecal(id, model)
+  const badge = raceDecal(id, model, m)
+  const style = shapes[model].style
   const radius = 0.374
   // Sample wheel openings by angle. A uniformly spaced strip previously
   // stretched the body colour over the almost vertical ends of each arch.
@@ -658,7 +622,8 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
     box(g, m.carbon, [sign * 0.923, 0.113, low], [0.161, 0.102, spec.front + spec.rear - 0.744], 0.025)
     box(g, m.accent, [sign * 0.998, 0.139, low], [0.021, 0.024, spec.front + spec.rear - 0.744])
     // Body-panel breaks follow the stamped flank instead of floating decals.
-    const door = model === 'amg' ? [-0.502, 0.728] : model === 'm4' ? [-0.716, 0.627] : [-0.729, 0.519]
+    const door =
+      style === 'coupe' ? [-0.502, 0.728] : style === 'sedan' ? [-0.716, 0.627] : [-0.729, 0.519]
     for (const [end, d] of door.entries()) {
       patch(
         g,
@@ -692,25 +657,62 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
       rod(g, m.rotor, cap, [cap[0] - 0.017, cap[1], cap[2]], 0.046)
       rod(g, m.carbon, cap, [cap[0] - 0.02, cap[1], cap[2]], 0.031)
     }
-    const doorWidth = model === 'huracan' ? 1.018 : 1.197
-    const decalCenter = model === 'amg' ? 0.16 : -0.108
+    const doorWidth = m.pattern !== 0 ? 0.264 : style === 'wedge' || style === 'mid' ? 1.018 : 1.197
+    const decalCenter = style === 'coupe' ? 0.16 : -0.108
     patch(g, badge, 32, 15, (u, v) =>
       flank(decalCenter + sign * doorWidth * (0.5 - u), 0.226 + v * 0.56, sign, 0.009),
     )
-    for (const [i, material] of [m.accent, m.white, m.carbon].entries()) {
+    if (m.pattern === 0)
+      for (const [i, material] of [m.accent, m.white, m.carbon].entries()) {
+        patch(
+          g,
+          material,
+          5,
+          24,
+          (u, v) => {
+            const z = 0.029 + i * 0.184 + [0.19, 0.072, 0.163][i] * u + 0.421 * v
+            return flank(z, v * 0.986, sign, 0.005)
+          },
+          sign < 0,
+        )
+      }
+    if (style === 'mid' || model === 'r8' || model === 'c8') {
+      // The mouth widens toward the rear axle and rolls over the door seam.
+      const inset = (v: number) =>
+        model === 'r8'
+          ? 0.484 + 0.054 * v
+          : model === 'c8'
+            ? 0.764 - 0.512 * v
+            : model === 'f296'
+              ? 0.823 - 0.482 * Math.sin(v * 1.81)
+              : 0.549 - 0.394 * Math.sin(v * 3.14)
+      const intake = (u: number, v: number, d: number) => {
+        const start = inset(v)
+        const z = mix(start, spec.rear - 0.424 - 0.058 * (1 - v), u)
+        return flank(z, 0.05 + 0.925 * v, sign, d)
+      }
+      patch(g, m.black, 16, 16, (u, v) => intake(u, v, 0.018), sign < 0)
       patch(
         g,
-        material,
+        m.carbon,
         5,
-        24,
-        (u, v) => {
-          const z = 0.029 + i * 0.184 + [0.19, 0.072, 0.163][i] * u + 0.421 * v
-          return flank(z, v * 0.986, sign, 0.005)
-        },
+        16,
+        (u, v) => intake((model === 'r8' ? 0.64 : 0.117) * u, v, 0.024 + Math.sin(u * Math.PI) * 0.033),
         sign < 0,
       )
-    }
-    if (model === 'huracan' || model === 'gt3r') {
+      if (model !== 'r8') patch(g, m.accent, 2, 16, (u, v) => intake(0.02 * u, v, 0.039), sign < 0)
+      if (model === 'r8' || model === 'f296')
+        for (let i = 0; i < 4; i++)
+          patch(
+            g,
+            m.wheel,
+            9,
+            1,
+            (u, v) =>
+              intake(mix(model === 'r8' ? 0.64 : 0.154, 0.998, u), 0.211 + i * 0.148 + v * 0.019, 0.029),
+            sign < 0,
+          )
+    } else if (model === 'huracan' || model === 'gt3r') {
       patch(
         g,
         m.black,
@@ -728,25 +730,41 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
         sign < 0,
       )
     }
-    const doorZ = model === 'amg' ? 0.563 : 0.351
+    const doorZ = style === 'coupe' ? 0.563 : style === 'mid' || model === 'c8' ? 0.159 : 0.351
     box(g, m.carbon, flank(doorZ, 0.865, sign, 0.004), [0.028, 0.043, 0.159], 0.011)
     box(g, m.metal, flank(doorZ, 0.869, sign, 0.018), [0.012, 0.012, 0.092], 0.004)
-    if (model === 'amg' || model === 'm4') {
+    if (style === 'coupe' || style === 'sedan') {
       patch(
         g,
         m.black,
         6,
         4,
-        (u, v) => flank(-spec.front + 0.467 + 0.228 * u + 0.058 * v, 0.378 + v * 0.489, sign, 0.014),
+        (u, v) =>
+          flank(
+            -spec.front + 0.442 + 0.221 * u + (model === 'gtr' ? 0.186 * (1 - v) : 0.058 * v),
+            0.378 + v * 0.489,
+            sign,
+            0.014,
+          ),
         sign < 0,
       )
-      for (let i = 0; i < 3; i++)
-        box(
+      if (model === 'vantage') {
+        patch(
           g,
-          m.carbon,
-          flank(-spec.front + 0.611, 0.492 + 0.111 * i, sign, 0.023),
-          [0.024, 0.024, 0.187],
-        ).rotation.y = -sign * 0.163
+          m.metal,
+          16,
+          1,
+          (u, v) => flank(-0.924 + u * 0.54, 0.824 - u * 0.034 + v * 0.04, sign, 0.028),
+          sign < 0,
+        )
+      } else
+        for (let i = 0; i < 3; i++)
+          box(
+            g,
+            m.carbon,
+            flank(-spec.front + 0.611, 0.492 + 0.111 * i, sign, 0.023),
+            [0.024, 0.024, 0.187],
+          ).rotation.y = -sign * 0.163
     }
   }
   box(g, m.carbon, [0, 0.138, 0], [1.639, 0.134, z1 - z0 - 0.276], 0.035)

@@ -1,4 +1,8 @@
 const shapes = {
+  windshield: '<path d="M2 18 5 6q7-2 14 0l3 12q-10-2-20 0Z"/><path d="m9 17 7-5M6 12l2-2m1 2 3-3"/>',
+  bumper: '<path d="M2 14v-4l2-3h16l2 3v4l-2 1H4zM3 10h4l1 2H4m17-2h-4l-1 2h4M2 19h20"/>',
+  paint:
+    '<path d="M3 12a9 9 0 1 1 18 0c0 6-9 0-9 5 0 1 2 4-1 4a9 9 0 0 1-8-9Z"/><circle cx="8" cy="9" r="1"/><circle cx="13" cy="7" r="1"/><circle cx="17" cy="10" r="1"/><circle cx="7" cy="14" r="1"/>',
   share: '<path d="M12 15V2m-4 4 4-4 4 4M7 9H4v13h16V9h-3"/>',
   clear:
     '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M19 5l-1.4 1.4M5 19l1.4-1.4M19 19l-1.4-1.4"/>',

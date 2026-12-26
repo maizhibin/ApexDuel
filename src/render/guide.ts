@@ -22,8 +22,9 @@ export function addGuide(root: THREE.Group, circuit: Circuit) {
     const dx = next.x - prev.x
     const dz = next.z - prev.z
     const width = 0.9 / Math.hypot(dx, dz)
+    const height = circuit.samples[i % n].height + 0.038
     for (const side of [-1, 1]) {
-      positions.push(p.x - side * dz * width, 0.038, p.z + side * dx * width)
+      positions.push(p.x - side * dz * width, height, p.z + side * dx * width)
       uvs.push(side, i * circuit.step)
     }
     if (i) {

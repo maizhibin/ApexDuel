@@ -1,0 +1,73 @@
+import { type Circuit, circuits } from '../game/circuit.ts'
+import { el, mapPath } from './hud.ts'
+import { icon } from './icons.ts'
+
+const groups = {
+  original: circuits.filter((c) => c.series === 'original'),
+  f1: circuits.filter((c) => c.series === 'f1'),
+  ring: circuits.filter((c) => c.series === 'ring'),
+}
+type Series = keyof typeof groups
+
+// The setup card uses the same vertical profile as the tyres and cameras.
+// Keep T13 at the left edge even when running the loop the other way.
+function elevation(c: Circuit) {
+  if (c.series !== 'ring') return ''
+  const samples = Array.from({ length: 201 }, (_, i) => c.heightAt((i * c.length) / 200))
+  const top = Math.max(...samples)
+  const range = top - Math.min(...samples)
+  const line = samples.map((h, x) => `${x},${(1 + ((top - h) * 19) / range).toFixed(1)}`).join(' ')
+  return `<em class="relief">高差 ${Math.round(range)} m</em>
+    <svg class="profile" viewBox="0 0 200 24" aria-hidden="true" preserveAspectRatio="none">
+      <polygon points="0,24 ${line} 200,24" fill="currentColor" opacity=".14"/>
+      <polyline points="${line}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+    </svg>`
+}
+
+function cards(group: Series, selected: Circuit) {
+  return groups[group]
+    .map((c) => {
+      const distance = (c.length / 1000).toFixed(c.country ? 3 : 2)
+      return `<label class="layout">
+      <input type="radio" name="layout" value="${c.index}" ${selected.index === c.index ? 'checked' : ''}>
+      ${mapPath(c).svg}
+      <strong>${c.name}${group === 'ring' ? '<small>NORDSCHLEIFE</small>' : ''}</strong>
+      <span>${c.country || c.difficulty} · ${distance} km${elevation(c)}</span>
+    </label>`
+    })
+    .join('')
+}
+
+export function directionPanel(circuit: Circuit) {
+  return `<div class="direction" role="group" aria-label="行驶方向">
+    <label><input type="radio" name="direction" form="options" value="forward" ${circuit.reversed ? '' : 'checked'}>${icon('right')}正向</label>
+    <label><input type="radio" name="direction" form="options" value="reverse" ${circuit.reversed ? 'checked' : ''}>${icon('left')}反向</label>
+  </div>`
+}
+
+export function layoutPanel(circuit: Circuit) {
+  const current = circuit.series
+  const tab = (group: Series, text: string) => {
+    const active = group === current
+    const index = (active ? circuit : groups[group][0]).index
+    const count = groups[group].length
+    return `<button type="button" data-cmd="${group}" data-choice="${index}" aria-pressed="${active}" aria-controls="layouts">${text}${count > 1 ? `<b>${count}</b>` : ''}</button>`
+  }
+  return `<fieldset id="circuits">
+    <legend><span>选择赛道</span>${tab('original', '原创赛道')}${tab('f1', 'F1 赛道')}${tab('ring', '纽北')}</legend>
+    <div id="layouts" class="layouts" data-group="${current}">${cards(current, circuit)}</div>
+  </fieldset>`
+}
+
+export function showLayouts(group: Series) {
+  const list = el('layouts')
+  if (list.dataset.group === group) return
+  const selected = list.querySelector<HTMLInputElement>('input:checked')
+  for (const tab of el('circuits').querySelectorAll('button')) {
+    const active = tab.dataset.cmd === group
+    tab.setAttribute('aria-pressed', String(active))
+    if (tab.dataset.cmd === list.dataset.group && selected) tab.dataset.choice = selected.value
+    if (active) list.innerHTML = cards(group, circuits[Number(tab.dataset.choice)])
+  }
+  list.dataset.group = group
+}

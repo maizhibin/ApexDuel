@@ -1,14 +1,25 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { asphaltEdge, type Circuit, circuits, clamp, wrap } from '../src/game/circuit.ts'
+import {
+  asphaltEdge,
+  type Circuit,
+  circuitFor,
+  circuits,
+  clamp,
+  layouts,
+  makeCircuit,
+  wrap,
+} from '../src/game/circuit.ts'
 import { drive, maxTurnRate } from '../src/game/dynamics.ts'
 import { makeRace, timeStep } from '../src/game/race.ts'
 import { type Cue, racingLine, turnCue } from '../src/game/racing-line.ts'
 import type { Weather } from '../src/game/setup.ts'
 import { defaults, garage, type Model, vehicles } from '../src/game/vehicles.ts'
 
+const routes = circuits.flatMap((c) => [c, circuitFor(c.index, true)])
+
 test('the closed line stays smooth and uses the inside of every left and right apex', () => {
-  for (const c of circuits) {
+  for (const c of routes) {
     const { path } = racingLine(c)
     assert.equal(path.length, c.samples.length)
     for (const [i, p] of path.entries()) {
@@ -24,10 +35,17 @@ test('the closed line stays smooth and uses the inside of every left and right a
         const apex = Math.round((entry + i) / 2)
         const inside = Math.sign(c.samples[apex].bend)
         assert.ok(path[apex].offset * inside > 3, `${c.name} at ${apex}`)
-        // The first corner has long straights on both sides.
-        if (entry === c.samples.findIndex((p) => Math.abs(p.bend) > 0.004)) {
+        // Shanghai's first right tightens over multiple arcs before the
+        // first left. Test the exit of that whole sequence.
+        if (!c.reversed && entry === c.samples.findIndex((p) => Math.abs(p.bend) > 0.004)) {
           assert.ok(path[entry - 40].offset * inside < -3)
-          assert.ok(path[i + 40].offset * inside < -3)
+          let exit = i
+          for (let j = i; c.series === 'f1' && j < c.samples.length && j < exit + 80; j++) {
+            const bend = inside * c.samples[j].bend
+            if (bend < -0.004) break
+            if (bend > 0.004) exit = j + 1
+          }
+          assert.ok(path[exit + 40].offset * inside < -3, c.name)
         }
         entry = -1
       }
@@ -54,6 +72,26 @@ test('there is room to lift before braking and faster approaches move the zone u
       assert.ok(line.path.every((_, i) => risk(i) === 0))
     }
   }
+})
+
+test('brake cues move earlier downhill and later uphill relative to a flat Nordschleife', () => {
+  const ring = circuits.find((c) => c.series === 'ring')
+  assert.ok(ring)
+  const level = makeCircuit({ ...layouts[ring.index], series: 'original' })
+  const car = makeRace(ring, 1, { ...defaults, weather: 'snow' }).cars[0]
+  car.speed = 220 / 3.6
+  function brakePoints(c: Circuit) {
+    const { risk } = racingLine(c).forCar(car)
+    function nextBrake(start: number) {
+      for (let d = start; d < start + 400; d++) if (risk(d - 1) < 0.78 && risk(d) >= 0.78) return d
+      assert.fail(`no braking prompt after ${start} m`)
+    }
+    return { climb: nextBrake(5000), descent: nextBrake(6800) }
+  }
+  const actual = brakePoints(ring)
+  const flat = brakePoints(level)
+  assert.ok(actual.climb > flat.climb)
+  assert.ok(actual.descent < flat.descent)
 })
 
 test('each driver has an independent speed budget, including through the lap seam', () => {
@@ -89,12 +127,16 @@ test('small throttle changes near a colour boundary do not flicker the turn prom
 function follow(c: Circuit, model: Model, heed: boolean, weather: Weather = 'clear') {
   const car = makeRace(c, 1, { ...defaults, weather, vehicles: [model, model] }).cars[0]
   const { path, forCar } = racingLine(c)
-  const goal = heed ? c.length : 320
+  const firstTurn = c.samples.findIndex((p) => Math.abs(p.bend) > 0.004) * c.step
+  // Some reverse laps open with a flat-out sweeper before the first braking zone.
+  const goal = heed ? c.length : c.reversed ? 1000 : Math.max(320, firstTurn + 140)
+  const ticks = Math.max(1000, Math.ceil(c.length / 2.3))
   let cue: Cue = 'clear'
   let maxOffset = 0
   let firstLift = Infinity
   let firstBrake = Infinity
-  for (let t = 0; t < 1000 && car.distance < goal; t++) {
+  let firstRunoff = Infinity
+  for (let t = 0; t < ticks && car.distance < goal; t++) {
     const { speed, distance, offset, slip, yaw } = car
     const { urgency } = forCar(car, c.length - distance)
     cue = turnCue(urgency, cue)
@@ -105,7 +147,11 @@ function follow(c: Circuit, model: Model, heed: boolean, weather: Weather = 'cle
     const bend = c.at(distance + speed * 0.19).bend
     const v = Math.max(speed, 12)
     const heading = yaw + Math.atan2(slip, v)
-    const steer = (bend * speed * 0.36 + (5 * lateral) / v - heading * 0.78) / maxTurnRate(speed)
+    // Account for steering already applied when entering the new routes'
+    // long braking zones at top speed. Inputs remain discrete key presses.
+    const damping = c.reversed || c.lapLength ? car.steer * 0.33 : 0
+    const steer =
+      (bend * speed * 0.36 + (5 * lateral) / v - heading * 0.78 - damping) / maxTurnRate(speed)
     const keys = {
       left: steer < -0.265,
       right: steer > 0.265,
@@ -115,15 +161,16 @@ function follow(c: Circuit, model: Model, heed: boolean, weather: Weather = 'cle
     for (let j = 0; j < 12; j++) {
       drive(c, car, keys, timeStep)
       maxOffset = Math.max(maxOffset, Math.abs(car.offset))
+      if (Math.abs(car.offset) > asphaltEdge) firstRunoff = Math.min(firstRunoff, car.distance)
     }
   }
   assert.ok(car.distance >= goal)
-  return { maxOffset, firstLift, firstBrake }
+  return { maxOffset, firstLift, firstBrake, firstRunoff }
 }
 
 test('recommended wet and snow tyres can follow the live cues for a complete lap', () => {
   for (const weather of ['rain', 'snow'] as const)
-    for (const c of circuits)
+    for (const c of routes)
       for (const model of garage)
         assert.ok(
           follow(c, model, true, weather).maxOffset < asphaltEdge,
@@ -131,15 +178,16 @@ test('recommended wet and snow tyres can follow the live cues for a complete lap
         )
 })
 
-test('all five cars can follow the cues for a lap, holding full throttle runs wide in turn one', () => {
-  for (const c of circuits) {
-    const entry = c.samples.findIndex((p) => p.bend > 0.004)
+test('all cars can follow a lap in both directions, ignoring the braking cue runs wide', () => {
+  for (const c of routes) {
+    const entry = c.samples.findIndex((p) => Math.abs(p.bend) > 0.004) * c.step
     for (const model of garage) {
-      const name = `${model} · ${c.name}`
+      const name = `${model} · ${c.name} · ${c.reversed ? 'reverse' : 'forward'}`
       const guided = follow(c, model, true)
       assert.ok(guided.maxOffset < asphaltEdge, name)
       const flat = follow(c, model, false)
-      assert.ok(flat.firstLift < flat.firstBrake && flat.firstBrake < entry, name)
+      assert.ok(flat.firstLift < flat.firstBrake && flat.firstBrake < flat.firstRunoff, name)
+      if (!c.reversed) assert.ok(flat.firstBrake < entry, name)
       assert.ok(flat.maxOffset > asphaltEdge, name)
     }
   }

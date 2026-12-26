@@ -1,11 +1,13 @@
 import * as THREE from 'three'
 import { clamp, mix } from '../game/circuit.ts'
 import type { Tyre } from '../game/setup.ts'
-import { teams, vehicles } from '../game/vehicles.ts'
+import { vehicles } from '../game/vehicles.ts'
 import { occupant } from './driver.ts'
 import { finishBody } from './finish.ts'
 import { paintTexture, tile, type XYZ } from './graphics.ts'
 import { type GT, patch, type Shell, sculpt, shapes, shell } from './gt-body.ts'
+import { hasFascia, headlamp, rears, taillight, wingEnd } from './gt-fascia.ts'
+import { darkLettering, wingGraphic } from './livery.ts'
 import {
   attach,
   box,
@@ -18,6 +20,7 @@ import {
   standard,
   wheel,
 } from './parts.ts'
+import { brand, marque } from './trim.ts'
 
 type XY = [number, number]
 type Curve = XY[]
@@ -142,6 +145,7 @@ function bumper(g: THREE.Group, m: Paints, base: Shell, dir: 1 | -1) {
   }
   return { z, width, poly, line, face, plane, label }
 }
+export type Bumper = ReturnType<typeof bumper>
 
 function badge(g: THREE.Group, m: Paints, model: GT, pos: XYZ, size: number, rear: boolean) {
   const [x, y, z] = pos
@@ -192,7 +196,8 @@ function back(
   lit: Material,
   id: number,
 ) {
-  const { poly, line, z, label, face, plane } = bumper(g, m, base, 1)
+  const panel = bumper(g, m, base, 1)
+  const { poly, line, z, label, face, plane } = panel
   const smoked = new THREE.MeshPhysicalMaterial({
     color: '#3a030b',
     clearcoat: 0.8,
@@ -209,34 +214,14 @@ function back(
   const spoilerY = shapes[model].wing
   const number = String(id + 1).padStart(2, '0')
   const wingZ = vehicles[model].length * 0.5 - 0.186
-  const sticker = paintTexture(1024, 128, (ctx) => {
-    ctx.scale(1, 128 / 98)
-    ctx.fillStyle = '#0c1019'
-    ctx.fillRect(0, 0, 1024, 98)
-    const paint = teams[id]
-    ctx.save()
-    ctx.transform(1, 0, -0.51, 1, 0, 0)
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = [paint.paint, paint.paint, paint.accent, '#fff'][i]
-      const x = 161 + i * 24
-      ctx.fillRect(i === 0 ? 0 : x, 0, i === 0 ? 171 : 14, 98)
-      ctx.fillRect(1060 - x, 0, i === 0 ? 204 : 14, 98)
-    }
-    ctx.restore()
-    ctx.font = 'italic 900 89px Barlow, sans-serif'
-    ctx.fillStyle = '#ffffff'
-    ctx.letterSpacing = '13px'
-    ctx.textAlign = 'center'
-    const marque = { m4: 'BMW M4', amg: 'AMG', huracan: 'LAMBORGHINI', gt3r: 'PORSCHE' }
-    ctx.fillText(marque[model], 516, 80, 543)
-  })
   const wingMat = standard('#fff', {
-    map: sticker,
+    map: wingGraphic(brand[model], m),
     roughness: 0.42,
     metalness: 0.19,
     envMapIntensity: 0.29,
   })
-  const w = lambo ? 0.964 : amg ? 0.942 : 0.975
+  const style = shapes[model].style
+  const w = style === 'wedge' ? 0.964 : style === 'coupe' ? 0.942 : style === 'mid' ? 0.922 : 0.975
   const backLip = wingZ + 0.145
   // Separate end plates and curved wing with two load-bearing struts.
   patch(g, m.carbon, 28, 8, (u, v) => [
@@ -254,32 +239,37 @@ function back(
   faceWing.rotation.x = 0.17
   box(g, m.carbon, [0, hip + 0.012, z - 0.034], [edge * 1.83, 0.039, 0.089], 0.014).rotation.x = -0.21
   for (const sign of [-1, 1]) {
-    const px = sign * (amg ? 0.484 : lambo ? 0.386 : 0.435)
+    const px =
+      sign * (style === 'coupe' ? 0.484 : style === 'wedge' ? 0.386 : style === 'mid' ? 0.355 : 0.435)
     const foot = z - (porsche ? 0.48 : 0.252)
     const y = base.deck(px, foot)
-    const high = porsche || bmw
+    const high = porsche || style === 'sedan' || style === 'mid'
     const top: XYZ = [px, spoilerY + (high ? 0.044 : -0.005), wingZ - (high ? 0.212 : 0.06)]
     rod(g, m.carbon, [px, y - 0.034, foot + 0.048], top, 0.043, 0.033)
     rod(g, m.carbon, [px, y - 0.026, foot + 0.17], top, 0.03, 0.027)
     rod(g, m.carbon, top, [px, spoilerY + 0.008, wingZ + 0.053], 0.03)
     box(g, m.carbon, [px, y + 0.018, foot + 0.104], [0.101, 0.04, 0.256], 0.009)
-    const end = box(
-      g,
-      m.carbon,
-      [sign * w, spoilerY + 0.016, wingZ - 0.018],
-      [0.031, 0.251, 0.484],
-      0.014,
-    )
-    end.rotation.x = -0.196
-    box(
-      g,
-      m.accent,
-      [sign * w, spoilerY + 0.043, wingZ + 0.229],
-      [0.039, 0.163, 0.017],
-      0.006,
-    ).rotation.x = -0.196
-    box(g, m.paint, [sign * (w + 0.017), spoilerY + 0.062, wingZ], [0.012, 0.097, 0.364]).rotation.x =
-      -0.184
+    if (hasFascia(model)) {
+      wingEnd(g, m, model, [sign * w, spoilerY, wingZ])
+    } else {
+      const end = box(
+        g,
+        m.carbon,
+        [sign * w, spoilerY + 0.016, wingZ - 0.018],
+        [0.031, 0.251, 0.484],
+        0.014,
+      )
+      end.rotation.x = -0.196
+      box(
+        g,
+        m.accent,
+        [sign * w, spoilerY + 0.043, wingZ + 0.229],
+        [0.039, 0.163, 0.017],
+        0.006,
+      ).rotation.x = -0.196
+      box(g, m.paint, [sign * (w + 0.017), spoilerY + 0.062, wingZ], [0.012, 0.097, 0.364]).rotation.x =
+        -0.184
+    }
     if (bmw) {
       poly(
         mesh,
@@ -552,6 +542,8 @@ function back(
           0.038,
           sign,
         )
+    } else if (hasFascia(model)) {
+      taillight(g, m, model, panel, mesh, smoked, lit, sign)
     } else {
       poly(
         mesh,
@@ -640,12 +632,15 @@ function back(
       }
       if (lambo) pipe(0.214, 0.467, 0.091)
       if (porsche) pipe(0.11, 0.269, 0.093)
+      if (hasFascia(model))
+        for (const [x, y, r] of rears[model].pipes) if (x !== 0 || sign === 1) pipe(x, y, r)
     }
   }
   if (bmw || amg) {
     badge(g, m, model, face(0, bmw ? 0.697 : 0.672, 0.017), bmw ? 0.048 : 0.072, true)
-    label(bmw ? 'M4' : 'AMG', 0.293, 0.587, 0.144, 0.058, 0.028, id === 2)
-    if (amg) label('GT3', -0.29, 0.575, 0.148, 0.047, 0.031, id === 2)
+    const dark = darkLettering(m.palette)
+    label(bmw ? 'M4' : 'AMG', 0.293, 0.587, 0.144, 0.058, 0.028, dark)
+    if (amg) label('GT3', -0.29, 0.575, 0.148, 0.047, 0.031, dark)
   }
   if (lambo) label('Huracán', 0, 0.637, 0.418, 0.073, 0.037)
   if (porsche) {
@@ -655,12 +650,13 @@ function back(
   }
   const sign = id % 2 === 0 ? -1 : 1
   if (!lambo) {
-    const h = porsche ? 0.441 : 0.422
-    plane(m.black, 0, h, 0.566, 0.153, 0.025)
-    label(porsche ? '911 GT3 R' : bmw ? 'M4 GT3' : 'AMG GT3', 0, h, 0.481, 0.121, 0.033)
-    const x = sign * 0.492
-    plane(m.white, x, 0.459, 0.151, 0.129, 0.033)
-    label(number, x, 0.459, 0.127, 0.122, 0.042, true)
+    const h = hasFascia(model) ? rears[model].plate : porsche ? 0.441 : 0.422
+    const small = model === 'f296'
+    plane(m.black, 0, h, small ? 0.438 : 0.566, small ? 0.09 : 0.153, 0.035)
+    label(bmw ? 'M4 GT3' : marque[model], 0, h, small ? 0.368 : 0.481, small ? 0.068 : 0.121, 0.044)
+    const x = sign * (model === 'm720' ? 0.629 : 0.468)
+    plane(m.white, x, 0.433, 0.145, 0.118, 0.042)
+    label(number, x, 0.433, 0.122, 0.104, 0.051, true)
   }
   for (const side of [-1, 1]) {
     poly(
@@ -719,7 +715,8 @@ function back(
 }
 
 function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material) {
-  const { poly, line, z, face } = bumper(g, m, base, -1)
+  const panel = bumper(g, m, base, -1)
+  const { poly, line, z, face } = panel
   const sources: XYZ[] = []
   const light = new THREE.MeshBasicMaterial({ color: model === 'm4' ? '#ffef9e' : '#f3faff' })
   const lensGlass = new THREE.MeshPhysicalMaterial({
@@ -1005,11 +1002,16 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
       const head = (u: number, v: number, raise: number): XYZ => {
         const p = z + 0.213 + 0.402 * v
         const x = sign * (0.446 + 0.218 * v + u * (0.361 - 0.108 * v))
-        return base.corner(x, base.deck(x, p) + raise, p)
+        return base.corner(x, base.deck(x, p) + raise * (1 - 0.54 * v ** 3), p)
       }
       patch(g, housing, 12, 10, (u, v) => head(u, v, 0.009), sign < 0)
-      patch(g, lensGlass, 12, 10, (u, v) => head(u, v, 0.042), sign < 0)
-      sources.push(head(0.514, 0.46, 0.055))
+      patch(g, lensGlass, 12, 10, (u, v) => head(u, v, 0.035), sign < 0)
+      // Close the backs of the lamps against the fender. In the windscreen
+      // view the driver's sightline grazes this edge of the housing.
+      patch(g, housing, 12, 1, (u, v) => head(u, 1, 0.036 * v), sign < 0)
+      for (const side of [0, 1])
+        patch(g, housing, 10, 1, (u, v) => head(side, u, 0.036 * v), sign === 2 * side - 1)
+      sources.push(head(0.514, 0.46, 0.043))
       patch(g, rim, 12, 1, (u, v) => head(u, 0.018 + v * 0.019, 0.019), sign < 0)
       for (const side of [0.32, 0.718]) {
         const beam = attach(
@@ -1032,10 +1034,25 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
         [0.498, 0.33, 0.9, 0.118],
         [0.495, 0.31, 0.608, 0.864],
       ]) {
-        const a = head(u0, v0, 0.026),
-          b = head(u1, v1, 0.026)
-        rod(g, light, a, b, 0.017)
+        const length = Math.hypot(u1 - u0, v1 - v0)
+        patch(
+          g,
+          light,
+          9,
+          1,
+          (u, v) => {
+            const halfWidth = (0.066 * (v - 0.5)) / length
+            return head(
+              mix(u0, u1, u) - (v1 - v0) * halfWidth,
+              mix(v0, v1, u) + (u1 - u0) * halfWidth,
+              0.019,
+            )
+          },
+          sign < 0,
+        )
       }
+    } else if (hasFascia(model)) {
+      sources.push(headlamp(g, m, model, panel, base, mesh, light, housing, lensGlass, sign))
     } else {
       poly(
         mesh,
@@ -1096,24 +1113,30 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
         g.add(part)
       }
     }
-    for (let i = 0; i < 2; i++) {
-      const side = box(
-        g,
-        m.carbon,
-        [sign * 0.927, 0.259 + 0.133 * i, z + 0.298 + i * 0.102],
-        [0.187, 0.021, 0.309],
-        0.008,
-      )
-      side.rotation.x = -0.21
-      side.rotation.y = sign * 0.318
+    const fins = model === 'vantage' || model === 'f296' ? 1 : 2
+    for (let i = 0; i < fins; i++) {
+      // Dive planes wrap around the bumper instead of puncturing the side.
+      const vane = (u: number, v: number, dy: number): XYZ => {
+        const depth = z + 0.074 + i * 0.068 + v * 0.419
+        const y = 0.226 + i * 0.117 + v * (0.046 + (1 - v) * 0.031)
+        const ratio = (y - 0.142) / (base.deck(base.width(depth), depth) - 0.142)
+        const reach = (model === 'r8' ? 0.107 : 0.091) * (1 - 0.944 * v ** 2)
+        const point = base.corner(sign * base.panelWidth(depth, ratio), y, depth)
+        return [point[0] + sign * mix(-0.013, reach, u), y + dy + 0.023 * u * v, point[2]]
+      }
+      patch(g, m.carbon, 2, 10, (u, v) => vane(u, v, 0), sign < 0)
+      patch(g, m.black, 2, 10, (u, v) => vane(u, v, -0.012), sign > 0)
+      patch(g, m.carbon, 1, 10, (u, v) => vane(1, v, -u * 0.012), sign < 0)
     }
   }
   badge(g, m, model, face(0, bmw ? 0.704 : 0.412, 0.041), bmw ? 0.038 : 0.147, false)
   // The splitter is a solid curved blade, with a thin livery strip on its edge.
   const blade = (u: number, v: number, y: number): XYZ => {
-    const x = (u * 2 - 1) * 1.024
+    const x = (u * 2 - 1) * (vehicles[model].width * 0.5 + 0.009)
     const rise = Math.abs(x) ** 6
-    const lip = frontZ - 0.023 + 0.234 * rise
+    const taper =
+      shapes[model].style === 'sedan' ? 0.168 : shapes[model].style === 'wedge' ? 0.302 : 0.234
+    const lip = frontZ - 0.023 + taper * rise
     return [x, y + 0.026 * rise, mix(lip, z + 0.602, v)]
   }
   patch(g, m.carbon, 54, 2, (u, v) => blade(u, v, 0.123))
@@ -1135,10 +1158,10 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
   return sources
 }
 
-export function makeGT(id: number, model: GT, tyre: Tyre) {
+export function makeGT(id: number, model: GT, tyre: Tyre, paint: number, pattern: number) {
   const group = new THREE.Group()
   const frame = new THREE.Group()
-  const m = paints(id, tyre)
+  const m = paints(id, tyre, paint, pattern, model)
   const mesh = perforations()
   const light = new THREE.MeshBasicMaterial({ color: '#ff2934' })
   const shape = shell(model)
@@ -1164,7 +1187,8 @@ export function makeGT(id: number, model: GT, tyre: Tyre) {
     depthWrite: false,
   })
   const glow = new THREE.Sprite(halo)
-  glow.position.set(-0.64, model === 'm4' ? 0.685 : 0.642, shape.z1 + 0.123)
+  const [x, y] = hasFascia(model) ? rears[model].glow : [0.64, model === 'm4' ? 0.685 : 0.642]
+  glow.position.set(-x, y, shape.z1 + 0.123)
   glow.scale.set(1.66, 0.405, 1)
   const right = glow.clone()
   right.position.x *= -1

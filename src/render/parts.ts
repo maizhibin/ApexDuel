@@ -2,8 +2,9 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { compounds, type Tyre } from '../game/setup.ts'
-import { teams, type Vehicle } from '../game/vehicles.ts'
+import type { Model, Vehicle } from '../game/vehicles.ts'
 import { paintTexture, seeded, type XYZ } from './graphics.ts'
+import { bodyPaint, projectWrap } from './livery.ts'
 
 type Standard = THREE.MeshStandardMaterialParameters
 export type Material = THREE.Material
@@ -95,6 +96,7 @@ export function combine(group: THREE.Group) {
     const items = parts.get(m.material) ?? []
     const g: THREE.BufferGeometry = m.geometry
     g.applyMatrix4(m.matrix)
+    projectWrap(m.material, g)
     items.push(g)
     parts.set(m.material, items)
     group.remove(m)
@@ -238,6 +240,23 @@ function makeTyre(r: number, w: number) {
   return g
 }
 
+type Rim = [count: number, style: 'fork' | 'blade' | 'twin' | 'fan', metal: string]
+const rims: Record<Model, Rim> = {
+  m4: [10, 'fork', '#43454c'],
+  amg: [10, 'fork', '#46484f'],
+  huracan: [9, 'fork', '#403f44'],
+  gt3r: [10, 'fork', '#56595c'],
+  formula: [10, 'blade', '#43454c'],
+  f296: [5, 'twin', '#d99e4c'],
+  m720: [7, 'fan', '#b2bdc8'],
+  r8: [10, 'blade', '#434e61'],
+  gtr: [6, 'blade', '#be8851'],
+  c8: [5, 'fork', '#242a30'],
+  vantage: [12, 'fan', '#cab284'],
+  mustang: [6, 'twin', '#8694a1'],
+  rcf: [8, 'twin', '#424555'],
+}
+
 export function wheel(side: number, front: boolean, mat: ReturnType<typeof paints>, spec?: Vehicle) {
   const w = spec ? (front ? 0.319 : 0.335) : front ? 0.353 : 0.46,
     r = spec ? 0.341 : front ? 0.356 : 0.382
@@ -256,31 +275,40 @@ export function wheel(side: number, front: boolean, mat: ReturnType<typeof paint
   rod(group, mat.wheel, [0, 0, 0], [hub + side * 0.018, 0, 0], 0.076)
   rod(group, mat.metal, [hub, 0, 0], [hub + side * 0.03, 0, 0], 0.048)
   rod(group, mat.gilt, [hub, 0, 0], [hub + side * 0.035, 0, 0], 0.035)
-  for (let n = 0; n < 10; n++) {
-    const a = (n * tau) / 10
+  const { spokes, spokeStyle } = mat
+  const sweep = spokeStyle === 'fan' ? 0.253 * side : spokeStyle === 'blade' ? 0 : 0.093
+  const width = spec && spokeStyle === 'blade' ? 0.039 : spokes < 8 ? 0.029 : 0.02
+  for (let n = 0; n < spokes; n++) {
+    const a = (n * tau) / spokes
     const spoke = box(
       group,
       mat.wheel,
       [hub, Math.cos(a) * 0.131, Math.sin(a) * 0.131],
-      [0.023, 0.181, 0.02],
+      [0.023, 0.181, width],
     )
-    spoke.rotation.x = a + 0.093
-    if (spec) {
+    spoke.rotation.x = a + sweep
+    if (spec && (spokeStyle === 'fork' || spokeStyle === 'twin')) {
+      const twin = spokeStyle === 'twin'
+      const b = a - (twin ? 0.256 : 0.13)
       const fork = box(
         group,
-        mat.metal,
-        [hub + side * 0.012, Math.cos(a - 0.13) * 0.139, Math.sin(a - 0.13) * 0.139],
-        [0.012, 0.162, 0.014],
+        twin ? mat.wheel : mat.metal,
+        [hub + side * 0.012, Math.cos(b) * 0.139, Math.sin(b) * 0.139],
+        [0.012, 0.162, twin ? 0.025 : 0.014],
       )
-      fork.rotation.x = a - 0.255
+      fork.rotation.x = b - 0.125
+    }
+    if (spec && spokeStyle !== 'fan') {
       const spokeEdge = box(
         group,
         mat.metal,
         [hub + side * 0.012, Math.cos(a) * 0.145, Math.sin(a) * 0.145],
-        [0.011, 0.16, 0.01],
+        [0.011, 0.16, spokeStyle === 'blade' ? 0.016 : 0.01],
       )
       spokeEdge.rotation.x = spoke.rotation.x
-      for (const phase of [0, 0.22, 0.435]) {
+    }
+    if (spec) {
+      for (const phase of [0, tau / (3 * spokes), (2 * tau) / (3 * spokes)]) {
         const hole = box(
           group,
           mat.black,
@@ -314,8 +342,16 @@ export function wheel(side: number, front: boolean, mat: ReturnType<typeof paint
   return group
 }
 
-export function paints(id: number, tyre: Tyre) {
-  const { paint: base, accent: bright, name: team, shade } = teams[id]
+export function paints(
+  id: number,
+  tyre: Tyre,
+  paintIndex?: number,
+  patternIndex?: number,
+  model: Model = 'formula',
+) {
+  const finish = bodyPaint(id, model === 'formula', paintIndex, patternIndex)
+  const { color: base, accent: bright, shade } = finish.palette
+  const [spokes, spokeStyle, rim] = rims[model]
   const lacquer = (color: string) =>
     new THREE.MeshPhysicalMaterial({
       color,
@@ -325,26 +361,6 @@ export function paints(id: number, tyre: Tyre) {
       clearcoat: 0.93,
       clearcoatRoughness: 0.096,
     })
-  const wing = paintTexture(1024, 142, (ctx) => {
-    ctx.fillStyle = base
-    ctx.fillRect(0, 0, 1024, 142)
-    ctx.save()
-    ctx.transform(1, 0, -0.46, 1, 0, 0)
-    ctx.fillStyle = '#101421'
-    ctx.fillRect(0, 0, 172, 142)
-    ctx.fillRect(918, 0, 172, 142)
-    for (let i = 0; i < 3; i++) {
-      ctx.fillStyle = i === 1 ? '#ffffff' : bright
-      ctx.fillRect(143 + i * 36, 0, 20, 142)
-      ctx.fillRect(842 + i * 36, 0, 20, 142)
-    }
-    ctx.restore()
-    ctx.textAlign = 'center'
-    ctx.fillStyle = '#ffffff'
-    ctx.font = 'italic 900 125px Barlow, sans-serif'
-    ctx.letterSpacing = '16px'
-    ctx.fillText(team, 516, 109, 576)
-  })
   const tyreLetter = paintTexture(512, 512, (ctx) => {
     ctx.translate(256, 256)
     ctx.fillStyle = compounds[tyre].color
@@ -369,27 +385,21 @@ export function paints(id: number, tyre: Tyre) {
       ctx.rotate(Math.PI)
     }
   })
-  const number = paintTexture(256, 256, (ctx) => {
-    ctx.font = 'italic 900 165px Barlow, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillStyle = '#fff'
-    ctx.fillText(String(id + 1).padStart(2, '0'), 128, 185, 244)
-  })
   return {
-    paint: lacquer(base),
-    accent: lacquer(bright),
+    ...finish,
+    accent: lacquer(finish.pattern === 5 ? base : bright),
     shade: lacquer(shade),
     white: standard('#ffffff', { roughness: 0.24, metalness: 0.14 }),
     carbon: standard('#161820', { roughness: 0.33, metalness: 0.49, envMapIntensity: 0.53 }),
     black: standard('#05070a', { roughness: 0.76, envMapIntensity: 0.065 }),
     metal: standard('#949ba4', { roughness: 0.25, metalness: 0.83 }),
-    wheel: standard('#43454c', { roughness: 0.3, metalness: 0.81 }),
+    spokes,
+    spokeStyle,
+    wheel: standard(rim, { roughness: 0.3, metalness: 0.81 }),
     rotor: standard('#929299', { roughness: 0.57, metalness: 0.68 }),
     rubber: tyreRubber(tyre),
     gilt: standard('#ffd229', { roughness: 0.42, metalness: 0.23 }),
     glass: standard('#203447', { roughness: 0.14, metalness: 0.88, envMapIntensity: 1.64 }),
-    wing: new THREE.MeshBasicMaterial({ map: wing }),
-    number: new THREE.MeshBasicMaterial({ map: number, transparent: true, depthWrite: false }),
     tyreLetter: new THREE.MeshBasicMaterial({ map: tyreLetter, transparent: true, depthWrite: false }),
   }
 }

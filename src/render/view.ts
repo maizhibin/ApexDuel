@@ -16,6 +16,7 @@ import { addGuide } from './guide.ts'
 import { illumination } from './illumination.ts'
 import { addLandmarks } from './landmarks.ts'
 import { precipitation } from './precipitation.ts'
+import { replayCamera, type Shot } from './replay-camera.ts'
 import { ringMarkers } from './ring-markers.ts'
 import { addRoad } from './road.ts'
 import { makeSky, reflections, surfaceMaterials } from './surfaces.ts'
@@ -142,6 +143,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     refresh = true
   })
   const cameras = [0, 1].map(() => new THREE.PerspectiveCamera(50, 1, 0.11, 515))
+  const broadcast = new THREE.PerspectiveCamera(50, 1, 0.11, 515)
   function syncCars(race: Race) {
     while (models.length > race.cars.length) {
       const last = models.pop()
@@ -183,7 +185,13 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
   }
   resize()
 
-  function draw(race: Race, views: readonly CameraMode[], showGuide: boolean, warm = false) {
+  function draw(
+    race: Race,
+    views: readonly CameraMode[],
+    showGuide: boolean,
+    warm = false,
+    shot?: Shot,
+  ) {
     if (course.circuit !== race.circuit) {
       course.dispose()
       disposeGroup(course.root)
@@ -193,7 +201,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       prepared.fill(false)
       refresh = true
     }
-    course.updateRoad(race)
+    course.updateRoad(race, shot?.driver)
     course.updateCrowd(race.elapsed - race.countdown, !reducedMotion.matches, race.sky)
     if (lighting.update(race) || refresh) {
       lighting.capture(renderer, race.sky, refresh)
@@ -220,9 +228,10 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       }
     }
     const { at } = course.circuit
-    effects(race, !reducedMotion.matches)
+    effects(race, !reducedMotion.matches, !!shot)
     const solo = race.humans === 1
-    const pane = w / race.humans
+    const panes = shot ? 1 : race.humans
+    const pane = w / panes
     const aspect = pane / h
     course.wheel.rotation.z = -race.elapsed * 0.038
     course.setFinish(race.cars.some((car) => car.distance > race.laps * race.circuit.length - 200))
@@ -261,7 +270,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
           'YXZ',
         )
       }
-      if (car.id >= race.humans) continue
+      if (shot || car.id >= race.humans) continue
       const cam = cameras[car.id]
       const mode = views[car.id]
       if (warm || race.phase === 'countdown' || mode === 'cockpit') {
@@ -308,12 +317,15 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     }
     if (warm || (race.phase === 'countdown' && race.countdown === 3))
       wet.prepare(renderer, race, !reducedMotion.matches)
-    ghost.show(race, models[0], views[0])
-    for (let i = 0; i < race.humans; i++) {
-      const mode = views[i]
+    if (shot) replayCamera(broadcast, race, shot, aspect)
+    else ghost.show(race, models[0], views[0])
+    for (let i = 0; i < panes; i++) {
+      const id = shot?.driver ?? i
+      const camera = shot ? broadcast : cameras[i]
+      const mode = shot ? 'chase' : views[i]
       const seat = mode === 'cockpit' ? interiors[i] : undefined
-      const driver = race.cars[i]
-      const focus = models[i].group
+      const driver = race.cars[id]
+      const focus = models[id].group
       renderer.setViewport(i * pane, 0, pane, h)
       const cabin = interiors[i]
       if (!prepared[i] && cabin && (warm || race.phase === 'countdown')) {
@@ -344,30 +356,29 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       }
       renderer.setScissor(i * pane, 0, pane, h)
       for (const car of race.cars) {
-        const near =
-          models[i].group.position.distanceToSquared(models[car.id].group.position) < 340 * 340
+        const near = focus.position.distanceToSquared(models[car.id].group.position) < 340 * 340
         models[car.id].group.visible =
-          car.id === i
+          car.id === id
             ? mode === 'chase' || mode === 'windshield'
             : near &&
               (car.id >= race.humans || race.phase === 'racing' || mode !== 'chase') &&
-              car.finish === null
+              (car.finish === null || (!!shot && car.speed > 0))
       }
       groundShadow.position.copy(focus.position)
       groundShadow.position.y += 0.034
       groundShadow.quaternion.copy(focus.quaternion)
       groundShadow.rotateX(-Math.PI / 2)
       light.shadow.needsUpdate = true
-      lighting.focus(race, models, i)
+      lighting.focus(race, models, id)
       seat?.reflect(renderer, scene, race.elapsed)
-      lighting.reflect(renderer, cameras[i], pane, h)
+      lighting.reflect(renderer, camera, pane, h)
       // Only the forward camera sees its driver's speed-dependent line.
       if (showGuide && driver.finish === null && race.phase !== 'finished') {
         course.guide.show(driver, race.laps * race.circuit.length - driver.distance)
       }
-      weather.show(race, i, focus, !reducedMotion.matches)
-      wet.show(race, driver, mode, cameras[i], !reducedMotion.matches)
-      renderer.render(scene, cameras[i])
+      weather.show(race, id, focus, !reducedMotion.matches)
+      if (!shot) wet.show(race, driver, mode, camera, !reducedMotion.matches)
+      renderer.render(scene, camera)
       wet.hide()
       weather.drops.visible = false
       lighting.clearReflection()

@@ -48,6 +48,15 @@ test('a three-race cup resumes after reload, awards points once and preserves th
     expect(points).toEqual([...points].sort((a, b) => b - a))
     expect(await savedGrid(page)).toEqual(before)
     if (stage === 1) {
+      const beforeReplay = await page.evaluate(() => JSON.stringify(localStorage))
+      await score.locator('.replay-launch').click()
+      await expect(page.locator('#replay-driver option')).toHaveCount(6)
+      await page.selectOption('#replay-driver', '4')
+      await page.keyboard.press('Home')
+      await page.click('#replay-close')
+      await expect(score.locator('.replay-launch')).toBeFocused()
+      expect((await score.locator('tbody td:last-child').allTextContents()).map(Number)).toEqual(points)
+      expect(await page.evaluate(() => JSON.stringify(localStorage))).toEqual(beforeReplay)
       await page.reload()
       await ready(page)
       await expect(page.locator('#setup')).toHaveAccessibleName(

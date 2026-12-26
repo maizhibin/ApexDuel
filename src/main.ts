@@ -25,6 +25,7 @@ import type { Command } from './game/gamepad.ts'
 import { measureSetup } from './game/garage.ts'
 import { paintFor, patternFor } from './game/livery.ts'
 import { makeRace, type Player, stepRace, timeStep } from './game/race.ts'
+import { type Recording, raceRecorder } from './game/replay.ts'
 import { equipment, factory, type Lamps, lampsOn, type Weather } from './game/setup.ts'
 import { makeSound } from './game/sound.ts'
 import { isRecord, trialKey } from './game/trial.ts'
@@ -43,6 +44,7 @@ import { inputPanel } from './ui/input-panel.ts'
 import { showLayouts } from './ui/layouts.ts'
 import { padNavigation } from './ui/pad-nav.ts'
 import { recordBook } from './ui/records.ts'
+import { replayPlayer } from './ui/replay.ts'
 import { playTrailer } from './ui/trailer.ts'
 import { forecast, loadSettings, saveSettings, updateTuning } from './ui/tuning.ts'
 
@@ -131,6 +133,8 @@ async function run() {
   }
   await document.fonts.load('italic 900 24px Barlow')
   const view = await makeView(canvas, race.circuit, [el('mirror-0'), el('mirror-1')])
+  const replay = replayPlayer(view, () => view.draw(race, views, guide))
+  let recording: Recording | undefined
   const driving = () => !modal && race.phase !== 'finished'
   const inputs = controls(driving, () => race.humans === 1)
   const { keys } = inputs
@@ -181,6 +185,7 @@ async function run() {
   }
 
   function render() {
+    if (replay.active) return replay.active.draw()
     hud(race, keys, cup)
     view.draw(race, views, guide)
     audio.update(race, !!modal, views)
@@ -205,6 +210,7 @@ async function run() {
         : name === 'result' && cup
           ? cupResult(cup, race, cups.saved)
           : renderDialog(name, race, slot, guide)
+    if (name === 'pause' || name === 'result') replay.offer(dialog, recording)
     updatePanel =
       name === 'inputs'
         ? inputPanel(el('input-config'), inputs, pads, race.humans === 1, driver)
@@ -273,6 +279,7 @@ async function run() {
     }
     race = lineup(circuit, laps, rules)
     race.phase = phase
+    recording = phase === 'countdown' ? raceRecorder(race) : undefined
     pads.assign()
     accumulator = 0
     render()
@@ -313,9 +320,11 @@ async function run() {
   }
   function pauseOnLeave() {
     release()
+    replay.active?.pause()
     if (!modal && (race.phase === 'racing' || race.phase === 'countdown')) openMenu('pause')
   }
   function padCommand(id: Player, command: Command) {
+    if (replay.active) return replay.active.pad(command)
     if (command === 'menu') {
       if (modal === 'setup' || modal === 'garage') dialog.querySelector('form')?.requestSubmit()
       else if (modal === 'inputs') closeMenu()
@@ -544,6 +553,7 @@ async function run() {
 
   window.addEventListener('keydown', (event) => {
     if (event.metaKey || event.altKey || event.ctrlKey) return
+    if (replay.active) return replay.active.keyboard(event)
     if (!event.repeat && !event.isComposing && event.code === 'KeyI' && (!modal || modal === 'pause'))
       openMenu('inputs')
     if (!event.repeat && !event.isComposing && event.code === 'KeyL') toggleGuide()
@@ -585,7 +595,8 @@ async function run() {
   })
   new ResizeObserver(() => {
     view.resize()
-    view.draw(race, views, guide)
+    if (replay.active) replay.active.draw()
+    else view.draw(race, views, guide)
   }).observe(canvas)
 
   render()
@@ -595,6 +606,7 @@ async function run() {
   function menuFrame(now: number) {
     if (modal || race.phase === 'grid') {
       pads.poll(now)
+      replay.active?.tick(now)
       updatePanel?.()
     }
     requestAnimationFrame(menuFrame)
@@ -617,6 +629,7 @@ async function run() {
     accumulator += Math.min(delta, 0.25)
     while (accumulator >= timeStep) {
       stepRace(race, keys)
+      recording?.capture()
       accumulator -= timeStep
     }
     pads.road(now)

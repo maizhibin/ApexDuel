@@ -95,7 +95,7 @@ function roadSurface() {
       const image = ctx.getImageData(0, 0, 1024, 2048)
       const data = image.data
       for (let i = 0; i < data.length; i += 4) {
-        const light = (rand() + rand() + rand() - 1.5) * 37
+        const light = (rand() + rand() + rand() - 1.5) * 29
         for (let j = i; j < i + 3; j++) data[j] += light
       }
       ctx.putImageData(image, 0, 0)
@@ -182,6 +182,9 @@ export function makeSky(panorama: THREE.Texture) {
       uniforms: {
         panorama: { value: panorama },
         lowland: { value: 0 },
+        canyon: { value: 0 },
+        lightDir: { value: new THREE.Vector3() },
+        dusk: { value: 0 },
         night: { value: 0 },
         clouds: { value: 0 },
         snow: { value: 0 },
@@ -196,12 +199,42 @@ export function makeSky(panorama: THREE.Texture) {
     `,
       fragmentShader: `
       uniform sampler2D panorama;
-      uniform float night,clouds,snow,lowland;
+      uniform vec3 lightDir;
+      uniform float dusk,night,clouds,snow,lowland,canyon;
       varying vec3 ray;
       float hash(vec2 p) {
         vec3 p3=fract(p.xyx * vec3(.1031,.103,.0973));
         p3+=dot(p3,p3.yzx+33.33);
         return fract((p3.x+p3.y)*p3.z);
+      }
+      // Reuse the panorama's ridge detail and cloud shapes. Distance to the
+      // world-space sun controls the warm horizon, with cool hills in shade.
+      vec3 evening(vec3 d, vec3 texel, float u, float v, float luminance){
+        float altitude=max(0.,d.y);
+        float angle=length(d-lightDir);
+        float scatter=exp(-angle*2.1);
+        float summit=smoothstep(.23,.32,v)*smoothstep(.49,.81,texel.b);
+        float air=max(summit,smoothstep(.365,.393,v));
+        float height=smoothstep(.065,.39,altitude);
+        vec3 ember=mix(vec3(.56,.193,.137),vec3(1.03,.345,.047),scatter);
+        vec3 gradient=mix(ember,vec3(.049,.087,.213),height);
+        gradient=mix(gradient,vec3(.013,.025,.103),smoothstep(.42,.96,altitude));
+        float cloud=smoothstep(.08,.96,texel.r-.1*texel.b)*(1.-smoothstep(.83,1.,v));
+        // A layer of high-altitude wisps catches the last direct sunlight.
+        float veil=texture2D(panorama,vec2(u+.282,clamp(.39+1.18*altitude,.4,.98))).r;
+        cloud+=.39*veil*(1.-smoothstep(.28,.55,altitude));
+        vec3 highlights=mix(vec3(.79,.265,.171),vec3(1.,.643,.237),scatter);
+        vec3 heavens=mix(gradient,highlights,min(cloud,.98)*(.81-.48*height));
+        vec3 rock=vec3(.055,.052,.116)+vec3(.43,.23,.18)*luminance;
+        rock+=vec3(.46,.176,.051)*smoothstep(.15,.56,texel.r);
+        rock+=vec3(.14,.059,.022)*scatter;
+        vec3 colour=mix(rock,heavens,air);
+        // A soft atmospheric aureole and a separate bright solar disc, both
+        // obscured by rain and snow. No screen overlays or flare geometry.
+        colour+=vec3(.99,.427,.111)*exp(-angle*8.5)*(.15+.85*air);
+        colour+=vec3(.84,.62,.358)*exp(-angle*31.)*air;
+        colour+=vec3(1.,.94,.78)*(1.-smoothstep(.014,.016,angle))*air;
+        return colour;
       }
       void main(){
         vec3 d = normalize(ray);
@@ -209,16 +242,11 @@ export function makeSky(panorama: THREE.Texture) {
         // For the lowland venues sample the upper, cloud-filled band of the
         // panorama and blend into haze instead of placing Alps on the horizon.
         float altitude=asin(clamp(d.y,-1.,1.));
-        float v=mix(.105+1.33*altitude,.418+max(0.,altitude)*.96,lowland);
+        float v=mix(.105+1.33*altitude+dusk*(.028+.31*altitude),.418+max(0.,altitude)*.96,lowland);
         // Fold before sampling so the mip level stays continuous at +/- pi.
         float u = 1.0 - abs(mod(0.532 + yaw/3.14159265,2.0)-1.0);
         vec3 c = texture2D(panorama, vec2(u, clamp(v,0.,1.))).rgb;
-        c = mix(c, vec3(0.025,0.18,0.59), smoothstep(0.85,1.3,v));
-        c = mix(c,vec3(.51,.70,.88),lowland*(1.-smoothstep(.0,.17,d.y))*.74);
         float luminance=dot(c,vec3(.24,.62,.14));
-        float overcast=clouds*(1.-.28*max(0.,d.y));
-        vec3 cloud=mix(vec3(.235,.295,.37),vec3(.54,.625,.735),snow)*(.7+.64*luminance);
-        c=mix(c,cloud,overcast);
         if(night>0.) {
           float horizon=exp(-max(0.,d.y)*5.);
           vec3 midnight=vec3(.001,.003,.014)+vec3(.023,.047,.091)*horizon;
@@ -228,20 +256,40 @@ export function makeSky(panorama: THREE.Texture) {
           float mote=length(fract(star)-.5);
           float seed=hash(floor(star));
           midnight+=vec3(.63,.81,1.)*smoothstep(.976,1.,seed)*(1.-smoothstep(.02,.21,mote))*smoothstep(.16,.34,d.y);
-          float moon=length(d-normalize(vec3(.244,.284,-1.)));
+          float moon=length(d-lightDir);
           midnight+=vec3(.49,.71,1.)*(.22*exp(-moon*15.)+1.-smoothstep(.022,.024,moon));
           c=mix(midnight,vec3(.017,.028,.055)*(.72+.68*luminance+.6*snow),clouds);
+        } else {
+          if(dusk>0.) {
+            c=evening(d,c,u,v,luminance);
+          } else {
+            float rock=canyon*(1.-smoothstep(.365,.402,v))*(1.-smoothstep(.52,.82,c.b));
+            c=mix(c,vec3(.69,.245,.097)*(.56+1.04*luminance),rock);
+            c=mix(c,vec3(.025,.18,.59),smoothstep(.85,1.3,v));
+            float haze=1.-smoothstep(.0,.24,d.y);
+            vec3 veil=mix(vec3(.54,.72,.88),vec3(.80,.56,.40),canyon);
+            c=mix(c,veil,haze*(.17+.57*lowland));
+            c+=vec3(.64,.57,.38)*exp(-length(d-lightDir)*6.);
+          }
+          if(clouds>0.) {
+            vec3 ceiling=mix(vec3(.21,.27,.35),vec3(.51,.61,.72),snow);
+            vec3 storm=ceiling*(.52+.87*luminance+.19*(1.-smoothstep(.06,.32,d.y)));
+            vec3 twilight=mix(vec3(.31,.176,.17),vec3(.058,.083,.162),smoothstep(.07,.4,d.y));
+            storm=mix(storm,twilight*(.43+1.05*luminance+.32*snow),dusk);
+            c=mix(c,storm,clouds);
+          }
         }
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }
     `,
       side: THREE.BackSide,
-      depthTest: false,
       depthWrite: false,
     }),
   )
-  sky.renderOrder = -100
+  // The vertex shader places the panorama at maximum depth. Render after
+  // opaque geometry so mobile GPUs can skip occluded sky fragments.
+  sky.renderOrder = 100
   sky.frustumCulled = false
   return sky
 }

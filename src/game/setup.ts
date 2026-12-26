@@ -2,7 +2,7 @@ import { clamp, mix } from './circuit.ts'
 import type { Vehicle } from './vehicles.ts'
 
 export const weatherNames = { clear: '晴天', rain: '雨天', snow: '雪天', showers: '阵雨' }
-export const timeNames = { day: '白天', night: '夜晚' }
+export const timeNames = { day: '白天', dusk: '黄昏', night: '夜晚' }
 export const lampNames = { auto: '自动', on: '常亮', off: '关闭' }
 export type Weather = keyof typeof weatherNames
 export type TimeOfDay = keyof typeof timeNames
@@ -86,6 +86,7 @@ function ramp(t: number) {
 
 export function conditions(weather: Weather, time: TimeOfDay, seconds: number) {
   const night = time === 'night'
+  const dusk = time === 'dusk'
   const snow = weather === 'snow'
   const t = seconds % 74
   const rain =
@@ -93,7 +94,7 @@ export function conditions(weather: Weather, time: TimeOfDay, seconds: number) {
   // Rain can stop before the surface dries. One fixed step clock drives
   // both views, the AI, spray and the racing line, including across pauses.
   const water = weather === 'showers' ? ramp((t - 8) / 16) * ramp((72 - t) / 38) : rain
-  return { night, snow, rain, water, lights: night || snow || rain > 0.12 || water > 0.52 }
+  return { night, dusk, snow, rain, water, lights: night || dusk || snow || rain > 0.12 || water > 0.52 }
 }
 export type Conditions = ReturnType<typeof conditions>
 export const lampsOn = (mode: Lamps, sky: Conditions) => (mode === 'auto' ? sky.lights : mode === 'on')

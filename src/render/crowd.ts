@@ -418,6 +418,7 @@ export function spectators(parent: THREE.Group, host?: HomeColours) {
     const light = material.uniforms.daylight.value as THREE.Color
     const shade = sky.snow ? 1 : sky.rain
     if (sky.night) light.setRGB(0.215, 0.288, 0.417)
+    else if (sky.dusk) light.setRGB(0.74 - 0.29 * shade, 0.49 - 0.08 * shade, 0.34 + 0.14 * shade)
     else light.setRGB(1 - 0.45 * shade, 1 - 0.345 * shade, 1 - 0.22 * shade)
   }
   return { fill, update }

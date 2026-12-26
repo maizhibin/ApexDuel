@@ -480,9 +480,10 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
   }
   // The lighting pass binds the shared materials on first construction.
   stream(0, 0)
-  return (race: Race) => {
-    const first = race.cars[0]
-    const second = race.humans === 2 ? race.cars[1] : first
+  return (race: Race, subject?: number) => {
+    // A replay may follow an AI kilometres away from the two live players.
+    const first = race.cars[subject ?? 0]
+    const second = subject === undefined && race.humans === 2 ? race.cars[1] : first
     stream(first.distance + first.coast, second.distance + second.coast)
   }
 }

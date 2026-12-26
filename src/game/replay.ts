@@ -1,0 +1,130 @@
+import { clamp, mix } from './circuit.ts'
+import type { Race } from './race.ts'
+
+export const replaySeconds = 20
+export const replayStep = 1 / 30
+const capacity = Math.round(replaySeconds / replayStep) + 1
+const header = 4 // elapsed, rain, surface water, automatic lights
+const motion = [
+  'distance',
+  'coast',
+  'offset',
+  'yaw',
+  'rack',
+  'spin',
+  'rearSpin',
+  'speed',
+  'accel',
+  'lateral',
+  'jolt',
+  'skid',
+] as const
+const perCar = motion.length + 2 // brake and headlight switches
+
+// Sample the fixed physics clock, including t=0. Never depend on the display
+// refresh rate, number of screens, controller state or a second AI simulation.
+export function raceRecorder(source: Race) {
+  const stride = header + source.cars.length * perCar
+  // Unwrapped wheel travel and distance need precision even after many laps
+  // of the Nordschleife. Six cars still fit in < 420 KiB.
+  const ring = new Float64Array(capacity * stride)
+  let first = 0
+  let count = 0
+  let next = 0
+  function write(buffer: Float64Array, i: number) {
+    buffer[i++] = source.elapsed
+    buffer[i++] = source.sky.rain
+    buffer[i++] = source.sky.water
+    buffer[i++] = Number(source.sky.lights)
+    for (const car of source.cars) {
+      for (const field of motion) buffer[i++] = car[field]
+      buffer[i++] = Number(car.braking)
+      buffer[i++] = Number(car.lights)
+    }
+  }
+  function capture() {
+    if (source.phase !== 'racing' || source.elapsed + 1e-8 < next) return
+    write(ring, ((first + count) % capacity) * stride)
+    if (count === capacity) first = (first + 1) % capacity
+    else count++
+    next = source.elapsed + replayStep
+  }
+  function clip() {
+    if (!count) return
+    // Freeze a chronological copy once, only on opening the player. Replace
+    // or append the exact paused/finish tick, often between two 30 Hz samples.
+    const last = ((first + count - 1) % capacity) * stride
+    const size = count + Number(source.elapsed > ring[last])
+    const frames = new Float64Array(size * stride)
+    const head = Math.min(capacity - first, count)
+    frames.set(ring.subarray(first * stride, (first + head) * stride))
+    frames.set(ring.subarray(0, (count - head) * stride), head * stride)
+    write(frames, (size - 1) * stride)
+    return playback(source, frames, stride)
+  }
+  return {
+    capture,
+    clip,
+    get available() {
+      return count > 1 && source.elapsed - ring[first * stride] >= 0.2
+    },
+  }
+}
+export type Recording = ReturnType<typeof raceRecorder>
+
+function playback(source: Race, frames: Float64Array, stride: number) {
+  const end = frames[frames.length - stride]
+  const start = Math.max(frames[0], end - replaySeconds)
+  const duration = end - start
+  const finish: readonly (number | null)[] = source.cars.map((car) => car.finish)
+  // Only the rendering copy moves. No access to trial samples, lap awards or
+  // AI state. Circuit and vehicle assets are shared as in a live view.
+  const race: Race = {
+    ...source,
+    phase: 'racing',
+    sky: { ...source.sky },
+    rules: {
+      ...source.rules,
+      vehicles: [...source.rules.vehicles],
+      setup: [{ ...source.rules.setup[0] }, { ...source.rules.setup[1] }],
+    },
+    cars: source.cars.map((car) => ({ ...car, lapTimes: [] })),
+    brains: [],
+    trial: undefined,
+    firstFinish: null,
+  }
+  function sample(seconds: number) {
+    const time = clamp(start + seconds, start, end)
+    let left = 0
+    let right = frames.length / stride
+    while (left + 1 < right) {
+      const mid = (left + right) >> 1
+      if (frames[mid * stride] <= time) left = mid
+      else right = mid
+    }
+    const a = left * stride
+    const b = Math.min(right * stride, frames.length - stride)
+    const t = a === b ? 0 : (time - frames[a]) / (frames[b] - frames[a])
+    race.elapsed = time
+    race.sky.rain = mix(frames[a + 1], frames[b + 1], t)
+    race.sky.water = mix(frames[a + 2], frames[b + 2], t)
+    race.sky.lights = !!frames[a + 3]
+    let i = header
+    for (const car of race.cars) {
+      // Track distance and spin do not wrap at the line. Yaw is relative
+      // to the local tangent and bounded to ±0.5 rad by the live physics.
+      for (const field of motion) {
+        car[field] = mix(frames[a + i], frames[b + i], t)
+        i++
+      }
+      car.braking = !!frames[a + i++]
+      car.lights = !!frames[a + i++]
+      const crossing = finish[car.id]
+      car.finish = crossing !== null && time >= crossing ? crossing : null
+    }
+    return race
+  }
+  return { start, duration, sample, finish }
+}
+
+export type Clip = NonNullable<ReturnType<Recording['clip']>>

@@ -3,7 +3,7 @@ import { asphaltEdge, clamp, wrap } from '../game/circuit.ts'
 import type { Race } from '../game/race.ts'
 import { paintTexture, seeded } from './graphics.ts'
 
-function tyreMarks(scene: THREE.Scene) {
+function tyreMarks(scene: THREE.Group) {
   // The last few hundred metres of rubber remain visible to both cameras.
   const capacity = 1024
   const points = new THREE.BufferAttribute(new Float32Array(capacity * 18), 3).setUsage(
@@ -58,7 +58,7 @@ function tyreMarks(scene: THREE.Scene) {
   return { reset, mark }
 }
 
-function dustCloud(scene: THREE.Scene) {
+function dustCloud(scene: THREE.Group) {
   const count = 110
   const rand = seeded(7248)
   const positions = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(
@@ -128,12 +128,18 @@ function dustCloud(scene: THREE.Scene) {
 }
 
 export function carEffects(scene: THREE.Scene) {
-  const tracks = tyreMarks(scene)
-  const dust = dustCloud(scene)
+  const layer = new THREE.Group()
+  scene.add(layer)
+  const tracks = tyreMarks(layer)
+  const dust = dustCloud(layer)
   let current: Race | undefined
   let previous = 0
   let lastPuff = 0
-  return (race: Race, canAnimate: boolean) => {
+  return (race: Race, canAnimate: boolean, replay = false) => {
+    // Seeking must neither carry future skid marks into the past nor
+    // reset the live particle buffers when the paused race returns.
+    layer.visible = !replay
+    if (replay) return
     if (current !== race) {
       current = race
       tracks.reset()

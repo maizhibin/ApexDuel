@@ -99,6 +99,7 @@ function garageMenu(race: Race, slot: Player) {
         <button type="button" data-cmd="models" aria-controls="models">${icon('chase')}选车 <b>${garage.length}</b></button>
         <button id="paint" type="button" data-cmd="appearance" aria-controls="appearance">${icon('paint')}涂装</button>
         <button id="tune" type="button" data-cmd="tuning" aria-controls="tuning">${icon('tune')}<span><b>轮胎与</b>调校</span></button>
+        <button id="presets-tab" type="button" data-cmd="presets" aria-controls="presets">${icon('presets')}方案</button>
       </div>
     </div>
     <form id="garage-options">
@@ -116,6 +117,10 @@ function garageMenu(race: Race, slot: Player) {
         </fieldset>
         ${finishPanel()}
         ${tuningPanel(race.rules.weather)}
+        <section id="presets" aria-label="P${slot + 1} 存车方案" hidden>
+          <div class="preset-list" id="preset-list"></div>
+          <div class="preset-message" id="preset-message" role="status"></div>
+        </section>
         <div class="exhibition">
           <div id="vehicle-info" aria-live="polite"></div>
           <div id="studio"></div>

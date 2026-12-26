@@ -345,6 +345,26 @@ test('gamepad-only menu navigation uses edges and supports separate player setti
   await expect(page.locator('dialog')).toBeHidden()
 })
 
+test('a controller can save, reload and confirm a garage preset without a pointer in the dialog', async ({
+  page,
+}) => {
+  await load(page)
+  await page.evaluate(() => window.connectPad(0))
+  await expect(page.locator('#inputs')).toHaveAttribute('data-count', '1')
+  for (const action of ['save', 'load']) {
+    await page.click('#garage-0')
+    for (const key of [12, 15, 15, 15]) await press(page, 0, key)
+    await expect(page.locator('#presets-tab')).toBeFocused()
+    await press(page, 0, 0)
+    await expect(page.locator(`[data-${action}-preset="0"]`)).toBeFocused()
+    await press(page, 0, 0)
+    await expect(page.locator('#preset-message')).toContainText(action === 'save' ? '已存入' : '已载入')
+    await expect(page.locator('[data-load-preset="0"]')).toBeFocused()
+    await press(page, 0, action === 'save' ? 1 : 9)
+    await expect(page.locator('dialog')).toBeHidden()
+  }
+})
+
 test('the D-pad reaches every original layout across the desktop and phone grids', async ({ page }) => {
   await load(page)
   await page.evaluate(() => window.connectPad(0))

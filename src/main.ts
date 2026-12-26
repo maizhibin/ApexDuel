@@ -53,7 +53,7 @@ import { recordBook } from './ui/records.ts'
 import { replayPlayer } from './ui/replay.ts'
 import { bindShare, sharePreview } from './ui/share.ts'
 import { playTrailer } from './ui/trailer.ts'
-import { forecast, loadSettings, saveSettings, updateTuning } from './ui/tuning.ts'
+import { forecast, type GridEdit, loadSettings, settingsWriter, updateTuning } from './ui/tuning.ts'
 
 async function run() {
   const canvas = el<HTMLCanvasElement>('track')
@@ -62,6 +62,7 @@ async function run() {
   const guideButton = el<HTMLButtonElement>('guide')
   const audio = makeSound()
   const initial = loadSettings()
+  const writeSettings = settingsWriter()
   const records = recordBook()
   const cups = cupBook(initial.rules)
   let cup: Championship | undefined
@@ -333,8 +334,11 @@ async function run() {
     else if (!modal && race.phase === 'grid') prepare('countdown')
     else if (!modal) openMenu('pause')
   }
-  function configure(rules: Rules, circuit = race.circuit, laps = race.raceLaps) {
-    saveSettings({ circuit, laps, rules })
+  function remember(edit: GridEdit) {
+    el('save-warning').hidden = writeSettings(edit)
+  }
+  function configure(rules: Rules, circuit: Circuit, laps: number) {
+    remember({ kind: 'event', grid: { circuit, laps, rules } })
     prepare('grid', circuit, laps, rules)
   }
   function receiveShare() {
@@ -407,7 +411,9 @@ async function run() {
   }
   for (const mode of ['solo', 'duel', 'trial'] as const) {
     el(mode).onclick = () => {
-      if (race.phase === 'grid' && mode !== race.rules.mode) configure({ ...race.rules, mode })
+      if (race.phase !== 'grid' || mode === race.rules.mode) return
+      remember({ kind: 'mode', mode })
+      prepare('grid', race.circuit, race.raceLaps, { ...race.rules, mode })
     }
   }
   function switchCamera(id: Player, reverse = false) {
@@ -430,7 +436,7 @@ async function run() {
     const setup: Rules['setup'] = [...race.rules.setup]
     setup[id] = { ...setup[id], lamps: mode }
     race.rules = { ...race.rules, setup }
-    if (!cup) saveSettings({ rules: race.rules, circuit: race.circuit, laps: race.raceLaps })
+    if (!cup) remember({ kind: 'lights', id, lamps: mode })
     if (race.phase === 'grid' || modal) render()
   }
   function setGhost(visible: boolean) {
@@ -572,7 +578,8 @@ async function run() {
       rules.vehicles[slot] = data.get('vehicle') as Model
       studio?.release()
       rules.setup[slot] = { ...draft }
-      configure(rules)
+      remember({ kind: 'garage', id: slot, vehicle: rules.vehicles[slot], setup: rules.setup[slot] })
+      prepare('grid', race.circuit, race.raceLaps, rules)
     } else if (modal === 'setup') {
       setGuide(data.has('guide'))
       rules.weather = data.get('weather') as Weather

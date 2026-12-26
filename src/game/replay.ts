@@ -13,6 +13,8 @@ const motion = [
   'rack',
   'spin',
   'rearSpin',
+  'frontHeat',
+  'rearHeat',
   'speed',
   'accel',
   'lateral',
@@ -26,7 +28,7 @@ const perCar = motion.length + 2 // brake and headlight switches
 export function raceRecorder(source: Race) {
   const stride = header + source.cars.length * perCar
   // Unwrapped wheel travel and distance need precision even after many laps
-  // of the Nordschleife. Six cars still fit in < 420 KiB.
+  // of the Nordschleife. Six cars take 601 × (4 + 6 × 16) × 8 bytes, < 470 KiB.
   const ring = new Float64Array(capacity * stride)
   let first = 0
   let count = 0

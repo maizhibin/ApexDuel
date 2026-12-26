@@ -7,6 +7,7 @@ import { compounds, type Tyre } from '../game/setup.ts'
 import type { Model, Vehicle } from '../game/vehicles.ts'
 import { paintTexture, seeded, type XYZ } from './graphics.ts'
 import { bodyPaint, projectWrap, trimColor } from './livery.ts'
+import { brakeDiscs, halfTrack, tyreWidth } from './wheels.ts'
 
 type Standard = THREE.MeshStandardMaterialParameters
 export type Material = THREE.Material
@@ -284,12 +285,12 @@ const rims: Record<Model, Rim> = {
 }
 
 export function wheel(side: number, front: boolean, mat: ReturnType<typeof paints>, spec?: Vehicle) {
-  const w = spec ? (front ? 0.319 : 0.335) : front ? 0.353 : 0.46,
+  const w = tyreWidth(spec, front),
     r = spec ? 0.341 : front ? 0.356 : 0.382
   const group = new THREE.Group()
   if (front) group.name = 'front-wheel'
   group.position.set(
-    side * (spec ? spec.width * 0.5 - w * 0.5 - 0.02 : front ? 0.863 : 0.833),
+    side * halfTrack(spec, front),
     r,
     spec ? (front ? -spec.front : spec.rear) : front ? -1.55 : 1.64,
   )
@@ -297,7 +298,21 @@ export function wheel(side: number, front: boolean, mat: ReturnType<typeof paint
   rod(group, mat.wheel, [-w * 0.32, 0, 0], [w * 0.32, 0, 0], 0.615 * r)
   const hub = side * w * 0.5
   const discRadius = r * 0.535
-  rod(group, mat.rotor, [side * w * 0.34, 0, 0], [side * w * 0.413, 0, 0], discRadius)
+  const disc = rod(
+    group,
+    front ? mat.discs.front : mat.discs.rear,
+    [side * w * 0.34, 0, 0],
+    [side * w * 0.413, 0, 0],
+    discRadius,
+  )
+  // The circular caps have radial UVs. Keep the narrow cylindrical edge
+  // at one intensity so a spinning wheel cannot flicker at grazing angles.
+  const { geometry } = disc
+  const edge = geometry.groups[0]
+  for (let i = edge.start; i < edge.start + edge.count; i++) {
+    const vertex = geometry.index?.getX(i)
+    if (vertex !== undefined) geometry.getAttribute('uv').setXY(vertex, 0.99, 0.5)
+  }
   rod(group, mat.wheel, [0, 0, 0], [hub + side * 0.018, 0, 0], 0.076)
   rod(group, mat.metal, [hub, 0, 0], [hub + side * 0.03, 0, 0], 0.048)
   rod(group, mat.gilt, [hub, 0, 0], [hub + side * 0.035, 0, 0], 0.035)
@@ -370,6 +385,7 @@ export function wheel(side: number, front: boolean, mat: ReturnType<typeof paint
 
 export function paints(id: number, tyre: Tyre, livery = liveryFor(id), model: Model = 'formula') {
   const finish = bodyPaint(livery, model === 'formula')
+  const rotor = standard('#929299', { roughness: 0.57, metalness: 0.68 })
   const [spokes, spokeStyle, rim] = rims[model]
   const lacquer = () =>
     new THREE.MeshPhysicalMaterial({
@@ -414,7 +430,8 @@ export function paints(id: number, tyre: Tyre, livery = liveryFor(id), model: Mo
     spokes,
     spokeStyle,
     wheel: standard(rim, { roughness: 0.3, metalness: 0.81 }),
-    rotor: standard('#929299', { roughness: 0.57, metalness: 0.68 }),
+    rotor,
+    discs: brakeDiscs(rotor),
     rubber: tyreRubber(tyre),
     gilt: finish.tint(standard('#ffd229', { roughness: 0.42, metalness: 0.23 }), (p) =>
       p.custom ? p.accent : '#ffd229',

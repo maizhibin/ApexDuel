@@ -1,3 +1,4 @@
+import { stepBrakeHeat } from './brake-heat.ts'
 import { asphaltEdge, barrier, type Circuit, clamp, slopeAcceleration, smooth } from './circuit.ts'
 import { manualDrive, selectGear } from './gearbox.ts'
 import type { Car, Controls } from './race.ts'
@@ -227,6 +228,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
     if (maintain) car.throttle = engine ? fxRear / engine : 0
   }
   const scale = 1 / (1 - car.offset * section.bend)
+  stepBrakeHeat(car, braking ? fxFront : 0, braking ? fxRear : 0, dt)
   const roadTurn = (v * cos - car.slip * sin) * section.bend * scale
   // A keyboard input asks for a turn rate. A damped steering rack translates
   // the demand to a wheel angle; lateral motion still comes from the tyres.
@@ -249,6 +251,8 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   car.rack = smooth(car.rack, clamp(targetAngle, -turnLock, turnLock), 22, dt)
   const slipFront = car.rack * dir - Math.atan2(car.slip + a * car.yawRate, Math.max(speed, 8))
   const slipRear = -Math.atan2(car.slip - b * car.yawRate, Math.max(speed, 8))
+  car.frontScrub = Math.abs(slipFront)
+  car.rearScrub = Math.abs(slipRear)
   const fyFront =
     tyre(slipFront, frontLimit, fxFront, normal * frontLoad * 11.5) * (1 - 0.97 * car.frontLock)
   const fyRear =

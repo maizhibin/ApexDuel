@@ -1,10 +1,16 @@
 import type { PerspectiveCamera } from 'three'
 import { barrier, clamp } from '../game/circuit.ts'
 import type { Race } from '../game/race.ts'
+import { gapTo, type shotAt } from '../game/replay-director.ts'
 import { type Orbit, photoCamera } from './photo-camera.ts'
 
-export const angles = ['trackside', 'follow', 'aerial', 'front'] as const
-export type Shot = { driver: number; angle: (typeof angles)[number]; photo?: Orbit }
+export const angles = ['trackside', 'follow', 'aerial', 'front', 'director'] as const
+export type Shot = {
+  driver: number
+  angle: (typeof angles)[number]
+  photo?: Orbit
+  take?: ReturnType<typeof shotAt>
+}
 type RoadPoint = ReturnType<Race['circuit']['at']>
 
 // Fixed broadcast stations pan with the subject. Use closer spacing on
@@ -55,7 +61,7 @@ function clearance(race: Race, driver: number, eye: RoadPoint, target: RoadPoint
 export function replayCamera(
   cam: PerspectiveCamera,
   race: Race,
-  { driver, angle, photo }: Shot,
+  { driver, angle, photo, take }: Shot,
   aspect: number,
 ) {
   if (photo) return photoCamera(cam, race, driver, photo, aspect)
@@ -71,7 +77,51 @@ export function replayCamera(
   let width = 8.1
   let span = 4.85
   let lead = 0
-  if (angle === 'trackside') {
+  if (angle === 'director' && take) {
+    const { cut, progress: t } = take
+    const sign = cut.side
+    if (cut.kind === 'duel') {
+      // Keep the same two drivers throughout one shot, letting the frame
+      // return to the selected car smoothly if its rival pulls away.
+      const rival = race.cars[cut.rival]
+      const gap = gapTo(car, rival, race.circuit.length)
+      const separation = rival.offset - lane
+      const weight = clamp((19 - Math.hypot(gap, separation)) / 9, 0, 1)
+      const middle = distance + gap * weight * 0.5
+      const across = lane + separation * weight * 0.5
+      eye = at(middle - 11 + 1.4 * t, across * 0.55 + sign * (5 - 3 * t))
+      look = at(middle + 0.4, across)
+      const spread = Math.hypot(gap, separation) * weight
+      height = 8 + 3 * t + spread * 0.22
+      width = 11 + spread * 1.12
+      span = 9.8 + spread * 1.2
+    } else if (cut.kind === 'finish') {
+      // Follow at a distance on approach, then settle onto the finish
+      // gantry. A long telephoto shot could lose a car behind a crest.
+      const range = cut.line - distance
+      const reach = Math.abs(range)
+      const travel = reach < 28 ? reach : 28 + 16 * Math.tanh((reach - 28) / 16)
+      eye = at(distance + Math.sign(range) * travel + 1.4, (barrier - 0.65) * sign)
+      const gap = Math.hypot(eye.x - target.x, eye.z - target.z)
+      height = 3.7 + Math.max(0, 6 - gap)
+      width = 10.4 + 0.03 * gap
+      span = 6.4 + 0.018 * gap
+    } else if (cut.kind === 'crane') {
+      eye = at(distance - 12 + t * 5, sign * (8 - 3 * t))
+      look = at(distance + 2, lane * 0.8)
+      height = 17 - 8 * t
+      width = 22 - 7 * t
+      span = 21 - 8 * t
+    } else {
+      const front = cut.kind === 'front'
+      const brake = cut.kind === 'brake'
+      const offset = brake ? 5.4 - 2 * t : 1.1 + 3.1 * t
+      eye = at(distance + (front ? 9.2 - 2 * t : -7.4 - 1.6 * t), lane * 0.52 + sign * offset)
+      height = brake ? 2.4 + 3.1 * t : 1.55 + 0.8 * t
+      width = brake ? 10.4 : 8.9
+      span = brake ? 7.2 + 1.5 * t : 5.2
+    }
+  } else if (angle === 'trackside') {
     eye = station(race, distance)
     const gap = Math.hypot(eye.x - target.x, eye.z - target.z)
     const across = Math.abs((eye.x - target.x) * target.tz - (eye.z - target.z) * target.tx)
@@ -93,6 +143,7 @@ export function replayCamera(
     look = at(distance + (front ? -0.25 : 0.15), lane + car.yaw * 0.25)
   }
   if (angle !== 'aerial') height = Math.max(height, clearance(race, driver, eye, target))
+  if (take?.cut.low) height = Math.min(height, 3.65)
   cam.position.set(eye.x, eye.height + height, eye.z)
   const x = look.x + lead * target.tx
   const y = look.height + (car.model === 'formula' ? 0.45 : 0.61)

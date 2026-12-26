@@ -1,0 +1,69 @@
+import type { Command } from '../game/gamepad.ts'
+
+const directions = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }
+
+export function padNavigation(dialog: HTMLDialogElement, start: HTMLElement) {
+  const clear = () => document.body.removeAttribute('data-pad-nav')
+  document.addEventListener('pointerdown', clear, true)
+  document.addEventListener('keydown', clear, true)
+  function bounds(node: HTMLElement) {
+    return (node.closest('label') ?? node).getBoundingClientRect()
+  }
+  function adjust(node: HTMLElement, sign: number) {
+    if (node instanceof HTMLSelectElement) {
+      const count = node.options.length
+      node.selectedIndex = (node.selectedIndex + sign + count) % count
+      node.dispatchEvent(new Event('change', { bubbles: true }))
+    } else if (node instanceof HTMLInputElement && node.type === 'range') {
+      node.stepUp(sign)
+      node.dispatchEvent(new Event('input', { bubbles: true }))
+    } else return false
+    return true
+  }
+  return (action: Command) => {
+    const scope = dialog.open ? dialog : document.body
+    const nodes = [
+      ...scope.querySelectorAll<HTMLElement>(
+        'button:enabled:not([tabindex="-1"]),input:enabled,select:enabled',
+      ),
+    ].filter((node) => node.getClientRects().length && bounds(node).width > 0)
+    if (!nodes.length) return
+    const active = document.activeElement as HTMLElement
+    const initial = dialog.open ? (dialog.querySelector<HTMLElement>('.action') ?? nodes[0]) : start
+    const current =
+      nodes.includes(active) && (dialog.open || document.body.hasAttribute('data-pad-nav'))
+        ? active
+        : initial
+    document.body.setAttribute('data-pad-nav', '')
+    if (action === 'confirm') {
+      if (current instanceof HTMLSelectElement) adjust(current, 1)
+      else current.click()
+      return
+    }
+    if (action !== 'left' && action !== 'right' && action !== 'up' && action !== 'down') return
+    const [dx, dy] = directions[action]
+    if (dx && adjust(current, dx)) return
+    // Match the visible layout, including radio labels with visually hidden
+    // inputs. This keeps navigation valid when a phone rotates or a tab changes.
+    const from = bounds(current)
+    let best = Infinity
+    let choice: HTMLElement | undefined
+    for (const node of nodes) {
+      if (node === current) continue
+      const to = bounds(node)
+      const x = to.x + (to.width - from.width) * 0.5 - from.x
+      const y = to.y + (to.height - from.height) * 0.5 - from.y
+      const ahead = x * dx + y * dy
+      if (ahead < 4) continue
+      const side = Math.abs(x * dy - y * dx)
+      const score = ahead + side * 1.8 + (side * side) / Math.max(40, ahead)
+      if (score < best) {
+        best = score
+        choice = node
+      }
+    }
+    const next = choice ?? current
+    next.focus({ preventScroll: true })
+    ;(next.closest('label') ?? next).scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}

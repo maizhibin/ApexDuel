@@ -2,6 +2,7 @@ import { devices, expect, type Page, test } from '@playwright/test'
 import { circuits } from '../src/game/circuit.ts'
 
 async function grid(page: Page) {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }))
   await page.goto('/')
   await expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
 }

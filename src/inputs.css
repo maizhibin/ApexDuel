@@ -1,0 +1,1012 @@
+#inputs {
+  position: relative;
+  padding-inline: 6px;
+}
+nav :where(#inputs) svg {
+  width: 25px;
+  height: 25px;
+  stroke-width: 1.85;
+}
+#inputs:not([data-count="0"])::after {
+  content: "";
+  position: absolute;
+  top: 12%;
+  left: 25px;
+  width: 7px;
+  height: 7px;
+  background: #68e8b0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+#help {
+  padding: 0;
+}
+nav :where(#help) svg {
+  width: 21px;
+  height: 21px;
+}
+.start-pad,
+.pad-hint,
+[data-gamepad] #start kbd {
+  display: none;
+}
+[data-gamepad] #start {
+  white-space: nowrap;
+}
+body:where([data-touch][data-gamepad]) :where(#start) svg {
+  display: none;
+}
+[data-gamepad] #start .start-pad {
+  display: grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  transform: skewX(7deg);
+  color: #fff;
+  font: 700 0.75em / 1 var(--display);
+  background: #17632f;
+}
+.player[data-input="pad"] :is(.key, .joystick, .pedals) {
+  display: none;
+}
+:where(.player[data-input="pad"]) .keys {
+  grid-template-areas: none;
+  grid-template-columns: auto;
+  gap: 0;
+}
+.player[data-input="pad"] .pad-hint {
+  display: flex;
+  gap: 5px;
+  pointer-events: auto;
+  border: 1px solid #ffffff32;
+  border-radius: 6px;
+  padding: 7px 10px;
+  background: #101622dc;
+  font-size: clamp(11px, 1.8cqw, 16px);
+  white-space: nowrap;
+}
+.pad-hint svg {
+  color: var(--yellow);
+  width: 1.6em;
+  height: 1.6em;
+}
+.pad-hint b {
+  margin-left: 3px;
+  color: var(--yellow);
+  font: 700 1.14em / 1 var(--digits);
+}
+@container (max-width: 540px) {
+  .player[data-input="pad"] .pad-hint {
+    font-size: 0;
+    padding: 4px 6px;
+  }
+  .pad-hint svg {
+    width: 24px;
+    height: 24px;
+  }
+  .pad-hint span {
+    font: 700 14px var(--digits);
+  }
+  .pad-hint b {
+    display: none;
+  }
+}
+.control-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.control-links .secondary {
+  min-width: 0;
+}
+#lost-pad {
+  margin: 0;
+  grid-column: 1 / -1;
+  color: var(--yellow);
+  font-size: 14px;
+}
+dialog[data-mode="inputs"] {
+  width: min(788px, 95vw);
+  max-width: 95vw;
+  padding: 28px 32px;
+  text-align: left;
+}
+dialog[data-mode="inputs"] h2 {
+  font-size: 23px;
+}
+dialog[data-mode="inputs"] .close {
+  top: 22px;
+  right: 21px;
+}
+#input-config {
+  font-size: 14px;
+}
+.seat-toggle,
+.source-toggle {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #ffffff0e;
+  background: #0f1420;
+  border-radius: 8px;
+}
+.seat-toggle {
+  position: absolute;
+  top: 19px;
+  right: 75px;
+}
+.seat-toggle button,
+.source-toggle button {
+  color: #bbc5d9;
+  border-radius: 5px;
+  font-weight: 600;
+  white-space: nowrap;
+  padding: 0 15px;
+  height: 31px;
+}
+.seat-toggle button[aria-pressed="true"] {
+  color: #fff;
+  background: #30394c;
+}
+.seat-toggle b {
+  font: italic 800 15px var(--display);
+  color: #fff;
+  background: var(--team);
+  border-radius: 3px;
+  transform: skewX(-8deg);
+  padding: 1px 6px;
+}
+.source-toggle {
+  margin: 26px 0 0;
+}
+.source-toggle button {
+  flex: 1;
+  height: 40px;
+  font-size: 15px;
+}
+.source-toggle svg {
+  width: 21px;
+}
+.seat-toggle button:hover,
+.source-toggle button:hover {
+  background: #ffffff16;
+}
+.source-toggle [aria-pressed="true"],
+.source-toggle [aria-pressed="true"]:hover {
+  color: #151823;
+  background: var(--yellow);
+}
+.input-note {
+  color: #c0c9db;
+  line-height: 1.55;
+  font-size: 13px;
+  margin: 12px 0 18px;
+}
+.pad-workbench {
+  display: grid;
+  grid-template-columns: 1.16fr 1fr;
+  gap: 25px;
+}
+.instrument {
+  min-width: 0;
+  background: radial-gradient(ellipse at 50% 47%, #232f49 0%, #111725 74%);
+  border: 1px solid #ffffff18;
+  border-radius: 10px;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+}
+.device-name,
+.adjust-title,
+.button-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.device-name {
+  padding: 10px 14px;
+  height: 49px;
+  border-bottom: 1px solid #ffffff14;
+}
+.led {
+  background: var(--yellow);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+.led.online {
+  background: #63e8ae;
+  box-shadow: 0 0 8px #64e4ae60;
+}
+.device-name :is(strong, select) {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  color: white;
+  font:
+    600 14px / 1.3 system-ui,
+    sans-serif;
+  background: transparent;
+  border: none;
+  padding: 0;
+  height: 28px;
+}
+.device-name strong {
+  height: auto;
+}
+.device-name option {
+  background: #1b202c;
+}
+:where(#input-config) footer small,
+.device-name small {
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+#calibrate,
+#pad-reset {
+  color: var(--yellow);
+  font-size: 13px;
+  height: 28px;
+}
+.button-guide {
+  justify-content: space-evenly;
+  border-top: 1px solid #ffffff14;
+  padding: 12px 6px;
+  font-size: 12px;
+  color: #d8dfee;
+  gap: 0;
+  white-space: nowrap;
+}
+.button-guide b {
+  display: inline-grid;
+  place-items: center;
+  padding: 0 4px;
+  min-width: 17px;
+  height: 17px;
+  font: 700 12px / 1 var(--display);
+  margin-right: 5px;
+  border-radius: 5px;
+  color: #fff;
+  background: #333d52;
+}
+.button-guide :where(span:nth-child(1)) b {
+  color: #ffdc57;
+  border-radius: 50%;
+}
+.button-guide :where(span:nth-child(2)) b {
+  color: #7fc1ff;
+  border-radius: 50%;
+}
+.pad-live {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  align-items: center;
+  padding: 12px;
+  gap: 8px;
+}
+.pressure {
+  --signal: #ff757a;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  font: 700 15px var(--digits);
+  color: var(--signal);
+}
+.pressure.rt {
+  --signal: #65e8ad;
+}
+.pressure div {
+  width: 11px;
+  height: clamp(70px, 13vh, 106px);
+  position: relative;
+  border-radius: 3px;
+  background: #30394b;
+  overflow: hidden;
+}
+.pressure div::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0 calc(10% - 2px),
+    #141d2d calc(10% - 2px) 10%
+  );
+}
+.pressure i {
+  display: block;
+  background: currentColor;
+  height: 100%;
+  transform: scaleY(0);
+  transform-origin: bottom;
+}
+.pressure output {
+  color: #eef3ff;
+}
+.device-picture {
+  text-align: center;
+}
+.device-picture svg {
+  display: block;
+  max-height: 146px;
+  margin: auto;
+  width: 100%;
+  overflow: visible;
+}
+.pad-live text {
+  font: 700 13px var(--display);
+  text-anchor: middle;
+  fill: currentColor;
+}
+.pad-shoulder text {
+  font-size: 11px;
+  fill: #e4eafa;
+}
+.pad-shoulder path,
+.face circle {
+  fill: #111722;
+  stroke: #54617a;
+  stroke-width: 1.25;
+}
+.pad-live .pushed:not(g),
+.face.pushed circle {
+  fill: var(--yellow);
+}
+.face.pushed circle {
+  fill: currentColor;
+}
+.face.pushed text {
+  fill: var(--ink);
+}
+.steer-track {
+  position: relative;
+  width: 64%;
+  height: 3px;
+  background: #45516a;
+  margin: -7px auto 6px;
+}
+.steer-track i {
+  background: var(--yellow);
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 4px;
+  height: 11px;
+  transform: translateX(-50%);
+  border-radius: 1px;
+}
+#pad-angle {
+  font-size: 12px;
+  color: #bcc6d8;
+  font-variant-numeric: tabular-nums;
+}
+.adjustments {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+.adjust-title {
+  margin-bottom: 5px;
+}
+.adjust-title strong {
+  font-size: 17px;
+}
+.adjustment {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.adjustment label {
+  justify-self: start;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #d1d8e6;
+}
+.adjustment output {
+  color: var(--yellow);
+  font: 700 17px / 1 var(--digits);
+  font-variant-numeric: tabular-nums;
+}
+#input-config input[type="range"] {
+  margin: 0;
+  grid-column: span 2;
+  position: static;
+  pointer-events: auto;
+  opacity: 1;
+  width: 100%;
+  height: 25px;
+  appearance: none;
+  cursor: pointer;
+  touch-action: none;
+  background:
+    linear-gradient(90deg, var(--yellow) var(--level), #434e65 var(--level)) center / 100% 5px no-repeat;
+}
+#input-config input::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 17px;
+  border-radius: 3px;
+  border: 2px solid var(--ink);
+  background: var(--yellow);
+  box-shadow: 0 0 0 1px #ffffff30;
+}
+#input-config input::-moz-range-thumb {
+  width: 10px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--yellow);
+}
+#pad-test {
+  background: #ffffff0a;
+  border: 1px solid #ffffff26;
+  border-radius: 6px;
+  height: 35px;
+  font-weight: 600;
+}
+#pad-test:disabled {
+  color: #8d98ad;
+}
+#pad-test:enabled:hover {
+  color: var(--yellow);
+  border-color: currentColor;
+}
+#input-config footer {
+  border-top: 1px solid #ffffff15;
+  margin-top: 22px;
+  padding-top: 20px;
+  justify-content: space-between;
+}
+#input-config footer .action {
+  height: 42px;
+  min-width: 144px;
+}
+.manual-device,
+.calibrate {
+  min-height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.manual-device strong {
+  font-size: 20px;
+}
+.manual-device small,
+.calibrate small {
+  display: block;
+  color: #bbc4d6;
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.manual-device .keys {
+  position: static;
+  font-size: 20px;
+  transform: none;
+}
+.example-stick {
+  border-radius: 50%;
+  border: 3px solid #596882;
+  padding: 16px;
+  background: #111723;
+}
+.example-stick svg {
+  width: 55px;
+  height: 55px;
+  display: block;
+}
+.example-pedals {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+.example-pedals b {
+  border: 2px solid #ff757a;
+  border-radius: 8px;
+  padding: 22px 9px;
+  font-size: 14px;
+}
+.example-pedals b + b {
+  border-color: var(--yellow);
+  padding-block: 30px;
+}
+.calibrate {
+  margin-top: 30px;
+  flex-direction: column;
+  text-align: center;
+  gap: 12px;
+}
+.calibrate span {
+  color: var(--yellow);
+}
+.calibrate strong {
+  font-size: 20px;
+}
+#input-config .calibrate footer {
+  width: 100%;
+  justify-content: center;
+}
+.calibrate .secondary {
+  min-width: 100px;
+}
+.calibrate button:disabled {
+  opacity: 0.4;
+}
+@media (max-width: 1170px) {
+  #inputs span {
+    display: none;
+  }
+  #inputs {
+    padding-inline: 0;
+  }
+  #inputs:not([data-count="0"])::after {
+    left: 72%;
+  }
+}
+@media (max-width: 900px) {
+  nav :where(#help) svg,
+  nav :where(#inputs) svg {
+    width: 19px;
+    height: 19px;
+  }
+}
+@media (max-width: 760px) {
+  dialog[data-mode="inputs"] {
+    padding: 18px 20px;
+  }
+  dialog[data-mode="inputs"] .close {
+    top: 13px;
+    right: 10px;
+  }
+  dialog[data-mode="inputs"] h2 {
+    font-size: 20px;
+  }
+  .seat-toggle {
+    top: 11px;
+    right: 52px;
+  }
+  .seat-toggle button {
+    height: 27px;
+    padding-inline: 9px;
+    gap: 6px;
+  }
+  .source-toggle {
+    margin-top: 19px;
+  }
+  .source-toggle button {
+    height: 32px;
+    font-size: 14px;
+    padding-inline: 6px;
+  }
+  .pad-workbench {
+    gap: 15px;
+  }
+  .device-name {
+    padding-inline: 10px;
+  }
+  .pad-live {
+    gap: 0;
+    padding: 7px 6px;
+  }
+  .button-guide {
+    font-size: 11px;
+    padding: 10px 0;
+  }
+  .button-guide b {
+    margin-right: 3px;
+  }
+  #input-config footer {
+    margin-top: 16px;
+    padding-top: 14px;
+  }
+  .input-note {
+    margin: 8px 0 12px;
+    font-size: 12px;
+  }
+  .adjustments {
+    gap: 5px;
+  }
+  .adjust-title {
+    margin-bottom: 0;
+  }
+}
+@media (max-width: 620px) {
+  .pad-workbench {
+    grid-template-columns: 1fr;
+  }
+  .device-picture svg {
+    max-height: 121px;
+  }
+  .adjustments {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 20px;
+  }
+  .adjust-title,
+  #pad-test {
+    grid-column: span 2;
+  }
+  .adjust-title strong {
+    font-size: 15px;
+  }
+  .adjustment label {
+    font-size: 13px;
+  }
+  .source-toggle svg {
+    display: none;
+  }
+  .control-links .secondary {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .manual-device {
+    flex-direction: column;
+    gap: 14px;
+    text-align: center;
+    padding: 20px 0;
+  }
+}
+@media (max-width: 495px) {
+  dialog[data-mode="inputs"] {
+    padding: 17px 14px;
+  }
+  dialog[data-mode="inputs"] h2 {
+    font-size: 18px;
+  }
+  .seat-toggle {
+    top: 10px;
+    right: 45px;
+    gap: 2px;
+    padding: 3px;
+  }
+  .seat-toggle button {
+    font-size: 11px;
+    padding-inline: 6px;
+    gap: 5px;
+  }
+  .seat-toggle b {
+    font-size: 12px;
+    padding: 1px 4px;
+  }
+  .source-toggle {
+    margin-top: 16px;
+  }
+  .source-toggle button {
+    font-size: 13px;
+    padding: 0;
+  }
+  .device-name {
+    height: 40px;
+  }
+  .pad-workbench {
+    gap: 10px;
+  }
+  .input-note {
+    min-height: 36px;
+    margin: 7px 0;
+  }
+  #input-config footer {
+    gap: 8px;
+    margin-top: 13px;
+    padding-top: 12px;
+  }
+  :where(#input-config) footer small {
+    white-space: normal;
+    line-height: 1.5;
+  }
+  #input-config footer .action {
+    min-width: 98px;
+    height: 39px;
+    font-size: 15px;
+  }
+  .button-guide b {
+    font-size: 11px;
+  }
+  #input-config .manual-device .keys {
+    font-size: 16px;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  dialog[data-mode="inputs"] {
+    width: min(752px, 97vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+    max-height: calc(100dvh - 10px);
+    padding: 12px 18px;
+  }
+  dialog[data-mode="inputs"] h2 {
+    font-size: 18px;
+  }
+  dialog[data-mode="inputs"] .close {
+    top: 5px;
+    right: 10px;
+  }
+  .seat-toggle {
+    top: 6px;
+    right: 54px;
+    padding: 2px;
+  }
+  .seat-toggle button {
+    height: 26px;
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+  .source-toggle {
+    margin-top: 10px;
+    padding: 2px;
+  }
+  .source-toggle button {
+    height: 29px;
+    font-size: 13px;
+  }
+  .source-toggle svg {
+    width: 17px;
+  }
+  .input-note {
+    margin: 5px 0;
+    font-size: 12px;
+  }
+  .pad-workbench {
+    grid-template-columns: 1.05fr 1fr;
+    gap: 14px;
+  }
+  .device-name {
+    height: 33px;
+    padding: 4px 10px;
+  }
+  .device-name :is(select, strong) {
+    font-size: 12px;
+  }
+  .pad-live {
+    padding: 4px;
+    gap: 0;
+  }
+  .device-picture svg {
+    max-height: clamp(68px, calc(100dvh - 296px), 132px);
+  }
+  .steer-track {
+    margin-top: 0;
+    width: 56%;
+  }
+  .pressure div {
+    height: clamp(42px, calc(100dvh - 319px), 100px);
+  }
+  .button-guide {
+    padding: 6px 0;
+    font-size: 11px;
+  }
+  .button-guide b {
+    font-size: 10px;
+    margin-right: 3px;
+  }
+  .adjustments {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 16px;
+    row-gap: 2px;
+  }
+  .adjust-title,
+  #pad-test {
+    grid-column: span 2;
+  }
+  .adjust-title {
+    margin: 0;
+  }
+  .adjust-title strong {
+    font-size: 15px;
+  }
+  .adjustment label {
+    font-size: 12px;
+  }
+  .adjustment output {
+    font-size: 14px;
+  }
+  #pad-test {
+    height: 29px;
+    align-self: end;
+  }
+  #input-config footer {
+    margin-top: 8px;
+    padding-top: 7px;
+  }
+  #input-config footer .action {
+    height: 32px;
+    font-size: 14px;
+    min-width: 118px;
+  }
+  .control-links {
+    gap: 5px;
+  }
+  .control-links .secondary {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .control-links svg {
+    width: 15px;
+  }
+}
+@media (max-width: 590px) and (orientation: landscape) {
+  .button-guide span:nth-child(3) {
+    display: none;
+  }
+  .device-name small {
+    display: none;
+  }
+  .adjustment label {
+    font-size: 11px;
+  }
+  .adjustments {
+    column-gap: 7px;
+  }
+}
+[data-pad-nav] :is(button, select, input:not([type="radio"])):focus,
+[data-pad-nav] label:has(input[type="radio"]:focus) {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+@media (max-width: 374px) {
+  .button-guide span:nth-child(3),
+  .device-name small {
+    display: none;
+  }
+  .pad-live {
+    grid-template-columns: 30px minmax(0, 1fr) 30px;
+  }
+  .adjustments {
+    column-gap: 10px;
+  }
+  .seat-toggle button {
+    font-size: 10px;
+    padding-inline: 5px;
+  }
+}
+@media (orientation: landscape) and (max-height: 369px) {
+  dialog[data-mode="inputs"] {
+    padding: 8px 12px;
+  }
+  .seat-toggle {
+    top: 4px;
+  }
+  .source-toggle {
+    margin-top: 7px;
+  }
+  .source-toggle button {
+    height: 25px;
+  }
+  .input-note {
+    margin: 3px 0;
+    font-size: 11px;
+  }
+  .device-name {
+    height: 28px;
+  }
+  .button-guide {
+    padding: 4px 0;
+  }
+  .pad-live {
+    padding: 2px 4px;
+  }
+  .adjustments {
+    gap: 0 10px;
+  }
+  .adjust-title strong {
+    font-size: 14px;
+  }
+  #pad-reset,
+  #pad-test {
+    height: 23px;
+    font-size: 12px;
+  }
+  #input-config input[type="range"] {
+    height: 19px;
+  }
+  #input-config footer {
+    margin-top: 6px;
+    padding-top: 4px;
+  }
+  #input-config footer .action {
+    height: 28px;
+  }
+  .manual-device,
+  .calibrate {
+    min-height: 135px;
+  }
+}
+@media (min-width: 496px) and (max-width: 670px) {
+  nav #inputs,
+  nav #help {
+    min-width: 26px;
+  }
+}
+
+/* Keep the pressure bars inside the speed readout's width. */
+.pedal-meter {
+  display: none;
+}
+body:is([data-status="countdown"], [data-status="racing"])
+  [data-input="pad"]:not([data-view="cockpit"])
+  .pedal-meter {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr auto;
+  gap: 4px;
+  align-items: center;
+  margin-top: 4px;
+}
+.speedo .pedal-meter b {
+  font: 700 clamp(10px, 0.56em, 16px) / 1 var(--digits);
+  text-shadow: 0 1px 3px #000;
+  letter-spacing: 0.04em;
+}
+.pedal-meter i {
+  display: block;
+  height: clamp(4px, 0.26em, 7px);
+  border-radius: 1px;
+  background: #101620c9;
+  box-shadow: 0 0 0 1px #fff3;
+}
+.pedal-meter i::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #ff605c;
+  transform-origin: right;
+  transform: scaleX(var(--brake, 0));
+}
+.pedal-meter i + i::after {
+  background: #55ed95;
+  transform-origin: left;
+  transform: scaleX(var(--gas, 0));
+}
+.pedal-meter.abs b:first-child,
+.pedal-meter.tc b:last-child {
+  color: var(--yellow);
+}
+@media (max-height: 670px) and (max-width: 495px) {
+  dialog[data-mode="inputs"] {
+    padding-block: 12px;
+  }
+  .seat-toggle {
+    top: 7px;
+  }
+  .source-toggle {
+    margin-top: 11px;
+    padding-block: 2px;
+  }
+  .source-toggle button {
+    height: 27px;
+  }
+  .input-note {
+    margin: 4px 0;
+  }
+  .device-name {
+    height: 34px;
+  }
+  .pad-live {
+    padding-block: 3px;
+  }
+  .device-picture svg {
+    max-height: 94px;
+  }
+  .pressure div {
+    height: 58px;
+  }
+  .button-guide {
+    padding-block: 6px;
+  }
+  .adjustments {
+    row-gap: 1px;
+  }
+  #input-config footer {
+    margin-top: 9px;
+    padding-top: 9px;
+  }
+}

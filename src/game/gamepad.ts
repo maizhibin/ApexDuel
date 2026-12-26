@@ -1,0 +1,209 @@
+import { clamp } from './circuit.ts'
+import type { Controls } from './race.ts'
+
+export type Source = 'keyboard' | 'touch' | 'pad'
+export type DeviceMode = Source | 'auto'
+export const adjustments = {
+  dead: { label: '摇杆死区', min: 0, max: 30, initial: 8 },
+  feel: { label: '转向灵敏度', min: 0, max: 100, initial: 55 },
+  trigger: { label: '扳机死区', min: 0, max: 25, initial: 3 },
+  vibration: { label: '振动强度', min: 0, max: 100, initial: 65 },
+}
+export type Adjustment = keyof typeof adjustments
+export const settingsFor = (data?: Partial<Record<Adjustment, number> & { mode: DeviceMode }>) => {
+  const bounded = (key: Adjustment) => {
+    const { min, max, initial } = adjustments[key]
+    const value = data?.[key]
+    return typeof value === 'number' && Number.isFinite(value)
+      ? clamp(Math.round(value), min, max)
+      : initial
+  }
+  const mode = data?.mode
+  return {
+    mode: mode === 'keyboard' || mode === 'touch' || mode === 'pad' ? mode : ('auto' as DeviceMode),
+    dead: bounded('dead'),
+    feel: bounded('feel'),
+    trigger: bounded('trigger'),
+    vibration: bounded('vibration'),
+  }
+}
+export type Preferences = ReturnType<typeof settingsFor>
+export type Hardware = Pick<Gamepad, 'axes' | 'buttons'>
+type Axis = { axis: number; center: number; sign: number }
+type Pedal = Axis | { button: number }
+export const buttons = {
+  confirm: 0,
+  back: 1,
+  lights: 2,
+  camera: 3,
+  previous: 4,
+  guide: 5,
+  devices: 8,
+  menu: 9,
+  up: 12,
+  down: 13,
+  left: 14,
+  right: 15,
+}
+export type Command = keyof typeof buttons
+export const commands = Object.keys(buttons) as Command[]
+export type Layout = {
+  steer: Axis
+  gas: Pedal
+  brake: Pedal
+  keys: Partial<Record<Command, number>>
+}
+export const standard: Layout = {
+  steer: { axis: 0, center: 0, sign: 1 },
+  gas: { button: 7 },
+  brake: { button: 6 },
+  keys: buttons,
+}
+
+function unit(value: number) {
+  return Number.isFinite(value) ? clamp(value, 0, 1) : 0
+}
+function physicalAxis(pad: Hardware, { axis, center, sign }: Axis) {
+  const delta = pad.axes[axis] - center
+  const travel = delta > 0 ? 1 - center : 1 + center
+  return travel > 0 && Number.isFinite(delta) ? clamp((sign * delta) / travel, -1, 1) : 0
+}
+function pressure(pad: Hardware, pedal: Pedal) {
+  return 'button' in pedal ? unit(pad.buttons[pedal.button]?.value) : unit(physicalAxis(pad, pedal))
+}
+export function shapeStick(x: number, { dead, feel }: Preferences) {
+  // Re-scale both ends so even a worn stick can reach full steering lock.
+  const t = unit((Math.abs(x) * 100 - dead) / (98 - dead))
+  return t ? Math.sign(x) * t * (1 - (1 - t) * (0.9 - feel * 0.009)) : 0
+}
+export function readPad(pad: Hardware, layout: Layout, options: Preferences) {
+  let held = 0
+  for (const key of commands) {
+    const index = layout.keys[key]
+    if (index !== undefined && pad.buttons[index]?.pressed) held |= 1 << buttons[key]
+  }
+  const trigger = (level: number) => unit((100 * level - options.trigger) / (100 - options.trigger))
+  const stick = physicalAxis(pad, layout.steer)
+  return {
+    held,
+    stick,
+    axis: shapeStick(stick, options),
+    gas: trigger(pressure(pad, layout.gas)),
+    brake: trigger(pressure(pad, layout.brake)),
+  }
+}
+export type Reading = ReturnType<typeof readPad>
+export function drivingInput({ axis, gas, brake, held }: Reading, dpad: boolean): Controls {
+  const digital = dpad
+    ? Number(!!(held & (1 << buttons.right))) - Number(!!(held & (1 << buttons.left)))
+    : 0
+  const steer = digital || axis
+  return {
+    pad: true,
+    axis: steer,
+    pedal: brake > 0 ? -brake : gas,
+    blockReverse: gas > 0,
+    gas: gas > 0 && !brake,
+    brake: brake > 0,
+    left: steer < 0,
+    right: steer > 0,
+  }
+}
+
+// Raw USB receivers may expose triggers as separate axes at -1, inverted
+// axes at +1, opposite halves of one axis, or buttons. Never infer wiring
+// from the brand, transport or number of buttons.
+export const steps = [
+  ['steer', '把左摇杆推到最右，再松开'],
+  ['gas', '扣到底再松开油门扳机（RT）'],
+  ['brake', '扣到底再松开刹车扳机（LT）'],
+  ['menu', '按下开始 / 暂停键'],
+  ['camera', '按下切换视角键'],
+  ['lights', '按下头灯键'],
+  ['guide', '按下引导线键'],
+  ['confirm', '按下确认键'],
+  ['back', '按下返回键'],
+] as const
+export function calibration(pad: Hardware) {
+  const rest = Array.from(pad.axes)
+  const keys: Layout['keys'] = {}
+  const layout: Partial<Layout> = { keys }
+  let step = 0
+  let releasing = true
+  let warning = ''
+  const occupied = (button: number) =>
+    Object.values(keys).includes(button) ||
+    [layout.gas, layout.brake].some((p) => p && 'button' in p && p.button === button)
+  function sample(raw: Hardware) {
+    if (step >= steps.length && !releasing) return layout as Layout
+    const axis = raw.axes.findIndex((v, i) => Math.abs(v - rest[i]) > 0.62)
+    const button = raw.buttons.findIndex((b) => b.value >= 0.55)
+    if (releasing) {
+      if (
+        raw.axes.every((v, i) => Math.abs(v - rest[i]) < 0.24) &&
+        raw.buttons.every((b) => b.value < 0.2)
+      )
+        releasing = false
+      return
+    }
+    const name = steps[step][0]
+    const channel = { axis, center: rest[axis], sign: Math.sign(raw.axes[axis] - rest[axis]) }
+    warning = ''
+    if (name === 'steer') {
+      if (axis < 0 || Math.abs(rest[axis]) > 0.45) return
+      layout.steer = channel
+    } else if ((name === 'gas' || name === 'brake') && axis >= 0) {
+      const other = layout.gas
+      if (
+        axis === layout.steer?.axis ||
+        (other && 'axis' in other && axis === other.axis && channel.sign === other.sign)
+      ) {
+        warning = '这个方向已分配，请换一个'
+        return
+      }
+      layout[name] = channel
+    } else {
+      if (button < 0) return
+      if (occupied(button)) {
+        warning = '这个按键已分配，请换一个'
+        return
+      }
+      if (name === 'gas' || name === 'brake') layout[name] = { button }
+      else keys[name] = button
+    }
+    step++
+    releasing = true
+  }
+  return {
+    sample,
+    skip() {
+      if (step >= 3 && step < steps.length && !releasing) step++
+    },
+    status: () => ({
+      step,
+      optional: step >= 3 && !releasing,
+      instruction: warning || (releasing ? '松开按键与扳机，让摇杆回中' : steps[step]?.[1]),
+    }),
+  }
+}
+
+export function layoutFits(layout: Layout | null, pad: Hardware) {
+  const axis = (s: Axis) =>
+    Number.isInteger(s.axis) &&
+    s.axis >= 0 &&
+    s.axis < pad.axes.length &&
+    Number.isFinite(s.center) &&
+    Math.abs(s.center) <= 1 &&
+    Math.abs(s.sign) === 1
+  const button = (b: number) => Number.isInteger(b) && b >= 0 && b < pad.buttons.length
+  const pedal = (p: Pedal) => p && typeof p === 'object' && ('axis' in p ? axis(p) : button(p.button))
+  return !!(
+    layout?.steer &&
+    axis(layout.steer) &&
+    pedal(layout.gas) &&
+    pedal(layout.brake) &&
+    layout.keys &&
+    typeof layout.keys === 'object' &&
+    Object.values(layout.keys).every(button)
+  )
+}

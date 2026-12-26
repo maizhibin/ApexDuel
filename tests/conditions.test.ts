@@ -35,7 +35,7 @@ function run(car: Car, keys: Controls, seconds: number) {
 
 test('driver and AI select tyres for the starting conditions, independently of daylight', () => {
   for (const weather of Object.keys(recommended) as Weather[]) {
-    for (const time of ['night', 'day'] as const) {
+    for (const time of ['night', 'dusk', 'day'] as const) {
       const r = makeRace(circuit, 1, {
         ...defaults,
         mode: 'solo',
@@ -49,7 +49,7 @@ test('driver and AI select tyres for the starting conditions, independently of d
       })
       assert.equal(r.cars[0].kit.tyre, 'drift')
       assert.equal(r.cars[0].lights, false)
-      const expected = time === 'night' || weather === 'rain' || weather === 'snow'
+      const expected = time !== 'day' || weather === 'rain' || weather === 'snow'
       assert.ok(
         r.cars.slice(1).every((c) => c.kit.tyre === recommended[weather] && c.lights === expected),
       )

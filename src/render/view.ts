@@ -79,13 +79,29 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
   light.shadow.bias = -0.00025
   light.shadow.normalBias = 0.017
   light.shadow.radius = 2
-  Object.assign(light.shadow.camera, { left: -9, right: 9, bottom: -9, top: 9, near: 2, far: 43 })
+  Object.assign(light.shadow.camera, { left: -9, right: 9, bottom: -9, top: 9, near: 6, far: 34 })
   light.shadow.camera.updateProjectionMatrix()
   scene.add(light.target)
   const groundShadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(24, 24),
+    new THREE.PlaneGeometry(18, 18),
     new THREE.ShadowMaterial({ opacity: 0.55, color: 0x060a18, depthWrite: false }),
   )
+  // Fade within the light camera's 9 m radius. A low sun can otherwise
+  // leave just the tip of a distant rival's wing shadow on the local plane.
+  groundShadow.material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec2 footprint;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        'footprint=position.xy;\n#include <begin_vertex>',
+      )
+    shader.fragmentShader =
+      'varying vec2 footprint;\n' +
+      shader.fragmentShader.replace(
+        '#include <tonemapping_fragment>',
+        'gl_FragColor.a*=1.-smoothstep(6.4,8.98,length(footprint));\n#include <tonemapping_fragment>',
+      )
+  }
   groundShadow.receiveShadow = true
   groundShadow.renderOrder = 2
   scene.add(groundShadow)
@@ -178,6 +194,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     course.updateRoad(race)
     course.updateCrowd(race.elapsed - race.countdown, !reducedMotion.matches, race.sky)
     if (lighting.update(race) || refresh) {
+      lighting.capture(renderer, race.sky, refresh)
       for (const visual of models) visual.group.visible = false
       groundShadow.visible = false
       env.refresh()
@@ -186,9 +203,9 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     }
     if (!w || !h) return
     syncCars(race)
-    groundShadow.material.opacity = race.sky.night
-      ? 0.24
-      : 0.55 - 0.29 * (race.sky.snow ? 1 : race.sky.rain)
+    const { night, dusk, rain, snow } = race.sky
+    groundShadow.material.opacity = night ? 0.23 : (dusk ? 0.61 : 0.52) * (1 - 0.7 * (snow ? 1 : rain))
+    groundShadow.material.color.setHex(dusk ? 0x100e20 : 0x060a18)
     for (const [id, seat] of interiors.entries()) {
       const car = race.cars[id]
       if (
@@ -314,8 +331,6 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
           rehearsal.updateProjectionMatrix()
           rehearsal.position.set(0, 2.6, 6.8).applyQuaternion(focus.quaternion).add(focus.position)
           rehearsal.lookAt(focus.position)
-          light.target.position.copy(focus.position)
-          light.position.set(-10, 16, 6).add(focus.position)
           light.shadow.needsUpdate = true
           lighting.reflect(renderer, rehearsal, pane, h)
           renderer.render(scene, rehearsal)
@@ -334,12 +349,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
               (car.id >= race.humans || race.phase === 'racing' || mode !== 'chase') &&
               car.finish === null
       }
-      light.target.position
-        .set(0, 0, mode === 'chase' ? 0 : -5)
-        .applyQuaternion(focus.quaternion)
-        .add(focus.position)
-      light.position.set(-10, 16, 6).add(light.target.position)
-      groundShadow.position.copy(light.target.position)
+      groundShadow.position.copy(focus.position)
       groundShadow.position.y += 0.034
       groundShadow.quaternion.copy(focus.quaternion)
       groundShadow.rotateX(-Math.PI / 2)

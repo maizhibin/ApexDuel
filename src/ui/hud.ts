@@ -304,7 +304,9 @@ export function makeHUD() {
         'aria-label',
         `比赛设置，${c.name}，${direction}，${timingRun ? '单圈计时' : `${race.laps} 圈，${rivals} 名 AI`}，${conditions}`,
       )
-      setup.innerHTML = `${mapPath(c).svg}<span>${c.name}</span>${c.reversed ? '<b class="reverse">反向</b>' : ''}<i></i><span>${race.laps} 圈</span>${extra}<span class="weather-icon">${icon(weather === 'clear' && time === 'night' ? 'night' : weather)}${time === 'night' && weather !== 'clear' ? icon('night') : ''}</span><span class="more">${icon('more')}</span>`
+      const symbols =
+        time === 'day' ? icon(weather) : (weather === 'clear' ? '' : icon(weather)) + icon(time)
+      setup.innerHTML = `${mapPath(c).svg}<span>${c.name}</span>${c.reversed ? '<b class="reverse">反向</b>' : ''}<i></i><span>${race.laps} 圈</span>${extra}<span class="weather-icon">${symbols}</span><span class="more">${icon('more')}</span>`
       document.body.dataset.mode = single ? 'solo' : 'duel'
       document.body.toggleAttribute('data-trial', !!timingRun)
       document.body.dataset.ai = String(rivals > 0)

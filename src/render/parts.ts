@@ -410,32 +410,47 @@ export function paints(
 export type Paints = ReturnType<typeof paints>
 
 export function carShadow(spec?: Vehicle) {
-  const map = paintTexture(512, 768, (ctx) => {
-    ctx.scale(512 / 5, 768 / 7.5)
+  // A narrow contact patch under the tyre and a much softer falloff around
+  // the floor and diffuser. Concentric layers keep the same penumbra on
+  // mobile canvases without a blur filter, at a quarter of the old texels.
+  const map = paintTexture(256, 384, (ctx) => {
+    ctx.scale(256 / 5, 384 / 7.5)
     ctx.translate(2.5, 3.75)
-    function shape(
-      x: number,
-      y: number,
-      w: number,
-      h: number,
-      blur: number,
-      opacity: number,
-      round: number,
-    ) {
-      ctx.fillStyle = `rgba(8,11,20,${opacity})`
-      ctx.filter = `blur(${blur}px)`
-      ctx.beginPath()
-      ctx.roundRect(x - w / 2, y - h / 2, w, h, round)
-      ctx.fill()
+    ctx.fillStyle = '#040812'
+    function patch(x: number, z: number, w: number, h: number, spread: number, opacity: number) {
+      let alpha = 0
+      for (let i = 1; i <= 12; i++) {
+        const t = i / 12
+        const border = (1 - t) * spread
+        const target = opacity * t * t * (3 - 2 * t)
+        ctx.globalAlpha = (target - alpha) / (1 - alpha)
+        ctx.beginPath()
+        ctx.roundRect(
+          x - w / 2 - border,
+          z - h / 2 - border,
+          w + border * 2,
+          h + border * 2,
+          border + 0.12,
+        )
+        ctx.fill()
+        alpha = target
+      }
     }
-    shape(0.13, -0.11, 2.04, spec?.length ?? 5.02, 7, 0.29, 0.28)
-    shape(0.14, 1.91, 1.575, 0.73, 5, 0.27, 0.035)
-    shape(-0.015, 0, 1.945, (spec?.length ?? 5.02) * 0.988, 12, 0.75, 0.39)
-    shape(0, 0.63, 1.14, 3.39, 5, 0.78, 0.13)
+    if (spec) {
+      patch(0, 0, spec.width - 0.19, spec.length - 0.31, 0.69, 0.55)
+      patch(0, 0, spec.width - 0.23, spec.length - 0.19, 0.27, 0.88)
+      patch(0, spec.length * 0.5 - 0.17, 1.61, 0.31, 0.22, 0.69)
+    } else {
+      patch(0, 0.34, 1.28, 3.83, 0.58, 0.82)
+      patch(0, -2.12, 1.77, 0.45, 0.28, 0.75)
+      patch(0, 0.58, 0.93, 3.69, 0.23, 0.93)
+    }
     for (const side of [-1, 1]) {
       for (const z of spec ? [-spec.front, spec.rear] : [-1.55, 1.64]) {
-        shape(side * 0.848, z, 0.52, 0.86, 4, 0.83, 0.15)
-        shape(side * 0.848, z, 0.448, 0.43, 4, 0.965, 0.12)
+        const x = side * (spec ? spec.width * 0.5 - 0.183 : z < 0 ? 0.863 : 0.833)
+        const width = spec ? 0.33 : z < 0 ? 0.353 : 0.46
+        patch(x, z, width, 0.5, 0.35, 0.76)
+        patch(x, z, width, 0.23, 0.11, 0.977)
       }
     }
   })

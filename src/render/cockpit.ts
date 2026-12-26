@@ -4,6 +4,7 @@ import type { Car, Race } from '../game/race.ts'
 import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
 import { closedCabin } from './dashboard.ts'
+import { lightDirection } from './daylight.ts'
 import { castCarShadows } from './finish.ts'
 import { openCabin } from './formula-seat.ts'
 import { disposeGroup, type XYZ } from './graphics.ts'
@@ -101,6 +102,7 @@ export function cockpit(
     placement.width = anchor.offsetWidth / h
   }
 
+  const inverse = new THREE.Quaternion()
   function update(
     cam: THREE.PerspectiveCamera,
     car: Car,
@@ -138,15 +140,18 @@ export function cockpit(
     project(lens, aspect, 0.86)
     lens.rotation.set(-tilt * 0.54, -glance, -0.54 * lateral, 'YXZ')
     lens.position.set(-lateral * 0.5, -bob, tilt * 0.55)
-    sun.position.set(-5, 8, 3).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -yaw)
-    const { night, rain, snow } = race.sky
+    sun.position
+      .copy(lightDirection(race.sky))
+      .multiplyScalar(10)
+      .applyQuaternion(inverse.copy(root.quaternion).invert())
+    const { night, dusk, rain, snow } = race.sky
     const clouds = snow ? 1 : rain
     sun.intensity = night ? 0.32 : (gt ? 2.5 : 2.55) * (1 - 0.65 * clouds)
-    sun.color.setHex(night ? 0x82abff : 0xfff6e7)
-    fill.intensity = night ? 0.28 : 0.72
-    fill.color.setHex(night ? 0x62bdff : 0xddefff)
-    interiorLight.intensity = (gt ? 0.63 : 1.12) * (night ? 0.36 : 1 + 0.26 * clouds)
-    room.environmentIntensity = night ? 0.85 : 1
+    sun.color.setHex(night ? 0x82abff : dusk ? 0xffb36b : 0xfff6e7)
+    fill.intensity = night ? 0.34 : dusk ? 0.58 : 0.72
+    fill.color.setHex(night ? 0x95c2fa : dusk ? 0xaecaff : 0xddefff)
+    interiorLight.intensity = (gt ? 0.63 : 1.12) * (night ? 0.41 : dusk ? 0.8 : 1 + 0.26 * clouds)
+    room.environmentIntensity = night ? 0.9 : 1
     room.environmentRotation.y = -yaw
     const scale = Math.min(1, aspect / 0.85)
     hands.scale.set(scale, scale, 1)

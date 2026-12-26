@@ -450,6 +450,7 @@ function treeLine(
   map.anisotropy = 4
   // A hard cutout avoids bright sample-coverage fringes along dark treetops.
   const foliage = solid(map, { alphaTest: 0.52 })
+  foliage.name = 'canopy'
   const shade = solid(
     paintTexture(128, 128, (ctx) => {
       const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)

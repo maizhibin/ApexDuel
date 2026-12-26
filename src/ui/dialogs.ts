@@ -1,7 +1,7 @@
 import { clamp } from '../game/circuit.ts'
 import type { measureSetup } from '../game/garage.ts'
 import { driverName, formatTime, grace, type Player, type Race, standings } from '../game/race.ts'
-import { lampNames, timeNames, weatherNames } from '../game/setup.ts'
+import { lampNames, type TimeOfDay, timeNames, type Weather, weatherNames } from '../game/setup.ts'
 import {
   difficulties,
   editions,
@@ -37,6 +37,12 @@ function settings(race: Race, enabled: boolean) {
   const { rules, circuit, laps } = race
   const solo = rules.mode === 'solo'
   const opponents = solo ? rules.opponents : rules.duelOpponents
+  const symbol = (name: string, value: string) => {
+    if (name === 'weather') return icon(value as Weather)
+    if (name !== 'time') return ''
+    const time = value as TimeOfDay
+    return icon(time === 'day' ? 'clear' : time)
+  }
   const field = (
     name: 'laps' | 'opponents' | 'difficulty' | 'time' | 'weather',
     label: string,
@@ -48,7 +54,7 @@ function settings(race: Race, enabled: boolean) {
     )
       .map(
         ([value, text]) =>
-          `<label><input type="radio" name="${name}" value="${value}" ${value === String(selected) ? 'checked' : ''}>${name === 'weather' || name === 'time' ? icon(value === 'day' ? 'clear' : (value as keyof typeof weatherNames | 'night')) : ''}${text}</label>`,
+          `<label><input type="radio" name="${name}" value="${value}" ${value === String(selected) ? 'checked' : ''}>${symbol(name, value)}${text}</label>`,
       )
       .join('')}</div></fieldset>`
   return `${closeBtn}<div class="settings-heading">${title('比赛设置')}${directionPanel(circuit)}</div>
@@ -149,7 +155,7 @@ function guide(race: Race) {
    <p>${touch ? '点视角按钮' : `点视角按钮或按 ${solo ? 'C' : 'C（P1）或 M（P2）'}`}，依次切换跟车、车内、前车窗和前保险杠视角。${touch ? '' : '按住 Shift 可反向切换。'}</p>
    <p>${touch ? '点顶部暂停键，在暂停菜单里开关最佳路线引导线。' : '按 L 或点顶部「引导线」开关最佳路线。'}看车前的箭头，绿色表示速度合适，黄色提示收油，红色提示刹车。双人分屏按各自车速变色。</p>
    <p>点赛道名选正向或反向、天气和时段，点车名选车、换涂装或调整轮胎。自动选胎按发车预报决定，阵雨停后路面会逐渐变干。</p>
-   <p>${touch ? '点车灯图标' : solo ? '按 H' : '按 H（P1）或 J（P2）'}开关头灯，暂停时可改回自动。最低巡航速度在踩油门后生效，刹车可解除。</p>
+   <p>黄昏、夜晚和雨雪天会自动开灯。${touch ? '点车灯图标' : solo ? '按 H' : '按 H（P1）或 J（P2）'}开关头灯，暂停时可改回自动。最低巡航速度在踩油门后生效，刹车可解除。</p>
    ${
      race.trial
        ? `<p><b>单圈计时</b>　全程分为三段。与个人最快圈相比，绿色负数代表领先，红色正数代表落后。全程不冲出赛道，可获得「干净单圈」。</p>

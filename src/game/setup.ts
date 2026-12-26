@@ -58,11 +58,24 @@ export type Setup = {
   pattern?: number
   tyre: Tyre | 'auto'
   lamps: Lamps
+  abs: boolean
+  tcs: boolean
   maximum: number
   minimum: number
   lock: number
 }
-export const factory = (): Setup => ({ tyre: 'auto', lamps: 'auto', maximum: 0, minimum: 0, lock: 32 })
+export const factory = (): Setup => ({
+  tyre: 'auto',
+  lamps: 'auto',
+  abs: true,
+  tcs: true,
+  maximum: 0,
+  minimum: 0,
+  lock: 32,
+})
+export function assistLabel({ abs, tcs }: Pick<Setup, 'abs' | 'tcs'>) {
+  return abs && tcs ? '' : `ABS ${abs ? '开' : '关'} · TCS ${tcs ? '开' : '关'}`
+}
 export const recommended: Record<Weather, Tyre> = {
   clear: 'slick',
   rain: 'wet',
@@ -128,5 +141,13 @@ export function equipment(base: Vehicle, setup: Setup, weather: Weather) {
     }
     return profiles[step]
   }
-  return { tyre, limit, cruise: min / 3.6, lock: (lock * Math.PI) / 180, profile }
+  return {
+    tyre,
+    limit,
+    cruise: min / 3.6,
+    lock: (lock * Math.PI) / 180,
+    abs: setup.abs !== false,
+    tcs: setup.tcs !== false,
+    profile,
+  }
 }

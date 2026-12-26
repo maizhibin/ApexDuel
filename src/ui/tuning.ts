@@ -59,6 +59,8 @@ export function loadSettings(): Grid {
         pattern: patternFor(id, value.pattern),
         tyre: value.tyre,
         lamps: value.lamps,
+        abs: value.abs !== false,
+        tcs: value.tcs !== false,
         minimum: min,
         maximum: value.maximum ? max : 0,
         lock,
@@ -122,6 +124,15 @@ export function tuningPanel(weather: Weather) {
         .join('')}
     </fieldset>
     <div class="tyre-info" aria-live="polite"></div>
+    <fieldset class="driving-aids" aria-label="驾驶辅助">
+      <label><b>ABS</b><span>防抱死</span>
+        <input type="checkbox" role="switch" name="abs" aria-label="ABS 防抱死" aria-describedby="assist-note">
+      </label>
+      <label><b>TCS</b><span>牵引力</span>
+        <input type="checkbox" role="switch" name="tcs" aria-label="TCS 牵引力控制" aria-describedby="assist-note">
+      </label>
+      <small id="assist-note" aria-live="polite"></small>
+    </fieldset>
     <fieldset class="lamps" aria-label="头灯模式"><legend>${icon('lamp')}头灯</legend>${Object.entries(
       lampNames,
     )
@@ -143,6 +154,15 @@ export function updateTuning(model: Model, weather: Weather, setup: Setup) {
   for (const input of tune.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
     input.checked = input.value === (input.name === 'lamps' ? setup.lamps : setup.tyre)
   }
+  for (const input of tune.querySelectorAll<HTMLInputElement>('.driving-aids input'))
+    input.checked = input.name === 'abs' ? setup.abs : setup.tcs
+  el('assist-note').textContent = setup.abs
+    ? setup.tcs
+      ? '重刹保持转向，出弯抑制空转。'
+      : '出弯逐渐给油，避免后轮空转。'
+    : setup.tcs
+      ? '车轮抱死时，稍松刹车恢复转向。'
+      : '抱死松刹车，后轮空转时收油。'
   const tyre = compounds[chooseTyre(setup.tyre, weather)]
   const hint = tune.querySelector('.tyre-info')
   if (hint) hint.textContent = (setup.tyre === 'auto' ? `${tyre.name} · ` : '') + tyre.hint

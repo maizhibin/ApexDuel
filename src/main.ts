@@ -459,6 +459,11 @@ async function run() {
     if (cmd === 'tuning' || cmd === 'models' || cmd === 'appearance') {
       changeSection(cmd)
       preview(false)
+      // On wide screens the preview separates the tab from its controls.
+      if (cmd === 'tuning' && document.body.hasAttribute('data-pad-nav'))
+        dialog
+          .querySelector<HTMLInputElement>('#tuning .rubber :checked')
+          ?.focus({ preventScroll: true })
     }
     if (cmd === 'reset') {
       draft = { ...factory(), paint: draft.paint, pattern: draft.pattern }
@@ -479,13 +484,17 @@ async function run() {
       case 'lamps':
         draft.lamps = target.value as Lamps
         break
+      case 'abs':
+      case 'tcs':
+        draft[target.name] = target.checked
+        break
       case 'maximum':
       case 'minimum':
       case 'lock':
         draft[target.name] = target.valueAsNumber
         break
     }
-    preview(['vehicle', 'tyre', 'maximum'].includes(target.name))
+    preview(['vehicle', 'tyre', 'maximum', 'abs', 'tcs'].includes(target.name))
   })
   dialog.addEventListener('change', (event) => {
     const target = event.target

@@ -199,7 +199,7 @@ body[data-touch][data-status]:not([data-status="finished"]) .player:where([data-
     bottom: calc(var(--pad-bottom) + var(--stick) + 8px);
   }
   [data-touch] .player:not([data-view="cockpit"]) .feedback {
-    bottom: calc(var(--pad-bottom) + var(--stick) + 9cqh);
+    bottom: calc(var(--pad-bottom) + var(--stick) + max(50px, 9cqh));
   }
   [data-touch][data-mode="solo"] #start {
     bottom: calc(var(--footroom) + clamp(74px, 28vw, 158px) + 14px);

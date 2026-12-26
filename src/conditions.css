@@ -61,6 +61,12 @@
   padding-left: 8px;
   border-left: 1px solid #ffffff35;
 }
+.aid-badge:not(:empty) {
+  margin-left: 8px;
+  color: #ffcf90;
+  transform: skewX(8deg);
+  white-space: nowrap;
+}
 .light-toggle {
   pointer-events: auto;
   align-self: stretch;
@@ -249,6 +255,75 @@ dialog:has(.tuning) {
 }
 #tuning fieldset {
   margin: 0;
+}
+.feedback.assist {
+  color: #7bedc3;
+  font-size: clamp(12px, 1.05vw, 17px);
+  border-left: 3px solid currentColor;
+}
+.feedback.assist.warning {
+  color: #ffbb74;
+}
+.driving-aids {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding-bottom: var(--gap);
+}
+#tuning .driving-aids label {
+  height: var(--row);
+  color: #dfe6f1;
+  border-radius: 6px;
+  border-color: #ffffff24;
+  background: #ffffff08;
+  padding: 0 9px;
+  gap: 5px;
+  font-size: 0.92em;
+}
+#tuning .driving-aids label:where(:hover) {
+  border-color: #ffffff91;
+}
+.driving-aids b {
+  font: 800 1.18em var(--display);
+  color: white;
+}
+.driving-aids input {
+  position: relative;
+  opacity: 1;
+  pointer-events: auto;
+  appearance: none;
+  background: #495469;
+  width: 2.35em;
+  height: 1.36em;
+  margin: 0 0 0 auto;
+  border: none;
+  padding: 0;
+  border-radius: 1em;
+  font-size: inherit;
+  cursor: pointer;
+}
+.driving-aids input::before {
+  content: "";
+  position: absolute;
+  top: 0.18em;
+  left: 0.18em;
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  background: #f3f6fc;
+}
+.driving-aids input:checked {
+  background: var(--yellow);
+}
+.driving-aids input:checked::before {
+  left: 1.17em;
+  background: #10131c;
+}
+#assist-note {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: #bdc6da;
+  line-height: 1.3;
 }
 .tune-heading {
   gap: 12px;
@@ -482,7 +557,7 @@ dialog:has(.tuning) {
 @media (max-width: 660px) and (orientation: portrait) {
   .tuning .exhibition {
     min-height: 0;
-    height: clamp(130px, 100dvh - 607px, 274px);
+    height: clamp(119px, 100dvh - 671px, 260px);
   }
   .tuning .workshop {
     gap: 10px;
@@ -526,7 +601,7 @@ dialog:has(.tuning) {
     font-size: 12px;
   }
 }
-@media (max-height: 680px) and (orientation: portrait) {
+@media (max-width: 660px) and (max-height: 780px) and (orientation: portrait) {
   dialog[data-mode="garage"]:has(.tuning) {
     padding: 10px 12px;
     max-height: calc(100dvh - 10px);
@@ -534,7 +609,6 @@ dialog:has(.tuning) {
   dialog:has(.tuning) .garage-title {
     margin-bottom: 8px;
   }
-  #garage-options.tuning #performance,
   .tuning #vehicle-info p,
   .tuning .drag-hint {
     display: none;
@@ -549,19 +623,37 @@ dialog:has(.tuning) {
     font-size: 14px;
   }
   .tuning .exhibition {
-    height: clamp(128px, 100dvh - 450px, 215px);
+    height: clamp(99px, 100dvh - 595px, 151px);
+  }
+  .driving-aids {
+    row-gap: 3px;
   }
   .tyre-info {
     margin: 5px 0;
   }
   #tuning {
-    --row: 28px;
+    --row: clamp(28px, 4.1dvh, 32px);
     --gap: 5px;
+  }
+}
+@media (max-height: 680px) and (orientation: portrait) {
+  #garage-options.tuning #performance {
+    display: none;
+  }
+  .tuning .exhibition {
+    height: clamp(70px, 100dvh - 505px, 166px);
   }
 }
 @media (orientation: portrait) and (max-height: 558px) {
   .tuning .exhibition {
-    height: clamp(82px, 100dvh - 400px, 128px);
+    height: clamp(70px, 100dvh - 411px, 128px);
+  }
+  .tuning .workshop {
+    gap: 6px;
+  }
+  #tuning #assist-note,
+  #cruise-note {
+    display: none;
   }
   #tuning {
     --row: 25px;
@@ -699,8 +791,10 @@ dialog:has(.tuning) {
     margin-top: 1px;
   }
   .tuning .workshop {
-    grid-template-columns: 246px 1fr;
-    gap: 10px;
+    --controls-width: 246px;
+    --controls-gap: 10px;
+    grid-template-columns: var(--controls-width) 1fr;
+    gap: var(--controls-gap);
   }
   dialog[data-mode="garage"]:has(.tuning) {
     padding: 8px 12px;
@@ -742,6 +836,48 @@ dialog:has(.tuning) {
   }
   #garage-options.tuning footer {
     margin-top: 4px;
+  }
+}
+/* Short landscape displays have room below the preview, not the sliders. */
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 460px) {
+  .tuning .workshop {
+    position: relative;
+  }
+  .tuning .exhibition {
+    height: calc(100% - 62px);
+  }
+  #tuning .driving-aids {
+    position: absolute;
+    bottom: 0;
+    left: calc(var(--controls-width) + var(--controls-gap));
+    right: 0;
+    gap: 4px 6px;
+    padding: 0;
+  }
+  #tuning .driving-aids label {
+    height: 32px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  #assist-note {
+    font-size: 11px;
+    text-align: center;
+  }
+}
+@media (orientation: landscape) and (max-width: 555px) and (max-height: 460px) {
+  .driving-aids span {
+    display: none;
+  }
+  #tuning .driving-aids label {
+    padding-inline: 5px;
+  }
+  #assist-note {
+    font-size: 10px;
+  }
+}
+@media (orientation: landscape) and (max-height: 310px) {
+  #tuning .tyre-info {
+    display: none;
   }
 }
 @media (orientation: landscape) and (max-width: 539px) {

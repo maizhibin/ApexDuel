@@ -90,6 +90,7 @@ export function keySet(id: Player, clickable = true) {
   })
   if (!clickable) return `<div class="keys">${buttons.join('')}</div>`
   return `<div class="keys" data-id="${id}">
+    <button type="button" class="pad-hint" aria-label="P${id + 1} 操控设置" aria-haspopup="dialog">${icon('pad')}<span></span><b>LT</b>刹车<b>RT</b>油门</button>
     <div class="joystick" role="slider" tabindex="-1" aria-label="P${id + 1} 转向摇杆" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
       <span>${icon('wheel')}</span>
     </div>
@@ -121,6 +122,7 @@ function playerPanel(id: Player) {
     <div class="speedo">
       <div class="readout"><b class="speed">0</b><span class="unit">KM/H</span><strong class="gear">N</strong></div>
       <div class="revs">${'<i></i>'.repeat(20)}</div>
+      <div class="pedal-meter" aria-hidden="true"><b>LT</b><i></i><i></i><b>RT</b></div>
     </div>
     ${keySet(id)}
     <div class="feedback" hidden></div>
@@ -133,8 +135,8 @@ export function setCamera(id: Player, mode: CameraMode) {
   const next = nextCamera(mode)
   const to = cameraNames[next]
   el(`panel-${id}`).dataset.view = mode
-  button.innerHTML = `${icon(next === 'cockpit' ? 'wheel' : next)}<span>${to}${to.length < 3 ? '<b>视角</b>' : ''}</span><kbd>${key}</kbd>`
-  button.title = `P${id + 1} 切换至${to}视角 (${key}) · 当前${cameraNames[mode]}`
+  button.innerHTML = `${icon(next === 'cockpit' ? 'wheel' : next)}<span>${to}${to.length < 3 ? '<b>视角</b>' : ''}</span><kbd>${el(`panel-${id}`).dataset.input === 'pad' ? 'Y' : key}</kbd>`
+  button.title = `P${id + 1} 切换至${to}视角 (${key} / 手柄 Y) · 当前${cameraNames[mode]}`
   button.setAttribute('aria-keyshortcuts', key)
   button.setAttribute('aria-label', button.title)
 }
@@ -159,6 +161,8 @@ function playerNodes(id: Player) {
     turn: find('.turn'),
     cue: 'clear' as Cue,
     bars: [...panel.querySelectorAll('.revs i')],
+    meter: find('.pedal-meter'),
+    pedal: 0,
   }
 }
 type Panel = ReturnType<typeof playerNodes>
@@ -174,6 +178,16 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
   panel.panel.classList.toggle('cornering', Math.abs(car.rack) > 0.014)
   text(panel.speed, String(kmh))
   text(panel.gear, selected)
+  if (panel.panel.dataset.input === 'pad') {
+    const pedal = car.finish === null ? Math.round(car.pedal * 100) : 0
+    if (panel.pedal !== pedal) {
+      panel.pedal = pedal
+      panel.meter.style.setProperty('--brake', String(Math.max(-pedal, 0) / 100))
+      panel.meter.style.setProperty('--gas', String(Math.max(pedal, 0) / 100))
+    }
+    panel.meter.classList.toggle('abs', pedal < 0 && car.abs > 0.1)
+    panel.meter.classList.toggle('tc', pedal > 0 && car.tc > 0.12)
+  }
   if (panel.toggle.getAttribute('aria-pressed') !== String(car.lights)) {
     panel.lamps.hidden = !car.lights
     panel.toggle.setAttribute('aria-pressed', String(car.lights))
@@ -249,9 +263,10 @@ export function makeHUD() {
     duel = el('duel')
   solo.innerHTML = `${icon('solo')}<span>单人 AI</span>`
   duel.innerHTML = `${icon('duel')}<span>双人分屏</span>`
-  el('help').innerHTML = `${icon('keyboard')}<span>操作说明</span>`
+  el('help').innerHTML = icon('question')
+  el('inputs').innerHTML = `${icon('pad')}<span>操控</span>`
   const panels = [playerNodes(0), playerNodes(1)]
-  start.innerHTML = `${icon('race')}<span>开始比赛</span><kbd>SPACE</kbd>`
+  start.innerHTML = `${icon('race')}<span>开始比赛</span><kbd>SPACE</kbd><b class="start-pad">A</b>`
   pause.innerHTML = icon('pause')
   let last: Race | undefined
   let previous = ''

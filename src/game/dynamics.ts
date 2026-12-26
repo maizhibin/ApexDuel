@@ -43,6 +43,22 @@ function tyre(slipAngle: number, limit: number, drive: number, stiffness: number
   return available * Math.tanh((slipAngle * stiffness) / available)
 }
 
+// The stick already supplies intermediate angles. Filter it at the simulation
+// rate, not the display rate. Keep full lock, with finer corrections at speed
+// and a quicker path back through centre when catching the rear.
+function steer(car: Car, axis: number, pad: boolean, dt: number) {
+  const response = car.spec.response
+  if (!pad) return smooth(car.steer, axis, response * (axis === 0 ? 1.75 : 1), dt)
+  const speed = Math.abs(car.speed)
+  const fast = clamp((speed - 12) / 46, 0, 1)
+  const opposite = axis * car.steer < 0
+  const catching = axis * car.slip > 0 && Math.abs(car.slip) > Math.max(1.2, speed * 0.045)
+  const target = catching ? axis : axis * (1 - fast * 0.34 * (1 - Math.abs(axis)))
+  const rate =
+    opposite || catching ? 3.4 : Math.abs(target) < Math.abs(car.steer) ? 2.8 : 2.1 - fast * 0.56
+  return smooth(car.steer, target, response * rate, dt)
+}
+
 export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const s = car.spec
   const sin = Math.sin(car.yaw),
@@ -53,7 +69,13 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const dirt = (frontDirt + rearDirt) * 0.5
   const edge = Math.abs(car.offset) > asphaltEdge - 0.62 && Math.abs(car.offset) < asphaltEdge + 1.35
   const axis = clamp(input.axis ?? Number(input.right) - Number(input.left), -1, 1)
-  const pedal = clamp(input.pedal ?? (input.brake ? -1 : Number(input.gas)), -1, 1)
+  const pressure = clamp(input.pedal ?? (input.brake ? -1 : Number(input.gas)), -1, 1)
+  // Damp trigger steps without carrying throttle over into braking or a release.
+  const from = car.pedal * pressure > 0 ? car.pedal : 0
+  const pedal = input.pad ? smooth(from, pressure, pressure < 0 ? 64 : 42, dt) : pressure
+  car.pedal = pedal
+  car.reverseHold =
+    input.pad && !input.blockReverse && car.speed === 0 && pressure < -0.18 ? car.reverseHold + dt : 0
   const brake = pedal < 0
   const v = car.speed,
     speed = Math.abs(v)
@@ -66,7 +88,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const maintain = pedal === 0 && car.cruising && v > 0 && v < cruise + 0.35
   const throttle = maintain ? clamp((cruise - v) * 0.36 + 0.08, 0, 0.78) : Math.max(0, pedal)
   car.throttle = throttle
-  car.steer = smooth(car.steer, axis, s.response * (axis === 0 ? 1.75 : 1), dt)
+  car.steer = steer(car, axis, !!input.pad, dt)
   car.braking = brake && v > 0.1
   car.jolt = Math.max(0, car.jolt - 3.3 * dt)
   car.shift = Math.max(0, car.shift - dt)
@@ -81,12 +103,13 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const wheelbase = s.front + s.rear
   const a = wheelbase * (1 - s.frontWeight)
   const b = wheelbase * s.frontWeight
-  const normal = tyreGrip(s, squared)
-  const transfer = clamp(
-    (car.accel * (specFormula ? 0.245 : 0.385)) / (wheelbase * (9.81 + s.aero * squared * 0.73)),
-    -0.18,
-    0.16,
-  )
+  const height = specFormula ? 0.245 : 0.385
+  const vertical = 9.81 + s.aero * squared * 0.73
+  const transfer = clamp((car.accel * height) / (wheelbase * vertical), -0.18, 0.16)
+  // Outside tyres gain less grip than the unloaded inside tyres lose. Use
+  // filtered lateral acceleration for roll, including the effect of downforce.
+  const roll = clamp((2 * car.lateral * height) / (s.width * 0.804 * vertical), -1, 1)
+  const normal = tyreGrip(s, squared) * (1 - 0.065 * roll ** 2)
   const frontLoad = clamp(s.frontWeight - transfer, 0.25, 0.75)
   const frontLimit = normal * frontLoad * (1 - 0.68 * frontDirt)
   const drift = compound === 'drift' ? throttle * clamp(speed / 16, 0, 1) : 0
@@ -112,11 +135,16 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const slope = slopeAcceleration(section.grade) * cos * clamp(speed / 1.5, 0, 1)
   let fxFront = 0,
     fxRear = 0
+  car.abs = 0
+  car.tc = 0
   if (braking) {
-    // ABS leaves some cornering authority even under full keyboard braking.
-    const target = Math.min(brakeForce(s, squared) * Math.abs(pedal), normal * 0.946)
+    // Scale pressure over the whole usable stroke, even on snow. ABS leaves
+    // some steering authority at the limit and reports intervention to the pad.
+    const brakes = brakeForce(s, squared)
+    const target = Math.min(brakes, normal * 0.946) * Math.abs(pedal)
     fxFront = -dir * Math.min(target * frontLoad, frontLimit * 0.95)
     fxRear = -dir * Math.min(target * (1 - frontLoad), rearLimit * 0.94)
+    car.abs = clamp(((brakes * Math.abs(pedal) - normal * (0.946 - dirt * 0.68)) / normal) * 4, 0, 1)
   } else {
     const requested = maintain
       ? clamp((cruise - v) * 3 + resistance + slope, 0, engine * 0.78)
@@ -129,6 +157,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
       -rearLimit * 0.84,
       rearLimit * (0.96 - (0.36 - 0.29 * drift) * tc) * traction,
     )
+    car.tc = clamp((requested - fxRear) / Math.max(1, rearLimit), 0, 1)
     if (maintain) car.throttle = fxRear / engine
   }
   const scale = 1 / (1 - car.offset * section.bend)
@@ -175,14 +204,17 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
     car.slip = smooth(car.slip, b * car.yawRate, blend * 35, dt)
   }
   car.yaw = clamp(car.yaw + (car.yawRate - roadTurn) * dt, -0.5, 0.5)
-  const drag = resistance + (pedal === 0 && !maintain ? 2.4 : 0)
+  // Lift-off engine braking must not disappear the instant a trigger moves.
+  const overrun = maintain ? 0 : 2.4 * clamp(speed / 5, 0, 1) * (1 - Math.abs(pedal))
+  const drag = resistance + overrun
   const scrub =
     Math.abs(fyFront * Math.sin(car.rack)) * clamp(squared / 196, 0, 1) + 0.13 * Math.abs(car.slip)
   const longitudinal = fxFront + fxRear - dir * (scrub + drag) - slope
   let next = v + longitudinal * dt
-  if ((pedal === 0 || braking) && next * v <= 0) next = 0
-  if (!v && pedal < 0) next = fxRear * dt
-  if (!v && pedal === 0) next = 0
+  // A feathered throttle that cannot overcome rolling resistance is still
+  // a forward command. It must never roll the drivetrain into reverse.
+  if (next * v < 0 || (!v && pedal >= 0 && next < 0)) next = 0
+  if (!v && pedal < 0) next = input.pad && car.reverseHold < 0.32 ? 0 : fxRear * dt
   car.speed = clamp(next, -12, car.kit.limit)
   car.accel = smooth(car.accel, (car.speed - v) / dt, 14, dt)
   car.lateral = smooth(car.lateral, lateral, 10, dt)

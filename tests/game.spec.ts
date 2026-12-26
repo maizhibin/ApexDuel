@@ -7,6 +7,9 @@ const status = (page: Page, phase: string) =>
   expect(page.locator('body')).toHaveAttribute('data-status', phase, { timeout: 10000 })
 const speed = (page: Page, id: number) => page.locator(`.p${id} .speed`).innerText().then(Number)
 async function load(page: Page, url = '/') {
+  // A physical gamepad being used in another browser can otherwise start a
+  // race in headless Chromium. These cases exercise keys and touch only.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }))
   await page.goto(url)
   await status(page, 'grid')
   await expect(page.locator('.player')).toHaveCount(2)

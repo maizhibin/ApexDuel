@@ -7,8 +7,10 @@ import './touch.css'
 import './trailer.css'
 import './garage.css'
 import './layouts.css'
+import './inputs.css'
 import { type CameraMode, isCamera, nextCamera } from './game/camera.ts'
 import { type Circuit, circuitFor, circuits } from './game/circuit.ts'
+import type { Command } from './game/gamepad.ts'
 import { measureSetup } from './game/garage.ts'
 import { paintFor, patternFor } from './game/livery.ts'
 import { makeRace, type Player, stepRace, timeStep } from './game/race.ts'
@@ -20,9 +22,12 @@ import { makeView } from './render/view.ts'
 import { changeSection, updateFinish } from './ui/appearance.ts'
 import { controls } from './ui/controls.ts'
 import { type Modal, renderDialog, vehicleInfo } from './ui/dialogs.ts'
+import { gamepads } from './ui/gamepads.ts'
 import { el, makeHUD, setCamera, setIcon } from './ui/hud.ts'
 import { icon } from './ui/icons.ts'
+import { inputPanel } from './ui/input-panel.ts'
 import { showLayouts } from './ui/layouts.ts'
+import { padNavigation } from './ui/pad-nav.ts'
 import { playTrailer } from './ui/trailer.ts'
 import { forecast, loadSettings, saveSettings, updateTuning } from './ui/tuning.ts'
 
@@ -100,10 +105,28 @@ async function run() {
   }
   await document.fonts.load('italic 900 24px Barlow')
   const view = await makeView(canvas, race.circuit, [el('mirror-0'), el('mirror-1')])
-  const { keys, release } = controls(
-    () => !modal && race.phase !== 'finished',
-    () => race.rules.mode === 'solo',
-  )
+  const driving = () => !modal && race.phase !== 'finished'
+  const inputs = controls(driving, () => race.humans === 1)
+  const { keys } = inputs
+  const navigate = padNavigation(dialog, el('start'))
+  const pads = gamepads(inputs, {
+    race: () => race,
+    driving,
+    command: padCommand,
+    disconnect(id) {
+      if (!modal && (race.phase === 'racing' || race.phase === 'countdown')) {
+        openMenu('pause')
+        const notice = el('lost-pad')
+        notice.textContent = `P${id + 1} 的手柄已断开。重新连接后按键唤醒，或在操控设置切换设备。`
+        notice.hidden = false
+      }
+    },
+  })
+  let updatePanel: (() => void) | undefined
+  function release() {
+    inputs.release()
+    pads.release()
+  }
   document.addEventListener('fullscreenchange', syncTools)
   homeScreen.addEventListener('change', syncTools)
   syncTools()
@@ -143,14 +166,18 @@ async function run() {
       view.draw(grid, views, guide, true)
     })
   }
-  function openMenu(name: Modal) {
+  function openMenu(name: Modal, driver: Player = 0) {
     cancelAnimationFrame(frame)
-    returnToPause = (name === 'help' || name === 'fullscreen') && modal === 'pause'
+    returnToPause = (name === 'help' || name === 'fullscreen' || name === 'inputs') && modal === 'pause'
     modal = name
     release()
     audio.update(race, true, views)
     dialog.dataset.mode = name
     dialog.innerHTML = renderDialog(name, race, slot, guide)
+    updatePanel =
+      name === 'inputs'
+        ? inputPanel(el('input-config'), inputs, pads, race.humans === 1, driver)
+        : undefined
     if (name === 'pause') syncTools()
     if (!dialog.open) dialog.showModal()
     if (name === 'garage') {
@@ -181,6 +208,8 @@ async function run() {
       return
     }
     const wasTrailer = modal === 'trailer'
+    if (modal === 'inputs') pads.release()
+    updatePanel = undefined
     stopTrailer?.()
     stopTrailer = undefined
     modal = null
@@ -208,6 +237,7 @@ async function run() {
     canvas.focus({ preventScroll: true })
     race = makeRace(circuit, laps, rules)
     race.phase = phase
+    pads.assign()
     accumulator = 0
     render()
     previous = performance.now()
@@ -223,6 +253,38 @@ async function run() {
   function pauseOnLeave() {
     release()
     if (!modal && (race.phase === 'racing' || race.phase === 'countdown')) openMenu('pause')
+  }
+  function padCommand(id: Player, command: Command) {
+    if (command === 'menu') {
+      if (modal === 'setup' || modal === 'garage') dialog.querySelector('form')?.requestSubmit()
+      else if (modal === 'inputs') closeMenu()
+      else toggle()
+      return
+    }
+    if (command === 'back') {
+      if (modal) closeMenu()
+      else if (race.phase === 'grid') el('start').focus()
+      return
+    }
+    if (command === 'devices') {
+      if (modal === 'inputs') closeMenu()
+      else if (!modal || modal === 'pause') openMenu('inputs', id)
+      return
+    }
+    if (!modal) {
+      if (command === 'camera' || command === 'previous') switchCamera(id, command === 'previous')
+      if (command === 'lights') setLights(id, race.cars[id].lights ? 'off' : 'on')
+      if (command === 'guide') toggleGuide()
+      if (race.phase !== 'grid') return
+    }
+    if (
+      command === 'confirm' ||
+      command === 'left' ||
+      command === 'right' ||
+      command === 'up' ||
+      command === 'down'
+    )
+      navigate(command)
   }
   setup.onclick = () => openMenu('setup')
   // A portable file never depends on the website or its sibling media.
@@ -289,7 +351,10 @@ async function run() {
       slot = id
       openMenu('garage')
     }
+    const hint = el(`panel-${id}`).querySelector<HTMLButtonElement>('.pad-hint')
+    if (hint) hint.onclick = () => openMenu('inputs', id)
   }
+  el('inputs').onclick = () => openMenu('inputs')
   el('help').onclick = () => openMenu('help')
   el('pause').onclick = toggle
   el('start').onclick = toggle
@@ -303,6 +368,7 @@ async function run() {
     if (cmd === 'start') prepare('countdown')
     if (cmd === 'grid') prepare('grid')
     if (cmd === 'help') openMenu('help')
+    if (cmd === 'inputs') openMenu('inputs')
     if (cmd === 'f1' || cmd === 'original' || cmd === 'ring') showLayouts(cmd)
     if (cmd === 'tuning' || cmd === 'models' || cmd === 'appearance') {
       changeSection(cmd)
@@ -379,6 +445,8 @@ async function run() {
 
   window.addEventListener('keydown', (event) => {
     if (event.metaKey || event.altKey || event.ctrlKey) return
+    if (!event.repeat && !event.isComposing && event.code === 'KeyI' && (!modal || modal === 'pause'))
+      openMenu('inputs')
     if (!event.repeat && !event.isComposing && event.code === 'KeyL') toggleGuide()
     if (
       !modal &&
@@ -415,6 +483,16 @@ async function run() {
 
   render()
   warmCameras()
+  // Static screens don't redraw the 3D scene. Keep the menus usable by
+  // controller, and sample just before physics on live racing frames.
+  function menuFrame(now: number) {
+    if (modal || race.phase === 'grid') {
+      pads.poll(now)
+      updatePanel?.()
+    }
+    requestAnimationFrame(menuFrame)
+  }
+  requestAnimationFrame(menuFrame)
   // Prime the separate studio in the background only when waiting on the
   // starting grid. Racing and the standalone build don't depend on priming.
   window.requestIdleCallback?.(() => {
@@ -425,6 +503,8 @@ async function run() {
   })
   function loop(now: number) {
     if (modal || race.phase === 'grid') return
+    pads.poll(now)
+    if (modal) return
     const delta = Math.max(0, (now - previous) / 1000)
     previous = now
     accumulator += Math.min(delta, 0.25)
@@ -432,6 +512,7 @@ async function run() {
       stepRace(race, keys)
       accumulator -= timeStep
     }
+    pads.road(now)
     render()
     if (race.phase === 'finished') openMenu('result')
     else frame = requestAnimationFrame(loop)

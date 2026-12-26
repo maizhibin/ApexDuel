@@ -1,4 +1,10 @@
 const shapes = {
+  pad: '<path d="M7 5h10c3 0 4 3 5 10s-4 4-6 1H8c-2 3-7 6-6-1S4 5 7 5Z"/><path d="M5.5 10.5h4m-2-2v4M15 11.5h.1M18 9h.1"/>',
+  question:
+    '<circle cx="12" cy="12" r="9.5"/><path d="M9.3 9a2.8 2.8 0 1 1 4.1 2.4q-1.4.8-1.4 2.2M12 17h.01"/>',
+  touch:
+    '<path d="M8 14V5a1.6 1.6 0 0 1 3.2 0v5l5.8 1c2.3.4 3 1.6 2.7 4l-1 6H9L3 14.5Q3 11 8 14ZM4 7a5.8 5.8 0 1 1 11.4 0"/>',
+  swap: '<path d="M3 7h17l-4-4m5 14H4l4 4"/>',
   windshield: '<path d="M2 18 5 6q7-2 14 0l3 12q-10-2-20 0Z"/><path d="m9 17 7-5M6 12l2-2m1 2 3-3"/>',
   bumper: '<path d="M2 14v-4l2-3h16l2 3v4l-2 1H4zM3 10h4l1 2H4m17-2h-4l-1 2h4M2 19h20"/>',
   paint:

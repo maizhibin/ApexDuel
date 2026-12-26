@@ -6,8 +6,8 @@
   display: contents;
 }
 [data-touch] #start kbd,
-[data-touch] .player .key:where(.left, .right),
-[data-touch] .player .key .kbd {
+[data-virtual] .key:where(.left, .right),
+[data-virtual] .key .kbd {
   display: none;
 }
 [data-touch] {
@@ -22,7 +22,7 @@
   --pedal: clamp(46px, min(16cqw, 18cqh), 94px);
   --pad-bottom: var(--footroom);
 }
-body[data-touch][data-status]:not([data-status="finished"]) .player .keys {
+body[data-touch][data-status]:not([data-status="finished"]) .player:where([data-virtual]) .keys {
   position: absolute;
   display: flex;
   justify-content: space-between;
@@ -34,13 +34,13 @@ body[data-touch][data-status]:not([data-status="finished"]) .player .keys {
   touch-action: none;
   -webkit-touch-callout: none;
 }
-[data-touch] .joystick,
-[data-touch] .pedals {
+[data-virtual] .joystick,
+[data-virtual] .pedals {
   pointer-events: auto;
   touch-action: none;
   flex: none;
 }
-[data-touch] .joystick {
+[data-virtual] .joystick {
   --axis: 0;
   position: relative;
   display: grid;
@@ -94,12 +94,12 @@ body[data-touch][data-status]:not([data-status="finished"]) .player .keys {
   color: var(--ink);
   transition: none;
 }
-[data-touch] .pedals {
+[data-virtual] .pedals {
   display: flex;
   align-items: end;
   gap: clamp(6px, 2cqw, 14px);
 }
-[data-touch] .pedals .key {
+[data-virtual] .pedals .key {
   --accent: var(--yellow);
   display: flex;
   flex-direction: column;
@@ -121,28 +121,28 @@ body[data-touch][data-status]:not([data-status="finished"]) .player .keys {
   transform: none;
   transition: none;
 }
-[data-touch] .pedals .brake {
+[data-virtual] .pedals .brake {
   --accent: #ff7477;
   height: calc(var(--stick) * 0.79);
 }
-[data-touch] .pedals .key::before {
+[data-virtual] .pedals .key::before {
   content: "";
   width: 52%;
   height: 29%;
   background: repeating-linear-gradient(0deg, currentColor 0 3px, transparent 3px 7px);
   opacity: 0.78;
 }
-[data-touch] .pedal-label {
+[data-virtual] .pedal-label {
   display: block;
   color: white;
 }
-[data-touch] .pedals .key.down {
+[data-virtual] .pedals .key.down {
   background: var(--accent);
   border-color: white;
   color: var(--ink);
   box-shadow: inset 0 3px 7px #0004;
 }
-[data-touch] .key.down .pedal-label {
+[data-virtual] .key.down .pedal-label {
   color: inherit;
 }
 
@@ -173,10 +173,10 @@ body[data-touch][data-status]:not([data-status="finished"]) .player .keys {
   body[data-touch] :is(.p2, [data-mode="solo"] .p1) :is(.top-info, .speedo) {
     right: max(var(--space), env(safe-area-inset-right) + 4px);
   }
-  body[data-touch][data-mode="duel"][data-status] .p1 .keys {
+  body[data-touch][data-mode="duel"][data-status] .p1:where([data-virtual]) .keys {
     right: var(--centre-gap);
   }
-  body[data-touch][data-mode="duel"][data-status] .p2 .keys {
+  body[data-touch][data-mode="duel"][data-status] .p2:where([data-virtual]) .keys {
     left: var(--centre-gap);
   }
   [data-touch][data-mode="duel"] #map {
@@ -209,17 +209,17 @@ body[data-touch][data-status]:not([data-status="finished"]) .player .keys {
   }
 }
 @container (max-width: 249px) {
-  [data-touch] .player .keys {
+  [data-touch] .player:where([data-virtual]) .keys {
     --stick: clamp(66px, min(44cqw, 28cqh), 102px);
   }
-  [data-touch] .pedals {
+  [data-virtual] .pedals {
     flex-direction: column-reverse;
   }
-  [data-touch] .pedals .key {
+  [data-virtual] .pedals .key {
     width: clamp(50px, min(31cqw, 20cqh), 70px);
     height: clamp(44px, 7cqh, 60px);
   }
-  [data-touch] .pedals .key::before {
+  [data-virtual] .pedals .key::before {
     height: 10px;
   }
   [data-touch] .player .speedo,

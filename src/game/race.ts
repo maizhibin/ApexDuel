@@ -22,6 +22,8 @@ export type Controls = {
   right: boolean
   axis?: number
   pedal?: number
+  pad?: boolean
+  blockReverse?: boolean
 }
 export type Player = 0 | 1
 export const idleControls = (): Controls => ({ gas: false, brake: false, left: false, right: false })
@@ -62,6 +64,10 @@ function driver(id: number, model: Model, rules: Rules, sky: Conditions, human: 
     gearIndex: 0,
     rpm: idleRevs,
     throttle: 0,
+    pedal: 0,
+    reverseHold: 0,
+    abs: 0,
+    tc: 0,
     lapTimes: [] as number[],
     lastCrossing: 0,
     finish: null as number | null,
@@ -217,6 +223,7 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
       const input = inputs[car.id]
       car.throttle =
         car.id >= race.humans ? 1 : clamp(input.pedal ?? Number(input.gas && !input.brake), 0, 1)
+      car.pedal = car.throttle
       car.rpm = launchRevs(car.rpm, car.throttle, timeStep)
     }
     race.countdown = Math.max(0, race.countdown - timeStep)

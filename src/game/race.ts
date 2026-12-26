@@ -25,6 +25,7 @@ export type Controls = {
   pedal?: number
   pad?: boolean
   blockReverse?: boolean
+  change?: -1 | 1
 }
 export type Player = 0 | 1
 export const idleControls = (): Controls => ({ gas: false, brake: false, left: false, right: false })
@@ -66,6 +67,10 @@ function driver(id: number, model: Model, rules: Rules, sky: Conditions, human: 
     dirt: 0,
     shift: 0,
     gearIndex: 0,
+    changeHeld: false,
+    rejected: 0,
+    blip: 0,
+    revCut: false,
     rpm: idleRevs,
     throttle: 0,
     pedal: 0,
@@ -129,8 +134,9 @@ function slipstream(car: Car, cars: Car[], length: number) {
   return draft
 }
 
-export function gear(speed: number, spec = vehicles.formula, current = 0) {
+export function gear(speed: number, spec = vehicles.formula, current = 0, manual = false) {
   if (speed < -0.15) return 'R'
+  if (manual) return String(current + 1)
   if (speed < 0.15) return 'N'
   return String(gearIndex(spec, speed, current) + 1)
 }
@@ -272,6 +278,8 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
       car.steer = smooth(car.steer, 0, 6, dt)
       car.rack = smooth(car.rack, 0, 6, dt)
       car.throttle = 0
+      car.revCut = false
+      car.rejected = car.blip = 0
       car.gearIndex = gearIndex(car.spec, car.speed)
       car.rpm = revs(car.spec, car.speed, car.gearIndex)
       car.braking = car.speed > 0

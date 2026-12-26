@@ -1,0 +1,96 @@
+.paddles {
+  display: none;
+}
+[data-manual][data-virtual] .paddles {
+  display: flex;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  inset-inline: 0;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.paddles button {
+  position: relative;
+  pointer-events: auto;
+  touch-action: none;
+  width: clamp(36px, min(12cqw, 11cqh), 64px);
+  aspect-ratio: 1.17;
+  min-height: 36px;
+  background: linear-gradient(#223145eb, #0b1220eb);
+  border: 1px solid #d3dcf5b3;
+  border-bottom-width: 3px;
+  border-radius: 9px;
+  box-shadow: 0 2px 5px #02070d70;
+  color: white;
+  font: 650 clamp(23px, 6cqw, 34px) / 1 var(--display);
+}
+/* Extend the hit area into the gaps without covering the pedals or stick. */
+.paddles button::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+.paddles button:active {
+  background: var(--yellow);
+  color: var(--ink);
+}
+[data-touch][data-mode="solo"]:has(.p1[data-manual][data-virtual]) #map {
+  margin-bottom: clamp(44px, min(12vw, 11dvh), 66px);
+  max-width: max(60px, 21dvh);
+}
+body[data-status="racing"] .player[data-view="cockpit"][data-manual] .speedo {
+  opacity: 1;
+}
+[data-view="cockpit"][data-manual] .gear {
+  min-width: 1.15em;
+  padding-inline: 0.1em;
+}
+[data-manual] .feedback[data-advice]:not([data-advice=""]) {
+  font-size: clamp(11px, 2.5cqw, 18px);
+  border-left: 3px solid currentColor;
+  padding: 0.44em 0.77em;
+  color: var(--yellow);
+}
+[data-manual] .gear:is([data-advice="up"], [data-advice="down"]) {
+  background: var(--yellow);
+  color: var(--ink);
+  border-color: var(--yellow);
+}
+[data-manual] .gear:is([data-advice="cut"], [data-advice="blocked"]) {
+  background: #cc2036;
+  color: white;
+  border-color: #ff8391;
+}
+[data-manual] .feedback[data-advice]:is([data-advice="cut"], [data-advice="blocked"]) {
+  background: #aa1024ed;
+  color: white;
+}
+@media (orientation: portrait) {
+  [data-touch] .player[data-manual][data-virtual] .feedback {
+    bottom: calc(var(--pad-bottom) + var(--stick) + max(54px, 9cqh));
+  }
+  [data-touch] .player[data-manual][data-virtual]:not([data-view="cockpit"]) .speedo {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+}
+@container (max-width: 249px) {
+  [data-manual][data-virtual] .speedo {
+    font-size: 10px;
+    width: 6.2em;
+  }
+  [data-manual][data-virtual] .speedo .unit {
+    display: none;
+  }
+  [data-manual] .aid-badge {
+    font-size: 10px;
+  }
+}
+@media (orientation: landscape) {
+  @container (max-width: 364px) {
+    [data-touch] .player[data-manual][data-virtual] .feedback {
+      bottom: calc(var(--pad-bottom) + var(--stick) + 46px);
+    }
+  }
+}

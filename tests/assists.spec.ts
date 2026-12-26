@@ -79,7 +79,7 @@ test.describe('touch controls for driving aids', () => {
   })
 })
 
-test('a standard controller can enter tuning, reach both switches and save with Menu', async ({
+test('a standard controller can enter tuning, reach all three switches and save with Menu', async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -116,12 +116,16 @@ test('a standard controller can enter tuning, reach both switches and save with 
   await press(15)
   await expect(page.locator('[name=tcs]')).toBeFocused()
   await press(0)
+  await press(15)
+  await expect(page.locator('[name=manual]')).toBeFocused()
+  await press(0)
   await press(9)
   await expect(page.locator('dialog')).toBeHidden()
   await page.click('#garage-0')
   await page.click('#tune')
   await expect(page.locator('[name=abs]')).not.toBeChecked()
   await expect(page.locator('[name=tcs]')).not.toBeChecked()
+  await expect(page.locator('[name=manual]')).toBeChecked()
 })
 
 test('the two HUDs distinguish active intervention from unassisted spin and locking', async ({

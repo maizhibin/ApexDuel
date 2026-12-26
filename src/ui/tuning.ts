@@ -60,6 +60,7 @@ export function loadSettings(): Grid {
         lamps: value.lamps,
         abs: value.abs !== false,
         tcs: value.tcs !== false,
+        manual: value.manual === true,
         minimum: min,
         maximum: value.maximum ? max : 0,
         lock,
@@ -123,12 +124,15 @@ export function tuningPanel(weather: Weather) {
         .join('')}
     </fieldset>
     <div class="tyre-info" aria-live="polite"></div>
-    <fieldset class="driving-aids" aria-label="驾驶辅助">
-      <label><b>ABS</b><span>防抱死</span>
+    <fieldset class="driving-aids" aria-label="驾驶辅助与换挡">
+      <label title="刹车防抱死"><b>ABS<span>防抱死</span></b>
         <input type="checkbox" role="switch" name="abs" aria-label="ABS 防抱死" aria-describedby="assist-note">
       </label>
-      <label><b>TCS</b><span>牵引力</span>
+      <label title="牵引力控制"><b>TCS<span>牵引力</span></b>
         <input type="checkbox" role="switch" name="tcs" aria-label="TCS 牵引力控制" aria-describedby="assist-note">
+      </label>
+      <label class="transmission" title="关闭时自动换挡"><b><i>MT</i><span>手动<em>挡</em></span></b>
+        <input type="checkbox" role="switch" name="manual" aria-label="手动换挡" aria-describedby="assist-note">
       </label>
       <small id="assist-note" aria-live="polite"></small>
     </fieldset>
@@ -148,20 +152,22 @@ export function tuningPanel(weather: Weather) {
   </div>`
 }
 
-export function updateTuning(model: Model, weather: Weather, setup: Setup) {
+export function updateTuning(model: Model, weather: Weather, setup: Setup, slot: number) {
   const tune = el('tuning')
   for (const input of tune.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
     input.checked = input.value === (input.name === 'lamps' ? setup.lamps : setup.tyre)
   }
   for (const input of tune.querySelectorAll<HTMLInputElement>('.driving-aids input'))
-    input.checked = input.name === 'abs' ? setup.abs : setup.tcs
-  el('assist-note').textContent = setup.abs
-    ? setup.tcs
-      ? '重刹保持转向，出弯抑制空转。'
-      : '出弯逐渐给油，避免后轮空转。'
-    : setup.tcs
-      ? '车轮抱死时，稍松刹车恢复转向。'
-      : '抱死松刹车，后轮空转时收油。'
+    input.checked = setup[input.name as 'abs' | 'tcs' | 'manual']
+  el('assist-note').textContent = setup.manual
+    ? `升降挡　${slot === 0 ? 'E/Q' : 'P/O'}　手柄 A/B　触屏 +/−`
+    : setup.abs
+      ? setup.tcs
+        ? '重刹保持转向，出弯抑制空转。'
+        : '出弯逐渐给油，避免后轮空转。'
+      : setup.tcs
+        ? '车轮抱死时，稍松刹车恢复转向。'
+        : '抱死松刹车，后轮空转时收油。'
   const tyre = compounds[chooseTyre(setup.tyre, weather)]
   const hint = tune.querySelector('.tyre-info')
   if (hint) hint.textContent = (setup.tyre === 'auto' ? `${tyre.name} · ` : '') + tyre.hint

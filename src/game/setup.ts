@@ -59,6 +59,7 @@ export type Setup = LiveryOptions & {
   lamps: Lamps
   abs: boolean
   tcs: boolean
+  manual: boolean
   maximum: number
   minimum: number
   lock: number
@@ -68,12 +69,14 @@ export const factory = (): Setup => ({
   lamps: 'auto',
   abs: true,
   tcs: true,
+  manual: false,
   maximum: 0,
   minimum: 0,
   lock: 32,
 })
-export function assistLabel({ abs, tcs }: Pick<Setup, 'abs' | 'tcs'>) {
-  return abs && tcs ? '' : `ABS ${abs ? '开' : '关'} · TCS ${tcs ? '开' : '关'}`
+export function assistLabel({ abs, tcs, manual }: Pick<Setup, 'abs' | 'tcs' | 'manual'>) {
+  const aids = abs && tcs ? '' : `ABS ${abs ? '开' : '关'} · TCS ${tcs ? '开' : '关'}`
+  return manual ? (aids ? `MT · ${aids}` : '手动挡') : aids
 }
 export const recommended: Record<Weather, Tyre> = {
   clear: 'slick',
@@ -147,6 +150,7 @@ export function equipment(base: Vehicle, setup: Setup, weather: Weather) {
     lock: (lock * Math.PI) / 180,
     abs: setup.abs !== false,
     tcs: setup.tcs !== false,
+    manual: setup.manual === true,
     profile,
   }
 }

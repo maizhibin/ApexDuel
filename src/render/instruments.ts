@@ -51,7 +51,7 @@ export function instruments(parent: THREE.Group, m: Trim, model: Model) {
   let previous = ''
   function update(car: Car, race: Race) {
     const speed = Math.round(3.6 * Math.abs(car.speed))
-    const selected = gear(car.speed, car.spec, car.gearIndex)
+    const selected = gear(car.speed, car.spec, car.gearIndex, car.kit.manual)
     const rpm = car.rpm
     const rev = 10 * Math.round((rpm * car.spec.redline) / 10)
     const lap = Math.min(car.lapTimes.length + 1, race.laps)

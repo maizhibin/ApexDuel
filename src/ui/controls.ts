@@ -15,6 +15,12 @@ const bindings: Record<string, [Player, Action]> = {
   ArrowLeft: [1, 'left'],
   ArrowRight: [1, 'right'],
 }
+const paddles: Record<string, [Player, -1 | 1]> = {
+  KeyQ: [0, -1],
+  KeyE: [0, 1],
+  KeyO: [1, -1],
+  KeyP: [1, 1],
+}
 
 // Small thumb movements near centre should not pull the car off a straight.
 export function steeringAxis(offset: number, diameter: number) {
@@ -36,7 +42,7 @@ function pedalAt(pedals: HTMLElement, brake: HTMLElement, gas: HTMLElement, e: P
   return braking ? 'brake' : 'gas'
 }
 
-export function controls(canDrive: () => boolean, solo: () => boolean) {
+export function controls(canDrive: () => boolean, solo: () => boolean, manual: (id: Player) => boolean) {
   const keys = [idleControls(), idleControls()] as const
   const prefs = ([0, 1] as const).map((id) => {
     try {
@@ -103,7 +109,11 @@ export function controls(canDrive: () => boolean, solo: () => boolean) {
   function release(player?: Player) {
     for (const [source, [id]] of pressed)
       if (player === undefined || id === player) pressed.delete(source)
-    for (const { id } of pads) if (player === undefined || id === player) clear(id)
+    for (const { id } of pads)
+      if (player === undefined || id === player) {
+        clear(id)
+        keys[id].change = undefined
+      }
     sync()
   }
   function allowed(id: Player, source: Source) {
@@ -135,6 +145,13 @@ export function controls(canDrive: () => boolean, solo: () => boolean) {
     active[id] = source
     refresh()
   }
+  // Queue one edge, even if a tap ends before the next physics tick. Never
+  // carry that request over a pause, seat change or switch of input device.
+  function change(id: Player, direction: -1 | 1, source: Source) {
+    if (!canDrive() || !manual(id) || !allowed(id, source)) return
+    select(id, source)
+    keys[id].change ??= direction
+  }
   function fallback(id: Player) {
     const mode = prefs[id].mode
     select(
@@ -153,8 +170,9 @@ export function controls(canDrive: () => boolean, solo: () => boolean) {
     save(id)
     fallback(id)
   }
-  function connected(id: Player, bound: boolean) {
+  function connected(id: Player, bound: boolean, calibrated = false) {
     ready[id] = bound
+    pads[id].panel.toggleAttribute('data-calibrated', calibrated)
     if (active[id] === 'pad' || prefs[id].mode === 'pad') fallback(id)
   }
   function fromPad(id: Player, data: Controls, take: boolean) {
@@ -169,10 +187,17 @@ export function controls(canDrive: () => boolean, solo: () => boolean) {
   })
   matchMedia('(orientation: portrait)').addEventListener('change', () => {
     for (const source of pressed.keys()) if (typeof source === 'number') pressed.delete(source)
+    for (const { id } of pads) if (active[id] === 'touch') keys[id].change = undefined
     sync()
   })
   window.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || !bindings[e.code] || !canDrive()) return
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || !canDrive()) return
+    if (paddles[e.code]) {
+      const [owner, direction] = paddles[e.code]
+      if (!e.repeat) change(solo() ? 0 : owner, direction, 'keyboard')
+      return
+    }
+    if (!bindings[e.code]) return
     e.preventDefault()
     if (e.repeat) return
     const [owner, action] = bindings[e.code]
@@ -195,6 +220,12 @@ export function controls(canDrive: () => boolean, solo: () => boolean) {
       if ((e.target as Element).closest('.pad-hint')) return
       const source = virtual(id) || e.pointerType === 'touch' ? 'touch' : 'keyboard'
       if (!allowed(id, source)) return
+      const paddle = (e.target as Element).closest<HTMLElement>('[data-shift]')
+      if (paddle) {
+        e.preventDefault()
+        change(id, paddle.dataset.shift === 'up' ? 1 : -1, source)
+        return
+      }
       select(id, source)
       const target = e.target as HTMLElement
       let action: Input
@@ -247,6 +278,6 @@ export function controls(canDrive: () => boolean, solo: () => boolean) {
     })
     pad.addEventListener('contextmenu', (e) => e.preventDefault())
   }
-  return { keys, release, prefs, active, save, setMode, connected, fromPad, refresh, allowed }
+  return { keys, release, prefs, active, save, setMode, connected, fromPad, refresh, allowed, change }
 }
 export type Inputs = ReturnType<typeof controls>

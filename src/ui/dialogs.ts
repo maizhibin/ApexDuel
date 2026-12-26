@@ -7,7 +7,7 @@ import { keySet, mapPath } from './hud.ts'
 import { icon } from './icons.ts'
 import { forecast, tuningPanel } from './tuning.ts'
 
-export type Modal = 'help' | 'setup' | 'pause' | 'result' | 'garage'
+export type Modal = 'help' | 'setup' | 'pause' | 'result' | 'garage' | 'fullscreen'
 const closeBtn = `<button type="button" data-cmd="close" class="close" aria-label="关闭">${icon('close')}</button>`
 const menuBtn = '<button class="secondary" type="button" data-cmd="grid">返回发车区</button>'
 const title = (label: string) => `<h2 id="modal-title">${label}</h2>`
@@ -137,24 +137,32 @@ export function vehicleInfo(spec: Vehicle, result: ReturnType<typeof measureSetu
 
 function guide(race: Race) {
   const solo = race.rules.mode === 'solo'
-  return `${closeBtn}${title('操作说明')}
-   <div class="help-players">
+  const touch = document.body.hasAttribute('data-touch')
+  const driving = touch
+    ? `<p><b>左手转向</b>　左右推摇杆，轻推微调，推到边缘打满方向，松手回正。</p>
+       <p><b>右手控速</b>　按住油门加速，直接滑到刹车就能边转弯边减速。停车后继续按住刹车可倒车。</p>`
+    : `<div class="help-players">
     <div class="p1"><strong>P1</strong>${keySet(0, false)}</div>
     <div class="${solo ? 'p1' : 'p2'}"><strong>${solo ? '或' : 'P2'}</strong>${keySet(1, false)}</div>
    </div>
-   <p>${solo ? '单人可任选一组按键。' : ''}按住 W 或 ↑ 加速，用 A / D 或 ← / → 转向。按 S 或 ↓ 刹车，停车后继续按住可倒车。</p>
-   <p>点视角按钮或按 ${solo ? 'C' : 'C（P1）或 M（P2）'}，随时切换车内和跟车视角。触屏可同时按住方向和油门。</p>
-   <p>按 L 或点顶部「引导线」开关最佳路线。看车前的箭头，绿色表示速度合适，黄色提示收油，红色提示刹车。双人分屏按各自车速变色。</p>
+   <p>${solo ? '单人可任选一组按键。' : ''}按住 W 或 ↑ 加速，用 A / D 或 ← / → 转向。按 S 或 ↓ 刹车，停车后继续按住可倒车。</p>`
+  return `${closeBtn}${title('操作说明')}${driving}
+   <p>${touch ? '点右上角的视角按钮' : `点视角按钮或按 ${solo ? 'C' : 'C（P1）或 M（P2）'}`}，随时切换车内和跟车视角。</p>
+   <p>${touch ? '点顶部暂停键，在暂停菜单里开关最佳路线引导线。' : '按 L 或点顶部「引导线」开关最佳路线。'}看车前的箭头，绿色表示速度合适，黄色提示收油，红色提示刹车。双人分屏按各自车速变色。</p>
    <p>点赛道名选择天气和时段，点车名进入「轮胎与调校」。自动选胎按发车预报决定，阵雨停后路面会逐渐变干。</p>
-   <p>${solo ? '按 H' : '按 H（P1）或 J（P2）'} 开关头灯，暂停时可改回自动。最低巡航速度在踩油门后生效，刹车可解除。</p>
+   <p>${touch ? '点车灯图标' : solo ? '按 H' : '按 H（P1）或 J（P2）'}开关头灯，暂停时可改回自动。最低巡航速度在踩油门后生效，刹车可解除。</p>
    <p>直道跟在前车后方可借尾流提速。入弯前先减速，松开刹车再转向，回正后加速出弯。</p>
    <p>${solo ? '在发车区选择赛车，点右上角调整 AI 人数与难度。跑完全部圈数后按冲线顺序结算。' : `点车型名称分别换车，点赛道名称可加入 AI 对手。首位玩家冲线后，另一位还有 ${grace} 秒完赛。AI 先冲线不会触发倒计时。`}</p>
-   <div class="shortcuts"><span><kbd>SPACE</kbd> 开始 / 暂停</span><span><kbd>ESC</kbd> 暂停 / 返回</span></div>
+   ${touch ? '' : '<div class="shortcuts"><span><kbd>SPACE</kbd> 开始 / 暂停</span><span><kbd>ESC</kbd> 暂停 / 返回</span></div>'}
    <footer><button type="button" class="action" data-cmd="close"><span>知道了</span></button></footer>`
 }
 
 function paused(enabled: boolean, race: Race) {
   return `${closeBtn}${title('比赛暂停')}
+    <div class="pause-tools">
+      <button type="button" id="pause-sound" aria-label="声音"></button>
+      <button type="button" id="pause-screen" aria-label="全屏"></button>
+    </div>
     <div class="pause-list">
       <button class="action" type="button" data-cmd="close">${icon('play')}<span>继续比赛</span></button>
       <button class="secondary" type="button" data-cmd="start">${icon('restart')}重新开始</button>
@@ -213,6 +221,20 @@ function result(race: Race) {
 
 export function renderDialog(modal: Modal, race: Race, slot: Player, enabled: boolean) {
   switch (modal) {
+    case 'fullscreen':
+      return `${closeBtn}${title('全屏驾驶')}
+        <div class="screen-tips">
+          <section>
+            <h3>${icon('share')}从主屏幕全屏启动</h3>
+            <p>在 Safari 点「共享」→「添加到主屏幕」。如有「作为网页 App 打开」，开启后点「添加」。</p>
+            <p>点主屏幕的 Apex Duel 图标，横屏玩。</p>
+          </section>
+          <section>
+            <h3>${icon('expand')}直接在 Safari 里玩</h3>
+            <p>点地址栏左侧的页面菜单，往下找「隐藏工具栏」。横屏发车后，游戏顶栏会自动收起。</p>
+          </section>
+        </div>
+        <footer><button type="button" class="action" data-cmd="close"><span>知道了</span></button></footer>`
     case 'help':
       return guide(race)
     case 'setup':

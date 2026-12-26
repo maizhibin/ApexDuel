@@ -526,12 +526,7 @@ dialog[data-mode="garage"] {
   }
 }
 @media (any-pointer: coarse), (max-width: 740px) {
-  body[data-mode="solo"] .player .keys {
-    width: calc(100% - var(--space) * 2);
-  }
   body[data-mode="solo"] #map {
-    top: auto;
-    bottom: calc(var(--bottom) + min(11.2vh, 65px) + 12px);
     width: clamp(82px, 14vw, 162px);
   }
 }

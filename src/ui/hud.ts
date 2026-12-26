@@ -73,15 +73,21 @@ const labels = ['向左', '向右', '刹车或倒车', '加速']
 
 export function keySet(id: Player, clickable = true) {
   const keyboard = ['A', 'D', 'S', 'W']
-  return `<div class="keys">${actions
-    .map((action, i) => {
-      const symbol = id === 0 ? keyboard[i] : icon(action)
-      return clickable
-        ? `<button type="button" tabindex="-1" class="key ${action}" data-action="${action}" data-id="${id}" aria-label="P${id + 1} ${labels[i]}">
-    <span class="kbd">${symbol}</span><span class="touch">${icon(action)}</span></button>`
-        : `<kbd class="key ${action}">${symbol}</kbd>`
-    })
-    .join('')}</div>`
+  const buttons = actions.map((action, i) => {
+    const symbol = id === 0 ? keyboard[i] : icon(action)
+    if (!clickable) return `<kbd class="key ${action}">${symbol}</kbd>`
+    const pedal = action === 'brake' ? '刹车' : action === 'gas' ? '油门' : ''
+    return `<button type="button" tabindex="-1" class="key ${action}" data-action="${action}" aria-label="P${id + 1} ${labels[i]}">
+      <span class="kbd">${symbol}</span>${pedal ? `<span class="pedal-label">${pedal}</span>` : ''}</button>`
+  })
+  if (!clickable) return `<div class="keys">${buttons.join('')}</div>`
+  return `<div class="keys" data-id="${id}">
+    <div class="joystick" role="slider" tabindex="-1" aria-label="P${id + 1} 转向摇杆" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+      <span>${icon('wheel')}</span>
+    </div>
+    ${buttons[0]}${buttons[1]}
+    <div class="pedals">${buttons[2]}${buttons[3]}</div>
+  </div>`
 }
 function playerPanel(id: Player) {
   return `<section class="player p${id + 1}" id="panel-${id}" aria-label="玩家 ${id + 1}">
@@ -142,7 +148,6 @@ function playerNodes(id: Player) {
     turn: find('.turn'),
     cue: 'clear' as Cue,
     bars: [...panel.querySelectorAll('.revs i')],
-    keys: actions.map((action) => find(`.key.${action}`)),
   }
 }
 type Panel = ReturnType<typeof playerNodes>
@@ -170,7 +175,6 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
   text(panel.time, formatTime(car.finish ?? race.elapsed))
   const n = Math.round(2 + car.rpm * 18)
   for (const [i, bar] of panel.bars.entries()) bar.classList.toggle('lit', i < n)
-  for (const [i, k] of panel.keys.entries()) k.classList.toggle('down', keys[actions[i]])
   panel.position.hidden = !racing
   const gap = car.distance - opponent.distance
   const delta = Math.abs(gap)

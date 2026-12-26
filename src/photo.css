@@ -1,0 +1,214 @@
+/* Leave a transparent opening over the original WebGL canvas. The letterbox
+   surrounds the actual framing and is never part of the image. */
+#replay[data-photo] {
+  background: transparent;
+  padding: 0;
+}
+#replay[data-photo] > :not(#photo-mode),
+#photo-mode:has(#photo-print:not([hidden])) > :not(#photo-print) {
+  visibility: hidden;
+}
+#photo-mode,
+#photo-print {
+  --pad: clamp(7px, 1.65dvh, 17px);
+  --size: clamp(39px, 5.3dvh, 50px);
+  --side: max(10px, 2.25vw);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: env(safe-area-inset-top) max(var(--side), env(safe-area-inset-right))
+    env(safe-area-inset-bottom) max(var(--side), env(safe-area-inset-left));
+  font-size: clamp(14px, 1.05vw, 17px);
+}
+#photo-print[hidden] {
+  display: none;
+}
+.photo-top,
+.photo-bar,
+.photo-zoom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 1.2vw, 22px);
+}
+.photo-top,
+.photo-bottom {
+  padding-block: var(--pad);
+}
+.photo-top strong {
+  color: var(--yellow);
+  font-size: 1.13em;
+  white-space: nowrap;
+}
+.photo-top > span {
+  color: #c7d1df;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#photo-pan {
+  margin-left: auto;
+}
+#photo-mode :is(button, select, a) {
+  border-radius: 7px;
+  background: #202532;
+  border: 1px solid #ffffff30;
+  height: var(--size);
+  min-width: var(--size);
+  padding-inline: 1em;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  color: white;
+  white-space: nowrap;
+  flex: none;
+}
+#photo-mode a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#photo-mode svg {
+  width: 1.4em;
+}
+#photo-mode .photo-primary {
+  background: var(--yellow);
+  color: var(--ink);
+  padding-inline: 2.05em;
+  font-weight: 800;
+}
+#photo-mode [aria-pressed="true"] {
+  color: var(--yellow);
+  border-color: var(--yellow);
+}
+#photo-mode :is(button, a, select):hover {
+  border-color: #fff;
+}
+.photo-zoom {
+  gap: 0;
+  border-radius: 7px;
+  background: #202532;
+  box-shadow: inset 0 0 0 1px #ffffff30;
+}
+#photo-mode .photo-zoom button {
+  padding: 0;
+  font:
+    500 22px / 1 system-ui,
+    sans-serif;
+  background: transparent;
+  border-color: transparent;
+}
+#photo-ratio {
+  min-width: 3.1em;
+  text-align: center;
+  font: 600 1.15em / 1 var(--digits);
+}
+#photo-stage {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  min-width: 0;
+  cursor: grab;
+  touch-action: none;
+}
+#photo-stage:active {
+  cursor: grabbing;
+}
+#photo-frame {
+  pointer-events: none;
+  position: relative;
+  box-shadow: 0 0 0 1px #ffffff29;
+}
+#photo-stamp {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: auto;
+}
+.photo-tips,
+#photo-message,
+#photo-print small {
+  color: #b8c5d9;
+  font-size: 0.9em;
+  text-align: center;
+}
+#photo-message:not(:empty),
+.photo-tips {
+  margin-top: 0.75em;
+}
+body:not([data-pad-nav]) .photo-tips span:last-child,
+body[data-pad-nav] .photo-tips span:first-child,
+body[data-touch]:not([data-pad-nav]) .photo-tips {
+  display: none;
+}
+#photo-print {
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  justify-items: center;
+  gap: var(--pad);
+  background: #0b0e14;
+  padding-block: max(var(--pad), env(safe-area-inset-top)) max(var(--pad), env(safe-area-inset-bottom));
+}
+#photo-resolution {
+  font-weight: 700;
+  color: var(--yellow);
+}
+#photo-print img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  -webkit-user-select: auto;
+  user-select: auto;
+  -webkit-touch-callout: default;
+  touch-action: manipulation;
+}
+@media (max-width: 680px), (max-height: 535px) {
+  .photo-tips {
+    display: none;
+  }
+  #photo-mode {
+    --pad: 5px;
+    --size: 38px;
+  }
+  #photo-mode :is(button, select, a) {
+    padding-inline: 0.8em;
+    gap: 5px;
+  }
+  #photo-mode .photo-primary {
+    padding-inline: 1.2em;
+  }
+}
+@media (max-width: 460px) {
+  #photo-mode {
+    --size: 40px;
+    --pad: 11px;
+  }
+  #photo-mode .photo-top button,
+  #photo-mode #photo-mark {
+    padding: 0;
+  }
+  .photo-top button span,
+  #photo-mark span {
+    display: none;
+  }
+  #photo-mode .photo-bar {
+    gap: 6px;
+  }
+  #photo-mode #photo-format {
+    padding-inline: 2px;
+    font-size: 13px;
+  }
+  #photo-mode #photo-take {
+    padding-inline: 0.65em;
+  }
+  #photo-ratio {
+    min-width: 2.2em;
+  }
+}
+@media (max-width: 365px) {
+  #photo-take span {
+    display: none;
+  }
+}

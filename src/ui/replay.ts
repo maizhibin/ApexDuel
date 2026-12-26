@@ -4,10 +4,9 @@ import type { Command } from '../game/gamepad.ts'
 import { driverName, formatTime, type Race } from '../game/race.ts'
 import { type Clip, type Recording, replayStep } from '../game/replay.ts'
 import { angles, type Shot } from '../render/replay-camera.ts'
-import type { makeView } from '../render/view.ts'
 import { icon } from './icons.ts'
+import { cameraIcon, type PhotoView, photoEditor } from './photo.ts'
 
-type View = Pick<Awaited<ReturnType<typeof makeView>>, 'draw' | 'resize'>
 const names = { trackside: '场边跟拍', follow: '贴地跟车', aerial: '高空追随', front: '迎面追拍' }
 const rates = [1, 0.5, 0.25, 2]
 const film =
@@ -15,7 +14,7 @@ const film =
 
 // Keep the actual pause/results dialog mounted underneath. Returning from a
 // clip must not re-run menu setup, recalculate scores or persist a second lap.
-export function replayPlayer(view: View, restore: () => void) {
+export function replayPlayer(view: PhotoView, restore: () => void) {
   let active: ReturnType<typeof play> | undefined
   function offer(host: HTMLDialogElement, recording?: Recording) {
     if (!recording?.available) return
@@ -63,6 +62,7 @@ function controls(race: Race, back: string) {
     <span class="replay-course">${race.circuit.name}${race.circuit.reversed ? ' · 反向' : ''}</span>
     <time id="replay-clock"></time>
     <button type="button" id="replay-finish" title="回到冲线前 3 秒 (F / View)" aria-label="回看冲线" aria-keyshortcuts="F" hidden>${icon('race')}<span>回看冲线</span></button>
+    <button type="button" id="replay-photo" title="摄影模式 (P / Menu)" aria-label="摄影模式" aria-keyshortcuts="P">${cameraIcon}<span>摄影</span></button>
     <button type="button" id="replay-hide" title="纯净画面，点击画面恢复 (V / RB)" aria-label="纯净画面" aria-keyshortcuts="V">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m3 3 18 18M5 6q-2 1-4 6 6 10 15 7M9 5q8-3 14 7l-3 4M9 10a4 4 0 0 0 5 5"/></svg>
     </button>
@@ -99,7 +99,7 @@ function controls(race: Race, back: string) {
   <button type="button" id="replay-reveal" aria-label="显示回放控制" hidden></button>`
 }
 
-function play(clip: Clip, view: View, back: string, restore: () => void) {
+function play(clip: Clip, view: PhotoView, back: string, restore: () => void) {
   const dialog = document.createElement('dialog')
   dialog.id = 'replay'
   dialog.setAttribute('aria-label', '精彩回放')
@@ -127,8 +127,10 @@ function play(clip: Clip, view: View, back: string, restore: () => void) {
   let playing = false
   let dragging = false
   let dirty = true
+  let photo: ReturnType<typeof photoEditor> | undefined
 
   function draw() {
+    if (photo) return photo.draw()
     const race = clip.sample(position)
     const car = race.cars[shot.driver]
     speed.textContent = String(Math.round(Math.abs(car.speed) * 3.6))
@@ -165,6 +167,7 @@ function play(clip: Clip, view: View, back: string, restore: () => void) {
     dirty = true
   }
   function tick(now: number) {
+    if (photo) return photo.tick()
     if (playing && !dragging) {
       const dt = previous === undefined ? 0 : (now - previous) / 1000
       previous = now
@@ -197,8 +200,18 @@ function play(clip: Clip, view: View, back: string, restore: () => void) {
     restore()
   }
   function command(key: Command) {
+    if (photo) return photo.command(key)
     switch (key) {
       case 'menu':
+        if (dragging) return
+        setPlaying(false)
+        if (!reveal.hidden) clean(false)
+        photo = photoEditor(dialog, view, clip.sample(position), shot, () => {
+          photo = undefined
+          draw()
+          get('photo').focus({ preventScroll: true })
+        })
+        return
       case 'back':
         return exit()
       case 'confirm':
@@ -226,6 +239,7 @@ function play(clip: Clip, view: View, back: string, restore: () => void) {
     }
   }
   const keys: Record<string, Command> = {
+    KeyP: 'menu',
     Space: 'confirm',
     KeyC: 'camera',
     KeyS: 'lights',
@@ -237,6 +251,7 @@ function play(clip: Clip, view: View, back: string, restore: () => void) {
     ArrowRight: 'right',
   }
   function keyboard(event: KeyboardEvent) {
+    if (photo) return photo.keyboard(event)
     if (event.isComposing || event.target instanceof HTMLSelectElement) return
     const code = event.code
     if (code === 'Home' || code === 'End') seek(code === 'Home' ? 0 : clip.duration)
@@ -250,6 +265,7 @@ function play(clip: Clip, view: View, back: string, restore: () => void) {
   }
   dialog.oncancel = (event) => {
     event.preventDefault()
+    if (photo) return photo.back()
     exit()
   }
   for (const choice of [driver, camera, rate]) {
@@ -259,6 +275,7 @@ function play(clip: Clip, view: View, back: string, restore: () => void) {
     }
   }
   get('close').onclick = exit
+  get('photo').onclick = () => command('menu')
   get('hide').onclick = () => clean(true)
   finish.onclick = () => command('devices')
   reveal.onclick = () => clean(false)

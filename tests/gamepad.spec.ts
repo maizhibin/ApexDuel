@@ -129,6 +129,35 @@ test('two identical controllers in sparse slots start a duel, modulate speed and
   await expect(page.locator('dialog')).toBeHidden()
 })
 
+test('a new trigger press immediately after settings closes works while a held preview stays blocked', async ({
+  page,
+}) => {
+  await load(page)
+  await page.evaluate(() => {
+    window.connectPad(0)
+    window.connectPad(1)
+  })
+  await expect(page.locator('#inputs')).toHaveAttribute('data-count', '2')
+  await page.click('#inputs')
+  await page.click('#source-pad')
+  await page.click('#seat-1')
+  await page.click('#source-pad')
+  await input(page, 1, { buttons: { 7: 1 } })
+  await expect(page.locator('.rt output')).toHaveText('100%')
+  await page.evaluate(() => {
+    document.getElementById('inputs-done')?.click()
+    window.changePad(0, { buttons: { 7: 0.8, 9: 1 } })
+  })
+  await status(page, 'countdown')
+  await input(page, 0, { buttons: { 9: 0 } })
+  await status(page, 'racing')
+  await expect.poll(() => speed(page, 0)).toBeGreaterThan(10)
+  expect(await speed(page, 1)).toBe(0)
+  await input(page, 1, { buttons: { 7: 0 } })
+  await input(page, 1, { buttons: { 7: 1 } })
+  await expect.poll(() => speed(page, 1)).toBeGreaterThan(10)
+})
+
 test('simultaneous camera and lamp presses apply to both cars while shared actions run once', async ({
   page,
 }) => {

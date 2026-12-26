@@ -68,11 +68,13 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
 
   function release() {
     if (setup) revision++
-    setup = undefined
     for (const pad of devices.values()) {
-      pad.blocked = true
+      // A stick or trigger held in the preview must return to neutral, but
+      // the first fresh press after the dialog closes should work immediately.
+      pad.blocked = !pad.input || pad.engaged || setup?.device === pad
       pad.motor.stop()
     }
+    setup = undefined
   }
   // Preserve occupied seats across holes, hot-plug and identical model names.
   // An explicit choice swaps controllers; it never drives both cars at once.

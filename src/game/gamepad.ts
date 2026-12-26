@@ -1,13 +1,14 @@
+import { tr } from '../i18n.ts'
 import { clamp } from './circuit.ts'
 import type { Controls } from './race.ts'
 
 export type Source = 'keyboard' | 'touch' | 'pad'
 export type DeviceMode = Source | 'auto'
 export const adjustments = {
-  dead: { label: '摇杆死区', min: 0, max: 30, initial: 8 },
-  feel: { label: '转向灵敏度', min: 0, max: 100, initial: 55 },
-  trigger: { label: '扳机死区', min: 0, max: 25, initial: 3 },
-  vibration: { label: '振动强度', min: 0, max: 100, initial: 65 },
+  dead: { label: tr('摇杆死区'), min: 0, max: 30, initial: 8 },
+  feel: { label: tr('转向灵敏度'), min: 0, max: 100, initial: 55 },
+  trigger: { label: tr('扳机死区'), min: 0, max: 25, initial: 3 },
+  vibration: { label: tr('振动强度'), min: 0, max: 100, initial: 65 },
 }
 export type Adjustment = keyof typeof adjustments
 export const settingsFor = (data?: Partial<Record<Adjustment, number> & { mode: DeviceMode }>) => {
@@ -114,15 +115,15 @@ export function drivingInput({ axis, gas, brake, held }: Reading, dpad: boolean)
 // axes at +1, opposite halves of one axis, or buttons. Never infer wiring
 // from the brand, transport or number of buttons.
 export const steps = [
-  ['steer', '把左摇杆推到最右，再松开'],
-  ['gas', '扣到底再松开油门扳机（RT）'],
-  ['brake', '扣到底再松开刹车扳机（LT）'],
-  ['menu', '按下开始 / 暂停键'],
-  ['camera', '按下切换视角键'],
-  ['lights', '按下头灯键'],
-  ['guide', '按下引导线键'],
-  ['confirm', '按下确认键（手动升挡）'],
-  ['back', '按下返回键（手动降挡）'],
+  ['steer', tr('把左摇杆推到最右，再松开')],
+  ['gas', tr('扣到底再松开油门扳机（RT）')],
+  ['brake', tr('扣到底再松开刹车扳机（LT）')],
+  ['menu', tr('按下开始 / 暂停键')],
+  ['camera', tr('按下切换视角键')],
+  ['lights', tr('按下头灯键')],
+  ['guide', tr('按下引导线键')],
+  ['confirm', tr('按下确认键（手动升挡）')],
+  ['back', tr('按下返回键（手动降挡）')],
 ] as const
 export function calibration(pad: Hardware) {
   const rest = Array.from(pad.axes)
@@ -158,14 +159,14 @@ export function calibration(pad: Hardware) {
         axis === layout.steer?.axis ||
         (other && 'axis' in other && axis === other.axis && channel.sign === other.sign)
       ) {
-        warning = '这个方向已分配，请换一个'
+        warning = tr('这个方向已分配，请换一个')
         return
       }
       layout[name] = channel
     } else {
       if (button < 0) return
       if (occupied(button)) {
-        warning = '这个按键已分配，请换一个'
+        warning = tr('这个按键已分配，请换一个')
         return
       }
       if (name === 'gas' || name === 'brake') layout[name] = { button }
@@ -182,7 +183,7 @@ export function calibration(pad: Hardware) {
     status: () => ({
       step,
       optional: step >= 3 && !releasing,
-      instruction: warning || (releasing ? '松开按键与扳机，让摇杆回中' : steps[step]?.[1]),
+      instruction: warning || (releasing ? tr('松开按键与扳机，让摇杆回中') : steps[step]?.[1]),
     }),
   }
 }

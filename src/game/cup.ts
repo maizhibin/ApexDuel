@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { circuitFor, circuits } from './circuit.ts'
 import { type Race, standings } from './race.ts'
 import type { TimeOfDay, Weather } from './setup.ts'
@@ -19,22 +20,22 @@ const event = (route: number, weather: Weather, time: TimeOfDay, reversed = fals
 })
 export const calendar = {
   rookie: {
-    title: '新秀杯',
+    title: tr('新秀杯'),
     sub: 'SPRINT',
     stages: [event(1, 'clear', 'day'), event(0, 'clear', 'dusk'), event(2, 'clear', 'day', true)],
   },
   alpine: {
-    title: '山海杯',
+    title: tr('山海杯'),
     sub: 'SCENIC',
     stages: [event(8, 'clear', 'day'), event(9, 'clear', 'dusk', true), event(10, 'showers', 'day')],
   },
   world: {
-    title: '大奖赛',
+    title: tr('大奖赛'),
     sub: 'GRAND PRIX',
     stages: [event(6, 'clear', 'day'), event(5, 'rain', 'night'), event(3, 'clear', 'dusk')],
   },
   extreme: {
-    title: '极境杯',
+    title: tr('极境杯'),
     sub: 'ENDURANCE',
     stages: [
       event(4, 'showers', 'night', true),

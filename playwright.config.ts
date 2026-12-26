@@ -11,7 +11,12 @@ export default defineConfig({
   workers: 1,
   timeout: 30000,
   reporter: 'list',
-  use: { baseURL, viewport: { width: 1440, height: 900 }, screenshot: 'only-on-failure' },
+  use: {
+    baseURL,
+    locale: 'zh-CN',
+    viewport: { width: 1440, height: 900 },
+    screenshot: 'only-on-failure',
+  },
   projects: [
     { name: 'Chrome', use: { browserName: 'chromium', launchOptions: { executablePath } } },
     ...(process.env.WEBKIT_EXECUTABLE_PATH

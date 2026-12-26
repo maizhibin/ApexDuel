@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import { el } from './hud.ts'
 import { icon } from './icons.ts'
 
@@ -19,12 +20,12 @@ function defaultPortrait() {
 export function trailerPanel() {
   return `<section id="cinema">
     <header>
-      <h2 id="modal-title">巅峰对决<span>首发宣传片</span></h2>
+      <h2 id="modal-title">${tr('巅峰对决')}<span>${tr('首发宣传片')}</span></h2>
       <button id="film-format" type="button"></button>
-      <button type="button" data-cmd="close" class="close" aria-label="关闭宣传片">${icon('close')}</button>
+      <button type="button" data-cmd="close" class="close" aria-label="${tr('关闭宣传片')}">${icon('close')}</button>
     </header>
-    <video id="film" controls playsinline preload="none" aria-label="巅峰对决首发宣传片"></video>
-    <div id="film-error" role="status" hidden>宣传片加载失败<button id="film-retry" type="button">重新播放</button></div>
+    <video id="film" controls playsinline preload="none" aria-label="${tr('巅峰对决首发宣传片')}"></video>
+    <div id="film-error" role="status" hidden>${tr('宣传片加载失败')}<button id="film-retry" type="button">${tr('重新播放')}</button></div>
   </section>`
 }
 
@@ -44,7 +45,7 @@ export function playTrailer(muted: boolean) {
     const version = portrait ? 'portrait' : 'landscape'
     message.hidden = true
     cinema.dataset.format = version
-    format.textContent = portrait ? '切换横版' : '切换竖版'
+    format.textContent = portrait ? tr('切换横版') : tr('切换竖版')
     film.poster = `./trailer/${version}.jpg`
     film.src = `./trailer/${version}.mp4`
     if (at > 0) film.currentTime = at

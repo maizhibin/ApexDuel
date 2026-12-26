@@ -1,3 +1,4 @@
+import { pick, tr, trackText } from '../i18n.ts'
 import '../replay.css'
 import { clamp, wrap } from '../game/circuit.ts'
 import type { Command } from '../game/gamepad.ts'
@@ -9,19 +10,19 @@ import { icon } from './icons.ts'
 import { cameraIcon, type PhotoView, photoEditor } from './photo.ts'
 
 const names = {
-  trackside: '场边跟拍',
-  follow: '贴地跟车',
-  aerial: '高空追随',
-  front: '迎面追拍',
-  director: '自动导播',
+  trackside: tr('场边跟拍'),
+  follow: tr('贴地跟车'),
+  aerial: tr('高空追随'),
+  front: tr('迎面追拍'),
+  director: tr('自动导播'),
 }
 const shotNames = {
-  duel: '争位',
-  finish: '冲线',
-  front: '迎面',
-  chase: '跟车',
-  brake: '重刹',
-  crane: '俯拍',
+  duel: tr('争位'),
+  finish: tr('冲线'),
+  front: tr('迎面'),
+  chase: tr('跟车'),
+  brake: tr('重刹'),
+  crane: tr('俯拍'),
 }
 const rates = [1, 0.5, 0.25, 2]
 const film =
@@ -38,9 +39,9 @@ export function replayPlayer(view: PhotoView, restore: () => void) {
     launch.type = 'button'
     launch.dataset.cmd = 'replay'
     launch.setAttribute('aria-haspopup', 'dialog')
-    launch.setAttribute('aria-label', '精彩回放')
-    launch.title = '精彩回放'
-    launch.innerHTML = `${film}<span>精彩回放</span>`
+    launch.setAttribute('aria-label', tr('精彩回放'))
+    launch.title = tr('精彩回放')
+    launch.innerHTML = `${film}<span>${tr('精彩回放')}</span>`
     const restart = host.querySelector('.pause-list [data-cmd="start"]')
     const footer = host.querySelector('footer')
     if (restart) {
@@ -55,7 +56,7 @@ export function replayPlayer(view: PhotoView, restore: () => void) {
     launch.onclick = () => {
       const clip = recording.clip()
       if (!clip || active) return
-      active = play(clip, view, restart ? '返回暂停' : '返回结算', () => {
+      active = play(clip, view, restart ? tr('返回暂停') : tr('返回结算'), () => {
         active = undefined
         view.resize()
         restore()
@@ -74,11 +75,11 @@ export function replayPlayer(view: PhotoView, restore: () => void) {
 function controls(race: Race, back: string) {
   return `<div class="replay-head">
     <strong class="replay-badge" id="replay-badge">REPLAY</strong>
-    <span class="replay-course">${race.circuit.name}${race.circuit.reversed ? ' · 反向' : ''}</span>
+    <span class="replay-course">${trackText(race.circuit.name)}${race.circuit.reversed ? ` ${tr('· 反向')}` : ''}</span>
     <time id="replay-clock"></time>
-    <button type="button" id="replay-finish" title="回到冲线前 3 秒 (F / View)" aria-label="回看冲线" aria-keyshortcuts="F" hidden>${icon('race')}<span>回看冲线</span></button>
-    <button type="button" id="replay-photo" title="摄影模式 (P / Menu)" aria-label="摄影模式" aria-keyshortcuts="P">${cameraIcon}<span>摄影</span></button>
-    <button type="button" id="replay-hide" title="纯净画面，点击画面恢复 (V / RB)" aria-label="纯净画面" aria-keyshortcuts="V">
+    <button type="button" id="replay-finish" title="${tr('回到冲线前 3 秒 (F / View)')}" aria-label="${tr('回看冲线')}" aria-keyshortcuts="F" hidden>${icon('race')}<span>${tr('回看冲线')}</span></button>
+    <button type="button" id="replay-photo" title="${tr('摄影模式 (P / Menu)')}" aria-label="${tr('摄影模式')}" aria-keyshortcuts="P">${cameraIcon}<span>${tr('摄影')}</span></button>
+    <button type="button" id="replay-hide" title="${tr('纯净画面，点击画面恢复 (V / RB)')}" aria-label="${tr('纯净画面')}" aria-keyshortcuts="V">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m3 3 18 18M5 6q-2 1-4 6 6 10 15 7M9 5q8-3 14 7l-3 4M9 10a4 4 0 0 0 5 5"/></svg>
     </button>
     <button type="button" id="replay-close" title="${back} (Esc / B)">${icon('close')}${back}</button>
@@ -88,36 +89,36 @@ function controls(race: Race, back: string) {
       <strong id="replay-speed"></strong><small>KM/H</small>
     </div>
     <div class="replay-picks">
-      <div title="切换机位 (C / Y)">${film}<select aria-label="回放机位" id="replay-camera" aria-keyshortcuts="C">
+      <div title="${tr('切换机位 (C / Y)')}">${film}<select aria-label="${tr('回放机位')}" id="replay-camera" aria-keyshortcuts="C">
         ${angles.map((a) => `<option value="${a}">${names[a]}</option>`).join('')}
       </select>${icon('more')}</div>
-      <div title="切换车手 (↑ / ↓)">${icon('wheel')}<select aria-label="回放车手" id="replay-driver" aria-keyshortcuts="ArrowUp ArrowDown" ${race.cars.length === 1 ? 'disabled' : ''}>
+      <div title="${tr('切换车手 (↑ / ↓)')}">${icon('wheel')}<select aria-label="${tr('回放车手')}" id="replay-driver" aria-keyshortcuts="ArrowUp ArrowDown" ${race.cars.length === 1 ? 'disabled' : ''}>
         ${race.cars.map((car) => `<option value="${car.id}">${driverName(race, car)}</option>`).join('')}
       </select>${icon('more')}</div>
-      <div title="播放速度 (S / X)">${icon('timer')}<select aria-label="播放速度" id="replay-rate" aria-keyshortcuts="S">
+      <div title="${tr('播放速度 (S / X)')}">${icon('timer')}<select aria-label="${tr('播放速度')}" id="replay-rate" aria-keyshortcuts="S">
         ${rates.map((n) => `<option value="${n}">${n}×</option>`).join('')}
       </select>${icon('more')}</div>
     </div>
     <div class="replay-scrub">
-      <button type="button" id="replay-back" title="后退 2 秒 (←)" aria-label="后退 2 秒" aria-keyshortcuts="ArrowLeft">${icon('left')}</button>
+      <button type="button" id="replay-back" title="${tr('后退 2 秒 (←)')}" aria-label="${tr('后退 2 秒')}" aria-keyshortcuts="ArrowLeft">${icon('left')}</button>
       <button type="button" id="replay-play" aria-keyshortcuts="Space"></button>
-      <button type="button" id="replay-ahead" title="前进 2 秒 (→)" aria-label="前进 2 秒" aria-keyshortcuts="ArrowRight">${icon('right')}</button>
+      <button type="button" id="replay-ahead" title="${tr('前进 2 秒 (→)')}" aria-label="${tr('前进 2 秒')}" aria-keyshortcuts="ArrowRight">${icon('right')}</button>
       <time id="replay-time"></time>
-      <input type="range" min="0" step="any" id="replay-seek" aria-label="回放进度" />
+      <input type="range" min="0" step="any" id="replay-seek" aria-label="${tr('回放进度')}" />
       <time id="replay-end"></time>
     </div>
     <div class="replay-keys" aria-hidden="true">
-      <span>空格 播放　← → 进退 2 秒　, . 逐帧　C 机位　↑ ↓ 车手　S 倍速　V 纯净画面</span>
-      <span>A 播放　← → 进退 2 秒　Y 机位　↑ ↓ 车手　X 倍速　RB 纯净画面　B 返回</span>
+      <span>${tr('空格 播放　← → 进退 2 秒　, . 逐帧　C 机位　↑ ↓ 车手　S 倍速　V 纯净画面')}</span>
+      <span>${tr('A 播放　← → 进退 2 秒　Y 机位　↑ ↓ 车手　X 倍速　RB 纯净画面　B 返回')}</span>
     </div>
   </div>
-  <button type="button" id="replay-reveal" aria-label="显示回放控制" hidden></button>`
+  <button type="button" id="replay-reveal" aria-label="${tr('显示回放控制')}" hidden></button>`
 }
 
 function play(clip: Clip, view: PhotoView, back: string, restore: () => void) {
   const dialog = document.createElement('dialog')
   dialog.id = 'replay'
-  dialog.setAttribute('aria-label', '精彩回放')
+  dialog.setAttribute('aria-label', tr('精彩回放'))
   dialog.innerHTML = controls(clip.sample(0), back)
   document.body.append(dialog)
   const get = <T extends HTMLElement = HTMLElement>(id: string) =>
@@ -158,7 +159,10 @@ function play(clip: Clip, view: PhotoView, back: string, restore: () => void) {
     time.textContent = stamp(position)
     if (!dragging) slider.valueAsNumber = position
     slider.style.setProperty('--progress', `${(100 * position) / clip.duration}%`)
-    slider.setAttribute('aria-valuetext', `${position.toFixed(1)} 秒，共 ${clip.duration.toFixed(1)} 秒`)
+    slider.setAttribute(
+      'aria-valuetext',
+      `${position.toFixed(1)} ${pick('秒，共', ' s of ')} ${clip.duration.toFixed(1)} ${tr('秒')}`,
+    )
     view.draw(race, [], false, false, shot)
     dirty = false
   }
@@ -173,7 +177,7 @@ function play(clip: Clip, view: PhotoView, back: string, restore: () => void) {
     previous = undefined
     playing = run
     const end = position === clip.duration
-    const label = playing ? '暂停回放' : end ? '重新播放' : '播放回放'
+    const label = playing ? tr('暂停回放') : end ? tr('重新播放') : tr('播放回放')
     toggle.innerHTML = icon(playing ? 'pause' : end ? 'restart' : 'play')
     toggle.setAttribute('aria-label', label)
     toggle.title = `${label} (Space / A)`

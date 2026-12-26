@@ -2,6 +2,7 @@ import { liveryFor } from '../game/livery.ts'
 import type { Player } from '../game/race.ts'
 import { compounds } from '../game/setup.ts'
 import { vehicles } from '../game/vehicles.ts'
+import { english, pick, tr } from '../i18n.ts'
 import { el } from './hud.ts'
 import { icon } from './icons.ts'
 import type { Preset, PresetBook } from './preset-book.ts'
@@ -21,30 +22,30 @@ export function showPresets(
   let selected: number | undefined
   function card(index: number) {
     const item = book.get(player, index)
-    const label = `方案 ${number(index)}`
+    const label = `${pick('方案', 'Preset')} ${number(index)}`
     const badge = `<i class="preset-index">${number(index)}</i>`
     if (!item)
-      return `<button type="button" class="preset-empty" aria-label="${label} 存入当前车辆" data-save-preset="${index}">${badge}<span>存入当前车辆</span><b aria-hidden="true">＋</b></button>`
+      return `<button type="button" class="preset-empty" aria-label="${label} ${tr('存入当前车辆')}" data-save-preset="${index}">${badge}<span>${tr('存入当前车辆')}</span><b aria-hidden="true">＋</b></button>`
     const { vehicle, setup } = item
     const overwriting = pending?.index === index && pending.action === 'save'
     const removing = pending?.index === index && pending.action === 'remove'
     const { palette, raceNumber } = liveryFor(player, setup)
     const detail = [
-      setup.tyre === 'auto' ? '自动选胎' : compounds[setup.tyre].name,
+      setup.tyre === 'auto' ? tr('自动选胎') : compounds[setup.tyre].name,
       setup.manual ? 'MT' : 'AT',
     ]
     if (setup.maximum) detail.push(`${setup.maximum} km/h`)
-    if (book.transient(player, index)) detail.push('仅本页')
+    if (book.transient(player, index)) detail.push(tr('仅本页'))
     const car = vehicles[vehicle]
-    const title = `载入${label} · ${car.name} · ${raceNumber} 号 · ${detail.join(' · ')}`
+    const title = `${tr('载入')}${english ? ' ' : ''}${label} · ${car.name} · ${english ? '#' : ''}${raceNumber}${pick(' 号 ·', ' ·')} ${detail.join(' · ')}`
     return `<div class="preset-slot" style="--base:${palette.color};--stripe:${palette.accent}" ${selected === index ? 'data-selected' : ''}>
       <button type="button" data-load-preset="${index}" title="${title}" aria-label="${title}">
         ${badge}<span class="preset-name">${car.short} <b>#${String(raceNumber).padStart(2, '0')}</b></span>
         <small>${detail.join(' · ')}</small>
-        <em>${selected === index ? icon('check') : '载入'}</em>
+        <em>${selected === index ? icon('check') : tr('载入')}</em>
       </button>
-      <button type="button" data-save-preset="${index}" aria-label="${overwriting ? '确认覆盖' : '覆盖'}${label}" ${overwriting ? 'data-confirm' : ''}>${overwriting ? '确认覆盖' : '覆盖'}</button>
-      <button type="button" data-remove-preset="${index}" title="删除${label}" aria-label="${removing ? '确认删除' : '删除'}${label}" ${removing ? 'data-confirm' : ''}>${removing ? '确认删除' : icon('trash')}</button>
+      <button type="button" data-save-preset="${index}" aria-label="${overwriting ? pick('确认覆盖', 'Confirm replacing') : tr('覆盖')}${english ? ' ' : ''}${label}" ${overwriting ? 'data-confirm' : ''}>${overwriting ? tr('确认覆盖') : tr('覆盖')}</button>
+      <button type="button" data-remove-preset="${index}" title="${tr('删除')}${english ? ' ' : ''}${label}" aria-label="${removing ? pick('确认删除', 'Confirm deleting') : tr('删除')}${english ? ' ' : ''}${label}" ${removing ? 'data-confirm' : ''}>${removing ? tr('确认删除') : icon('trash')}</button>
     </div>`
   }
   function render(message: string, index?: number, action?: Action) {
@@ -56,7 +57,7 @@ export function showPresets(
       list.querySelector<HTMLButtonElement>(`[data-save-preset="${index}"]`)
     target?.focus({ preventScroll: true })
   }
-  render('点车型载入，点空位存入整车和调校')
+  render(tr('点车型载入，点空位存入整车和调校'))
   list.onclick = (event) => {
     const button = (event.target as Element).closest('button')
     if (!button) return
@@ -68,17 +69,21 @@ export function showPresets(
     pending = undefined
     const item = book.get(player, index)
     if (action === 'load') {
-      if (!item) return render('方案已变更，请重新选择', index, 'save')
+      if (!item) return render(tr('方案已变更，请重新选择'), index, 'save')
       apply(item)
       selected = index
-      return render(`已载入方案 ${number(index)}，点「确认用车」上场`, index, 'load')
+      return render(
+        `${tr('已载入方案')} ${number(index)}${pick('，点「确认用车」上场', '. Select “Use car” to apply it.')}`,
+        index,
+        'load',
+      )
     }
     if (item) {
       const original = JSON.stringify(item)
       if (previous?.action !== action || previous.index !== index || previous.original !== original) {
         pending = { action, index, original }
         return render(
-          `再点一次${action === 'save' ? '覆盖' : '删除'}方案 ${number(index)} · ${vehicles[item.vehicle].short}`,
+          `${action === 'save' ? pick('再点一次覆盖方案', 'Tap again to replace preset') : pick('再点一次删除方案', 'Tap again to delete preset')} ${number(index)} · ${vehicles[item.vehicle].short}`,
           index,
           action,
         )
@@ -89,7 +94,7 @@ export function showPresets(
     if (save) selected = index
     else if (selected === index) selected = undefined
     render(
-      `方案 ${number(index)} 已${save ? '存入' : '删除'}${stored ? '' : ' · 仅本页有效'}`,
+      `${pick('方案', 'Preset')} ${number(index)} ${save ? pick('已存入', 'saved') : pick('已删除', 'deleted')}${stored ? '' : ` ${tr('· 仅本页有效')}`}`,
       index,
       save ? 'load' : 'save',
     )

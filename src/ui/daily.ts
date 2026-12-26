@@ -1,5 +1,6 @@
 import { dailyRace } from '../game/daily.ts'
 import type { Rules } from '../game/vehicles.ts'
+import { pick, tr } from '../i18n.ts'
 import { el } from './hud.ts'
 import { icon } from './icons.ts'
 import { showLayouts } from './layouts.ts'
@@ -13,7 +14,7 @@ export function bindDaily(mode: Rules['mode']) {
   function edited() {
     if (!button.hasAttribute('data-filled')) return
     button.removeAttribute('data-filled')
-    button.setAttribute('aria-label', '填入今日推荐')
+    button.setAttribute('aria-label', tr('填入今日推荐'))
     button.innerHTML = initial
   }
   form.addEventListener('change', (event) => {
@@ -47,7 +48,7 @@ export function bindDaily(mode: Rules['mode']) {
         .querySelector(`[name="${name}"]:checked`)
         ?.dispatchEvent(new Event('change', { bubbles: true }))
     button.setAttribute('data-filled', '')
-    button.setAttribute('aria-label', '已填入今日推荐，可修改并确认设置')
-    button.innerHTML = `${icon('check')}<span><b>今日</b>已选</span>`
+    button.setAttribute('aria-label', tr('已填入今日推荐，可修改并确认设置'))
+    button.innerHTML = `${icon('check')}<span><b>${pick('今日', 'Daily ')}</b>${pick('已选', 'Loaded')}</span>`
   }
 }

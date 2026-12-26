@@ -18,6 +18,7 @@ import { type Cue, racingLine, turnCue } from '../game/racing-line.ts'
 import { assistLabel, compounds, timeNames, weatherNames } from '../game/setup.ts'
 import { ghostPose } from '../game/trial.ts'
 import { difficulties, teams } from '../game/vehicles.ts'
+import { english, finishPlace, lapCount, pick, tr, trackText } from '../i18n.ts'
 import { type Icon, icon } from './icons.ts'
 import { bindSpotter, sideSignals } from './spotter.ts'
 import { timingHUD } from './trial-panel.ts'
@@ -82,37 +83,37 @@ export function mapPath(c: Circuit, count = 0) {
 }
 
 const actions = ['left', 'right', 'brake', 'gas'] as const
-const labels = ['向左', '向右', '刹车或倒车', '加速']
+const labels = [tr('向左'), tr('向右'), tr('刹车或倒车'), tr('加速')]
 
 export function keySet(id: Player, clickable = true) {
   const keyboard = ['A', 'D', 'S', 'W']
   const buttons = actions.map((action, i) => {
     const symbol = id === 0 ? keyboard[i] : icon(action)
     if (!clickable) return `<kbd class="key ${action}">${symbol}</kbd>`
-    const pedal = action === 'brake' ? '刹车' : action === 'gas' ? '油门' : ''
+    const pedal = action === 'brake' ? tr('刹车') : action === 'gas' ? tr('油门') : ''
     return `<button type="button" tabindex="-1" class="key ${action}" data-action="${action}" aria-label="P${id + 1} ${labels[i]}">
       <span class="kbd">${symbol}</span>${pedal ? `<span class="pedal-label">${pedal}</span>` : ''}</button>`
   })
   if (!clickable) return `<div class="keys">${buttons.join('')}</div>`
   return `<div class="keys" data-id="${id}">
-    <button type="button" class="pad-hint" aria-label="P${id + 1} 操控设置" aria-haspopup="dialog">${icon('pad')}<span></span><b>LT</b>刹车<b>RT</b>油门</button>
-    <div class="joystick" role="slider" tabindex="-1" aria-label="P${id + 1} 转向摇杆" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+    <button type="button" class="pad-hint" aria-label="P${id + 1} ${tr('操控设置')}" aria-haspopup="dialog">${icon('pad')}<span></span><b>LT</b>${tr('刹车')}<b>RT</b>${tr('油门')}</button>
+    <div class="joystick" role="slider" tabindex="-1" aria-label="P${id + 1} ${tr('转向摇杆')}" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
       <span>${icon('wheel')}</span>
     </div>
     ${buttons[0]}${buttons[1]}
     <div class="paddles">
-      <button type="button" tabindex="-1" data-shift="down" aria-label="P${id + 1} 降挡">−</button>
-      <button type="button" tabindex="-1" data-shift="up" aria-label="P${id + 1} 升挡">+</button>
+      <button type="button" tabindex="-1" data-shift="down" aria-label="P${id + 1} ${tr('降挡')}">−</button>
+      <button type="button" tabindex="-1" data-shift="up" aria-label="P${id + 1} ${tr('升挡')}">+</button>
     </div>
     <div class="pedals">${buttons[2]}${buttons[3]}</div>
   </div>`
 }
 function playerPanel(id: Player) {
-  return `<section class="player p${id + 1}" id="panel-${id}" aria-label="玩家 ${id + 1}">
+  return `<section class="player p${id + 1}" id="panel-${id}" aria-label="${tr('玩家')} ${id + 1}">
     <div class="top-info">
       <button type="button" class="car-pick" id="garage-${id}" aria-haspopup="dialog">
         <strong class="tag">P${id + 1}</strong>
-        <span class="car-name"></span><span class="change-car">车库</span>${icon('more')}
+        <span class="car-name"></span><span class="change-car">${tr('车库')}</span>${icon('more')}
       </button>
       <div class="lap-box">
         <i class="lap-progress" aria-hidden="true"></i>
@@ -121,7 +122,7 @@ function playerPanel(id: Player) {
       </div>
       <button type="button" class="camera-switch" id="camera-${id}"></button>
       <div class="setup-tag" hidden><span class="tyre-badge"></span><span class="lamp-indicator" hidden>${icon('lamp')}</span><span class="aid-badge"></span></div>
-      <div class="clock"><button type="button" id="lamp-${id}" class="light-toggle" aria-label="P${id + 1} 头灯" aria-keyshortcuts="${id === 0 ? 'H' : 'J'}">${icon('lamp')}</button><time>00:00.000</time></div>
+      <div class="clock"><button type="button" id="lamp-${id}" class="light-toggle" aria-label="P${id + 1} ${tr('头灯')}" aria-keyshortcuts="${id === 0 ? 'H' : 'J'}">${icon('lamp')}</button><time>00:00.000</time></div>
       ${id === 0 ? `<button type="button" id="ai-settings" aria-haspopup="dialog">${icon('tune')}<span></span>${icon('more')}</button>` : ''}
     </div>
     <div class="mirror-space" id="mirror-${id}" aria-hidden="true"></div>
@@ -130,7 +131,7 @@ function playerPanel(id: Player) {
       id === 0
         ? `<div id="order" hidden></div>
       <div id="trial-timing" hidden>
-        <div class="best-caption"><b>最佳</b><span class="best-time"></span><span class="ghost-flag">${icon('ghost')}</span></div>
+        <div class="best-caption"><b>${tr('最佳')}</b><span class="best-time"></span><span class="ghost-flag">${icon('ghost')}</span></div>
         <strong class="delta"></strong><div class="sector-strip"><i></i><i></i><i></i></div>
         <div class="hud-medal"></div>
       </div>`
@@ -153,8 +154,8 @@ export function setCamera(id: Player, mode: CameraMode) {
   const next = nextCamera(mode)
   const to = cameraNames[next]
   el(`panel-${id}`).dataset.view = mode
-  button.innerHTML = `${icon(next === 'cockpit' ? 'wheel' : next)}<span>${to}${to.length < 3 ? '<b>视角</b>' : ''}</span><kbd>${el(`panel-${id}`).dataset.input === 'pad' ? 'Y' : key}</kbd>`
-  button.title = `P${id + 1} 切换至${to}视角 (${key} / 手柄 Y) · 当前${cameraNames[mode]}`
+  button.innerHTML = `${icon(next === 'cockpit' ? 'wheel' : next)}<span>${to}${!english && to.length < 3 ? `<b>${tr('视角')}</b>` : ''}</span><kbd>${el(`panel-${id}`).dataset.input === 'pad' ? 'Y' : key}</kbd>`
+  button.title = `P${id + 1} ${pick('切换至', 'Switch to ')}${to}${pick('视角 (', ' (')}${key} ${pick('/ 手柄 Y) · 当前', '/ Y) · Now ')}${cameraNames[mode]}`
   button.setAttribute('aria-keyshortcuts', key)
   button.setAttribute('aria-label', button.title)
 }
@@ -192,13 +193,14 @@ type Panel = ReturnType<typeof playerNodes>
 
 function shiftMessage(panel: HTMLElement, cue: ReturnType<typeof shiftCue>, id: number) {
   if (!cue) return ''
-  if (cue === 'blocked') return '降挡保护'
+  if (cue === 'blocked') return tr('降挡保护')
   const pad = panel.dataset.input === 'pad'
   const mapped = pad && panel.hasAttribute('data-calibrated')
   const touch = panel.hasAttribute('data-virtual')
-  if (cue === 'down') return `↓ ${touch ? '−' : mapped ? '返回' : pad ? 'B' : id ? 'O' : 'Q'} 降挡`
-  const up = touch ? '+' : mapped ? '确认' : pad ? 'A' : id ? 'P' : 'E'
-  return cue === 'cut' ? `限转 · ${up} 升挡` : `↑ ${up} 升挡`
+  if (cue === 'down')
+    return `↓ ${touch ? '−' : mapped ? tr('返回') : pad ? 'B' : id ? 'O' : 'Q'} ${tr('降挡')}`
+  const up = touch ? '+' : mapped ? tr('确认') : pad ? 'A' : id ? 'P' : 'E'
+  return cue === 'cut' ? `${tr('限转 ·')} ${up} ${tr('升挡')}` : `↑ ${up} ${tr('升挡')}`
 }
 
 function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[]) {
@@ -228,7 +230,7 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
   if (panel.toggle.getAttribute('aria-pressed') !== String(car.lights)) {
     panel.lamps.hidden = !car.lights
     panel.toggle.setAttribute('aria-pressed', String(car.lights))
-    panel.toggle.title = `${car.lights ? '关闭' : '开启'}头灯 (${car.id === 0 ? 'H' : 'J'})`
+    panel.toggle.title = `${car.lights ? pick('关闭头灯', 'Turn lights off') : pick('开启头灯', 'Turn lights on')} (${car.id === 0 ? 'H' : 'J'})`
   }
   panel.tag.hidden =
     race.phase !== 'grid' ||
@@ -251,10 +253,12 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
   const delta = Math.abs(gap)
   const place =
     race.cars.length > race.humans
-      ? `第 ${placeIndex + 1} / ${ranked.length} 名`
+      ? english
+        ? `P${placeIndex + 1} / ${ranked.length}`
+        : `第 ${placeIndex + 1} / ${ranked.length} 名`
       : delta < 0.08
-        ? '并列'
-        : `第 ${gap > 0 ? 1 : 2} 名${delta > 1 ? ` · ${Math.round(delta)} m` : ''}`
+        ? tr('并列')
+        : `${finishPlace(gap > 0 ? 1 : 2)}${delta > 1 ? ` · ${Math.round(delta)} m` : ''}`
   text(panel.position, place)
   let notice = ''
   const change = shiftMessage(panel.panel, cue, car.id)
@@ -265,13 +269,13 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
     const lock = Math.max(car.frontLock, car.rearLock) > 0.24
     const spin = car.wheelspin > 0.17 || (car.wheelspin > 0.08 && Math.abs(car.slip) > 1.5)
     const intervention = lock
-      ? '抱死 · 松刹车'
+      ? tr('抱死 · 松刹车')
       : spin
-        ? '空转 · 收油'
+        ? tr('空转 · 收油')
         : car.abs > 0.1
-          ? 'ABS 介入'
+          ? tr('ABS 介入')
           : car.tc > 0.12
-            ? 'TCS 介入'
+            ? tr('TCS 介入')
             : ''
     if (intervention) {
       panel.assist = intervention
@@ -279,17 +283,24 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
       panel.warning = lock || spin
     }
     const deadline = finishDeadline(race)
-    if (car.finish !== null) notice = placeIndex === 0 ? '率先冲线！' : `第 ${placeIndex + 1} 名冲线`
-    else if (Number.isFinite(deadline)) notice = `冲线倒计时  ${Math.ceil(deadline - race.elapsed)} s`
-    else if (car.speed < -0.45) notice = '正在倒车'
+    if (car.finish !== null)
+      notice =
+        placeIndex === 0
+          ? tr('率先冲线！')
+          : english
+            ? `Finished P${placeIndex + 1}`
+            : `第 ${placeIndex + 1} 名冲线`
+    else if (Number.isFinite(deadline))
+      notice = `${tr('冲线倒计时')}  ${Math.ceil(deadline - race.elapsed)} s`
+    else if (car.speed < -0.45) notice = tr('正在倒车')
     else if (cue === 'blocked' || cue === 'cut') notice = change
     else if (car.lastCrossing > 0 && race.elapsed - car.lastCrossing < 2.7) {
-      notice = `第 ${car.lapTimes.length} 圈  ${formatTime(car.lapTimes.at(-1) ?? 0)}`
+      notice = `${english ? `Lap ${car.lapTimes.length}` : `第 ${car.lapTimes.length} 圈`}  ${formatTime(car.lapTimes.at(-1) ?? 0)}`
     } else if (change && !(panel.warning && race.elapsed < panel.assistUntil)) notice = change
     else if (race.elapsed < panel.assistUntil) notice = panel.assist
-    else if (car.draft > 0.36 && keys.gas) notice = '尾流跟车'
+    else if (car.draft > 0.36 && keys.gas) notice = tr('尾流跟车')
     else if (car.cruising && !keys.gas && car.speed < car.kit.cruise + 0.4)
-      notice = `巡航  ${Math.round(car.kit.cruise * 3.6)} km/h`
+      notice = `${tr('巡航')}  ${Math.round(car.kit.cruise * 3.6)} km/h`
   }
   const assist = !!notice && notice === panel.assist
   const advice = change && notice === change ? cue : ''
@@ -309,7 +320,7 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
       panel.cue = turnCue(urgency, panel.cue)
       const brake = panel.cue === 'brake'
       const lift = panel.cue === 'lift'
-      direction = `${curve > 0 ? '右弯' : '左弯'}${brake ? ' · 刹车' : lift ? ' · 收油' : ''}`
+      direction = `${curve > 0 ? tr('右弯') : tr('左弯')}${brake ? ` ${tr('· 刹车')}` : lift ? ` ${tr('· 收油')}` : ''}`
       panel.turn.classList.toggle('slow', lift)
       panel.turn.classList.toggle('brake', brake)
       panel.turn.classList.toggle('right', curve > 0)
@@ -335,14 +346,14 @@ export function makeHUD() {
   const trial = el('trial')
   const solo = el('solo'),
     duel = el('duel')
-  solo.innerHTML = `${icon('solo')}<span>单人<i> AI</i></span>`
-  duel.innerHTML = `${icon('duel')}<span>双人<i>分屏</i></span>`
-  el('cup').innerHTML = `${icon('trophy')}<span>杯赛</span>`
-  trial.innerHTML = `${icon('timer')}<span>计时赛</span>`
+  solo.innerHTML = `${icon('solo')}<span>${tr('单人')}<i> AI</i></span>`
+  duel.innerHTML = `${icon('duel')}<span>${tr('双人')}<i>${pick('分屏', ' Screen')}</i></span>`
+  el('cup').innerHTML = `${icon('trophy')}<span>${tr('杯赛')}</span>`
+  trial.innerHTML = `${icon('timer')}<span>${tr('计时赛')}</span>`
   el('help').innerHTML = icon('question')
-  el('inputs').innerHTML = `${icon('pad')}<span>操控</span>`
+  el('inputs').innerHTML = `${icon('pad')}<span>${tr('操控')}</span>`
   const panels = [playerNodes(0), playerNodes(1)]
-  start.innerHTML = `${icon('race')}<span>开始比赛</span><kbd>SPACE</kbd><b class="start-pad">A</b>`
+  start.innerHTML = `${icon('race')}<span>${tr('开始比赛')}</span><kbd>SPACE</kbd><b class="start-pad">A</b>`
   pause.innerHTML = icon('pause')
   let last: Race | undefined
   let previous = ''
@@ -360,19 +371,25 @@ export function makeHUD() {
       const extra = !single && rivals ? `<span class="duel-field">AI × ${rivals}</span>` : ''
       const { time, weather } = race.rules
       const conditions = `${weatherNames[weather]} · ${timeNames[time]}`
-      const direction = c.reversed ? '反向' : '正向'
+      const direction = c.reversed ? tr('反向') : tr('正向')
       const progress = cup
-        ? `第 ${cup.rounds.length + 1}/${calendar[cup.id].stages.length} 站`
-        : `${race.laps} 圈`
-      setup.title = `${c.name} · ${direction} · ${conditions} · ${timingRun ? '设置赛道、天气和影子车' : '设置赛道、天气、圈数和 AI 对手'}`
+        ? english
+          ? `Round ${cup.rounds.length + 1}/${calendar[cup.id].stages.length}`
+          : `第 ${cup.rounds.length + 1}/${calendar[cup.id].stages.length} 站`
+        : lapCount(race.laps)
+      setup.title = `${trackText(c.name)} · ${direction} · ${conditions} · ${timingRun ? tr('设置赛道、天气和影子车') : tr('设置赛道、天气、圈数和 AI 对手')}`
       setup.dataset.direction = c.reversed ? 'reverse' : 'forward'
       setup.setAttribute(
         'aria-label',
-        `${cup ? calendar[cup.id].title : '比赛设置'}，${c.name}，${direction}，${timingRun ? '单圈计时' : `${progress}，${rivals} 名 AI`}，${conditions}`,
+        `${cup ? calendar[cup.id].title : tr('比赛设置')}${pick('，', ', ')}${trackText(c.name)}${pick('，', ', ')}${direction}${pick('，', ', ')}${timingRun ? tr('单圈计时') : `${progress}${pick('，', ', ')}${rivals} ${tr('名 AI')}`}${pick('，', ', ')}${conditions}`,
       )
       const symbols =
         time === 'day' ? icon(weather) : (weather === 'clear' ? '' : icon(weather)) + icon(time)
-      setup.innerHTML = `${mapPath(c).svg}<span>${c.name}</span>${c.reversed ? '<b class="reverse">反向</b>' : ''}<i></i><span>${progress}</span>${extra}<span class="weather-icon">${symbols}</span><span class="more">${icon('more')}</span>`
+      const trackName =
+        english && c.series === 'ring'
+          ? '<b class="region">Nürburgring </b>Nordschleife'
+          : trackText(c.name)
+      setup.innerHTML = `${mapPath(c).svg}<span>${trackName}</span>${c.reversed ? `<b class="reverse">${pick('反向', 'REV')}</b>` : ''}<i></i><span>${progress}</span>${extra}<span class="weather-icon">${symbols}</span><span class="more">${icon('more')}</span>`
       document.body.dataset.mode = single ? 'solo' : 'duel'
       document.body.toggleAttribute('data-trial', !!timingRun)
       document.body.dataset.ai = String(rivals > 0)
@@ -380,16 +397,16 @@ export function makeHUD() {
       solo.setAttribute('aria-pressed', String(race.rules.mode === 'solo'))
       trial.setAttribute('aria-pressed', String(!!timingRun))
       duel.setAttribute('aria-pressed', String(!single))
-      const startText = timingRun ? '开始计时' : '开始比赛'
+      const startText = timingRun ? tr('开始计时') : tr('开始比赛')
       text(start.querySelector('span') as HTMLElement, startText)
       start.setAttribute('aria-label', startText)
       el('track').setAttribute(
         'aria-label',
         timingRun
-          ? '单圈计时赛'
+          ? tr('单圈计时赛')
           : single
-            ? `单人赛车，对战 ${race.rules.opponents} 名 AI`
-            : `双人分屏赛车，左侧 P1 ${race.cars[0].palette.name}，右侧 P2 ${race.cars[1].palette.name}${rivals ? `，对战 ${rivals} 名 AI` : ''}`,
+            ? `${pick('单人赛车，对战', 'Solo race vs')} ${race.rules.opponents} ${tr('名 AI')}`
+            : `${pick('双人分屏赛车，左侧 P1', 'Split screen, left P1')} ${race.cars[0].palette.name}${pick('，右侧 P2', ', right P2')} ${race.cars[1].palette.name}${rivals ? `${pick('，对战', ', vs')} ${rivals} ${tr('名 AI')}` : ''}`,
       )
       for (const [id, panel] of panels.entries()) {
         const car = race.cars[id]
@@ -408,22 +425,22 @@ export function makeHUD() {
         button.style.setProperty('--accent-paint', car.palette.accent)
         button.setAttribute(
           'aria-label',
-          `P${id + 1} 换车与调校，当前 ${car.spec.name}，${rubber}，${finish}`,
+          `P${id + 1} ${pick('换车与调校，当前', 'Garage, current car')} ${car.spec.name}${pick('，', ', ')}${rubber}${pick('，', ', ')}${finish}`,
         )
-        button.title = `${car.spec.name} · ${finish} · ${rubber} · 选车与调校`
+        button.title = `${car.spec.name} · ${finish} · ${rubber} ${pick('· 选车与调校', '· Change car or tune')}`
         panel.panel.dataset.vehicle = car.model
       }
       const label = timingRun
         ? timingRun.best
-          ? `最佳 ${formatTime(timingRun.best.time)}`
-          : '我的纪录'
+          ? `${tr('最佳')} ${formatTime(timingRun.best.time)}`
+          : tr('我的纪录')
         : `AI × ${race.rules.opponents} · ${difficulties[race.rules.difficulty]}`
       ai.innerHTML = `${icon(timingRun ? 'timer' : 'tune')}<span>${label}</span>${icon('more')}`
       ai.setAttribute(
         'aria-label',
         timingRun
-          ? `计时赛纪录，${label}`
-          : `设置 AI 对手，${race.rules.opponents} 名，${difficulties[race.rules.difficulty]}`,
+          ? `${pick('计时赛纪录，', 'Trial records, ')}${label}`
+          : `${pick('设置 AI 对手，', 'AI setup, ')}${race.rules.opponents} ${pick('名，', 'AI, ')}${difficulties[race.rules.difficulty]}`,
       )
       outline = mapPath(c, race.cars.length)
       map.innerHTML = outline.svg

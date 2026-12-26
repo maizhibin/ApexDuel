@@ -1,4 +1,5 @@
 import { driverName, type Race } from '../game/race.ts'
+import { tr, trackText } from '../i18n.ts'
 import type { Shot } from '../render/replay-camera.ts'
 import type { makeView } from '../render/view.ts'
 
@@ -30,7 +31,7 @@ export function signature(canvas: HTMLCanvasElement, size: Size, race: Race, dri
   ctx.fillText('APEX', 29, base)
   ctx.fillStyle = '#ffd31d'
   ctx.fillText('DUEL', 29 + ctx.measureText('APEX').width, base)
-  const course = race.circuit.name + (race.circuit.reversed ? ' · 反向' : '')
+  const course = trackText(race.circuit.name) + (race.circuit.reversed ? ` ${tr('· 反向')}` : '')
   ctx.fillStyle = '#fff'
   ctx.font = '700 19px Barlow, "PingFang SC", sans-serif'
   ctx.fillText(

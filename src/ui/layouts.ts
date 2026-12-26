@@ -1,4 +1,5 @@
 import { type Circuit, circuits } from '../game/circuit.ts'
+import { english, pick, tr, trackText } from '../i18n.ts'
 import { el, mapPath } from './hud.ts'
 import { icon } from './icons.ts'
 
@@ -16,9 +17,10 @@ function elevation(c: Circuit) {
   const samples = Array.from({ length: 201 }, (_, i) => c.heightAt((i * c.length) / 200))
   const top = Math.max(...samples)
   const range = top - Math.min(...samples)
-  if (c.series === 'original') return `<em class="relief">高差 ${Math.round(range)} m</em>`
+  if (c.series === 'original')
+    return `<em class="relief">${pick('高差', 'Δ')} ${Math.round(range)} m</em>`
   const line = samples.map((h, x) => `${x},${(1 + ((top - h) * 19) / range).toFixed(1)}`).join(' ')
-  return `<em class="relief">高差 ${Math.round(range)} m</em>
+  return `<em class="relief">${tr('高差')} ${Math.round(range)} m</em>
     <svg class="profile" viewBox="0 0 200 24" aria-hidden="true" preserveAspectRatio="none">
       <polygon points="0,24 ${line} 200,24" fill="currentColor" opacity=".14"/>
       <polyline points="${line}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
@@ -33,18 +35,18 @@ function cards(group: Series, selected: Circuit) {
       return `<label class="layout"${fjord ? ' data-fjord' : ''}>
       <input type="radio" name="layout" value="${c.index}" ${selected.index === c.index ? 'checked' : ''}>
       ${mapPath(c).svg}
-      <strong>${c.name}${group === 'ring' ? '<small>NORDSCHLEIFE</small>' : ''}</strong>
-      <span>${c.country || c.difficulty} · ${distance} km${elevation(c)}</span>
-      ${fjord ? `<em class="night-tip">${icon('night')}推荐夜晚</em>` : ''}
+      <strong>${trackText(c.name)}${group === 'ring' && !english ? '<small>NORDSCHLEIFE</small>' : ''}</strong>
+      <span>${trackText(c.country || c.difficulty)} · ${distance} km${elevation(c)}</span>
+      ${fjord ? `<em class="night-tip">${icon('night')}${tr('推荐夜晚')}</em>` : ''}
     </label>`
     })
     .join('')
 }
 
 export function directionPanel(circuit: Circuit) {
-  return `<div class="direction" role="group" aria-label="行驶方向">
-    <label><input type="radio" name="direction" form="options" value="forward" ${circuit.reversed ? '' : 'checked'}>${icon('right')}正向</label>
-    <label><input type="radio" name="direction" form="options" value="reverse" ${circuit.reversed ? 'checked' : ''}>${icon('left')}反向</label>
+  return `<div class="direction" role="group" aria-label="${tr('行驶方向')}">
+    <label><input type="radio" name="direction" form="options" value="forward" ${circuit.reversed ? '' : 'checked'}>${icon('right')}${tr('正向')}</label>
+    <label><input type="radio" name="direction" form="options" value="reverse" ${circuit.reversed ? 'checked' : ''}>${icon('left')}${tr('反向')}</label>
   </div>`
 }
 
@@ -57,7 +59,7 @@ export function layoutPanel(circuit: Circuit) {
     return `<button type="button" data-cmd="${group}" data-choice="${index}" aria-pressed="${active}" aria-controls="layouts">${text}${count > 1 ? `<b>${count}</b>` : ''}</button>`
   }
   return `<fieldset id="circuits">
-    <legend><span>选择赛道</span>${tab('original', '原创赛道')}${tab('f1', 'F1 赛道')}${tab('ring', '纽北')}</legend>
+    <legend><span>${tr('选择赛道')}</span>${tab('original', tr('原创赛道'))}${tab('f1', tr('F1 赛道'))}${tab('ring', tr('纽北'))}</legend>
     <div id="layouts" class="layouts" data-group="${current}">${cards(current, circuit)}</div>
   </fieldset>`
 }

@@ -1,4 +1,5 @@
 import type { Reading } from '../game/gamepad.ts'
+import { tr } from '../i18n.ts'
 
 function face(x: number, y: number, key: string, color: string, index: number) {
   return `<g class="face" transform="translate(${x} ${y})" style="color:${color}" data-key="${index}">
@@ -54,7 +55,7 @@ export function padDrawing() {
         ${face(246, 85, 'A', '#7fe790', 0)}${face(267, 64, 'B', '#ff7275', 1)}
         ${face(225, 64, 'X', '#6eb6ff', 2)}${face(246, 43, 'Y', '#ffdc57', 3)}
       </svg>
-      <div class="steer-track"><i></i></div><output id="pad-angle">转向 0%</output>
+      <div class="steer-track"><i></i></div><output id="pad-angle">${tr('转向 0%')}</output>
     </div>
     ${trigger('rt', 'RT')}
   </div>`
@@ -79,7 +80,7 @@ export function animatePad(root: HTMLElement) {
     previous = value
     thumb.setAttribute('transform', `translate(${state.stick * 12},0)`)
     needle.style.left = `${50 + x / 2}%`
-    legend.textContent = `转向 ${x === 0 ? '' : x < 0 ? '左' : '右'}${Math.abs(x)}%`
+    legend.textContent = `${tr('转向')} ${x === 0 ? '' : x < 0 ? tr('左') : tr('右')}${Math.abs(x)}%`
     brake.style.transform = `scaleY(${state.brake})`
     gas.style.transform = `scaleY(${state.gas})`
     get('.lt output').textContent = `${left}%`

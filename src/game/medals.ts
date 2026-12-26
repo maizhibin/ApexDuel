@@ -1,11 +1,12 @@
+import { tr } from '../i18n.ts'
 import type { Circuit } from './circuit.ts'
 import { referenceModels, referenceTimes, referenceWeather } from './trial-references.ts'
 import type { Rules } from './vehicles.ts'
 
 const tiers = [
-  { id: 'gold', name: '金牌', percent: 112 },
-  { id: 'silver', name: '银牌', percent: 130 },
-  { id: 'bronze', name: '铜牌', percent: 160 },
+  { id: 'gold', name: tr('金牌'), percent: 112 },
+  { id: 'silver', name: tr('银牌'), percent: 130 },
+  { id: 'bronze', name: tr('铜牌'), percent: 160 },
 ] as const
 
 // Targets depend on the car and conditions, never on assists, tuning or the driver's pace.

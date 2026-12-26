@@ -1,6 +1,7 @@
 import { grandPrixLayouts } from './grand-prix.ts'
-import { nordschleife, ringElevation } from './nordschleife.ts'
-import { ringGround } from './terrain.ts'
+import { nordschleife, ringProfile } from './nordschleife.ts'
+import { lakeProfile, originalRoutes, type Theme } from './original-routes.ts'
+import { applyElevation, hillside } from './terrain.ts'
 
 // World coordinates are metres. At the grid the car faces -Z and its right is +X.
 export type Point = { x: number; z: number }
@@ -19,6 +20,7 @@ type Layout = {
   difficulty: string
   points: readonly Corner[]
   series?: Series
+  theme?: Theme
   country?: string
   lapLength?: number
 }
@@ -70,6 +72,7 @@ export const layouts: Layout[] = [
   },
   ...grandPrixLayouts,
   nordschleife,
+  ...originalRoutes,
 ]
 
 export const asphaltEdge = 7.8
@@ -159,7 +162,8 @@ export function makeCircuit(layout: Layout, index = layouts.indexOf(layout)) {
     const b = sample(i + 4)
     samples[i].bend = Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz) / (8 * step)
   }
-  if (layout.series === 'ring') ringElevation(samples, step)
+  if (layout.series === 'ring') applyElevation(samples, step, ringProfile)
+  if (layout.theme === 'lake') applyElevation(samples, step, lakeProfile)
   return sampledCircuit(layout, index, false, length, samples)
 }
 
@@ -169,11 +173,11 @@ function sampledCircuit(
   reversed: boolean,
   length: number,
   samples: RoadSample[],
-  groundAt: (x: number, z: number) => number = layout.series === 'ring'
-    ? ringGround(samples)
-    : () => -0.06,
+  rotatedGround?: (x: number, z: number) => number,
 ) {
   const count = samples.length
+  const elevated = layout.series === 'ring' || layout.theme === 'lake'
+  const groundAt = rotatedGround ?? (elevated ? hillside(samples, layout.theme === 'lake') : () => -0.06)
   const step = length / count
   const sample = (i: number) => samples[wrap(i, count)]
   function heightAt(distance: number) {
@@ -200,7 +204,7 @@ function sampledCircuit(
     }
   }
   const series: Series = layout.series ?? 'original'
-  return { ...layout, series, index, reversed, length, step, samples, at, heightAt, groundAt }
+  return { ...layout, series, index, reversed, length, step, samples, at, heightAt, groundAt, elevated }
 }
 export type Circuit = ReturnType<typeof makeCircuit>
 export const circuits = layouts.map(makeCircuit)

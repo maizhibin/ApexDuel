@@ -7,7 +7,17 @@ type Straight = { distance: number; side: number; stand?: Stand; flags: Sample[]
 
 // Insert each exclusion circle into every 24 m grid cell it touches. Tree
 // placement then only queries nearby cells, even on the 20.8 km lap.
-export function venueLayout({ samples, length, at, country, series, groundAt }: Circuit) {
+export function venueLayout({
+  samples,
+  length,
+  at,
+  country,
+  series,
+  groundAt,
+  elevated,
+  theme,
+  reversed,
+}: Circuit) {
   const cells = new Map<string, Zone[]>()
   function* nearby({ x, z }: Point, radius: number) {
     const x1 = Math.floor((x + radius) / 24),
@@ -62,7 +72,7 @@ export function venueLayout({ samples, length, at, country, series, groundAt }: 
     const base = p.height ?? 0
     let lowest = base - 0.06,
       highest = lowest
-    if (series === 'ring') {
+    if (elevated) {
       for (let s = -half; s <= half; s += terrace.bay / 4) {
         for (const d of [14.8, 18, 22, 26, 29, 31.2]) {
           const h = groundAt(p.x - p.tz * side * d + p.tx * s, p.z + p.tx * side * d + p.tz * s)
@@ -78,7 +88,7 @@ export function venueLayout({ samples, length, at, country, series, groundAt }: 
   }
   const main = platform(at(0), -1, 14)
   const pit = building(at(-7), 1, 72)
-  const wheel = country ? undefined : { x: -44, z: -137, radius: 23 }
+  const wheel = country || theme ? undefined : { x: -44, z: -137, radius: 23 }
   if (wheel) {
     while (intersects(wheel, wheel.radius)) wheel.x -= 18
     reserve(wheel)
@@ -92,6 +102,8 @@ export function venueLayout({ samples, length, at, country, series, groundAt }: 
     const standSite = s % 162 < 54
     if (series === 'ring' && !standSite) continue
     if ([s, s - 22, s + 22].some((d) => Math.abs(at(d).bend) >= 0.003)) continue
+    // Leave room for the bridge cables and an open view of the docks.
+    if (theme && Math.abs(at(s).x) < 38) continue
     const side = Math.floor(s / 54) % 2 === 0 ? 1 : -1
     const flags: Sample[] = []
     for (let i = -2; i <= 2; i++) {
@@ -107,9 +119,17 @@ export function venueLayout({ samples, length, at, country, series, groundAt }: 
     straights.push({ distance: s, side, stand, flags })
   }
   function canPlant(p: Point, radius: number) {
+    if (theme === 'lake') {
+      const x = reversed ? -p.x : p.x
+      if (x < radius + 28 || (Math.abs(p.z) < 345 && x + radius > 41 && x - radius < 85)) return false
+    }
     // The GP rounds have their own landmarks on the grid and to turn one.
     if (country && Math.abs(p.x) < 52 + radius && p.z > -155 - radius && p.z < 48 + radius) return false
     return !intersects(p, radius + 1.6)
   }
-  return { main, pit, wheel, straights, canPlant }
+  function canBuild(x: number, z: number, radius: number) {
+    const sign = reversed ? -1 : 1
+    return !intersects({ x: x * sign, z: z * sign }, radius + 3)
+  }
+  return { main, pit, wheel, straights, canPlant, canBuild }
 }

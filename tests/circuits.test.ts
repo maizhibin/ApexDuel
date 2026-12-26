@@ -51,21 +51,55 @@ test('reversing a track keeps the grid, reverses corners and preserves exact lan
   }
 })
 
-test('the Nordschleife drops to Breidscheid, climbs to Hohe Acht and rejoins a level grid', () => {
+test('the new originals preserve previous IDs and give three different rhythm and braking patterns', () => {
+  const [port, canyon, lake] = circuits.slice(8)
+  assert.deepEqual(
+    circuits.filter((c) => c.series === 'original').map((c) => c.index),
+    [0, 1, 2, 8, 9, 10],
+  )
+  assert.deepEqual(
+    [port, canyon, lake].map((c) => [c.theme, c.name, c.length]),
+    [
+      ['harbor', '星港滨海赛道', 4470],
+      ['canyon', '赤岩峡谷赛道', 3310],
+      ['lake', '镜湖山地赛道', 3918],
+    ],
+  )
+  // Long port straight, opposing canyon hairpins, then a mountain pass.
+  assert.ok(
+    port.samples
+      .slice(-360)
+      .concat(port.samples.slice(0, 750))
+      .every((p) => Math.abs(p.bend) < 0.0001),
+  )
+  assert.ok(canyon.at(650).bend < -0.02 && canyon.at(760).bend > 0.02)
+  assert.ok(lake.heightAt(1720) === 64 && lake.at(500).grade > 0.04 && lake.at(2500).grade < -0.04)
+  for (const c of [port, canyon, lake]) {
+    for (let d = -180; d <= 180; d++) {
+      const p = c.at(d)
+      assert.ok(Math.abs(p.x) < 0.001 && Math.abs(p.z + d) < 0.001)
+    }
+  }
+})
+
+test('both mountain profiles preserve a level grid and clear the grass along their full length', () => {
   for (const c of circuits) {
-    if (c.series !== 'ring') {
+    if (c.series !== 'ring' && c.theme !== 'lake') {
       assert.ok(
         c.samples.every((p) => p.height === 0 && p.grade === 0),
         c.name,
       )
       continue
     }
-    assert.ok(c.heightAt(8580) < -140)
-    assert.ok(c.heightAt(13590) - c.heightAt(8580) > 135)
+    if (c.series === 'ring') {
+      assert.ok(c.heightAt(8580) < -140)
+      assert.ok(c.heightAt(13590) - c.heightAt(8580) > 135)
+    }
+    const half = c.theme === 'lake' ? 32 : 65
     for (let d = -180; d <= 180; d++) {
       assert.equal(c.heightAt(d), 0)
       assert.equal(c.at(d).grade, 0)
-      for (const x of [-65, 0, 65]) assert.ok(Math.abs(c.groundAt(x, -d) + 0.06) < 1e-5)
+      for (const x of [-half, 0, half]) assert.ok(Math.abs(c.groundAt(x, -d) + 0.06) < 1e-5)
     }
     for (const [i, p] of c.samples.entries()) {
       const d = i * c.step
@@ -99,9 +133,9 @@ test('non-adjacent sections have space for both sets of barriers, boards and lig
   }
 })
 
-test('mixed AI grids lap both parked players in changing rain on real courses in both directions', () => {
+test('mixed AI grids lap both parked players in changing rain on extended courses in both directions', () => {
   const neutral = [idleControls(), idleControls()] as const
-  const tracks = circuits.filter((c) => c.series !== 'original')
+  const tracks = circuits.filter((c) => c.series !== 'original' || c.theme)
   for (const circuit of tracks.flatMap((c) => [c, circuitFor(c.index, true)])) {
     const race = makeRace(circuit, 2, {
       ...defaults,

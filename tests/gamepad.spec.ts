@@ -345,6 +345,37 @@ test('gamepad-only menu navigation uses edges and supports separate player setti
   await expect(page.locator('dialog')).toBeHidden()
 })
 
+test('the D-pad reaches every original layout across the desktop and phone grids', async ({ page }) => {
+  await load(page)
+  await page.evaluate(() => window.connectPad(0))
+  await expect(page.locator('#inputs')).toHaveAttribute('data-count', '1')
+  const track = (index: number) => page.locator(`#layouts input[value="${index}"]`)
+  async function choose(button: number, index: number) {
+    await press(page, 0, button)
+    await expect(track(index)).toBeFocused()
+    await press(page, 0, 0)
+    await expect(track(index)).toBeChecked()
+  }
+  await page.click('#setup')
+  await expect(track(0)).toBeFocused()
+  await choose(13, 8)
+  await choose(15, 9)
+  await choose(15, 10)
+  await press(page, 0, 9)
+  await expect(page.locator('#setup')).toContainText('镜湖山地赛道')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.click('#setup')
+  await expect(track(10)).toBeFocused()
+  await choose(14, 9)
+  await choose(12, 2)
+  await choose(15, 8)
+  await choose(12, 1)
+  await choose(14, 0)
+  await press(page, 0, 9)
+  await expect(page.locator('#setup')).toContainText('云峰国际赛道')
+})
+
 test('a denied Gamepad API leaves keyboard, driving and setup available', async ({ page }) => {
   await page.addInitScript(() =>
     Object.defineProperty(navigator, 'getGamepads', {

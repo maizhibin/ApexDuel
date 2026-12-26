@@ -4,6 +4,7 @@ import { spectators, terrace } from './crowd.ts'
 import { type FlagFabric, flagFabric, homeFlag } from './flags.ts'
 import { type Batch, batch, lit, paintTexture, seeded, solid, type XYZ } from './graphics.ts'
 import { type Stand, venueLayout } from './grounds.ts'
+import { district, originalScenery } from './original-scenery.ts'
 import { place, trackPoint } from './road.ts'
 import type { Surfaces } from './surfaces.ts'
 
@@ -61,10 +62,13 @@ function board(title: string, accent: string, background: string, start = false,
   )
 }
 
-function createBrands() {
+function createBrands(circuit: Circuit) {
+  const districtName = circuit.theme && district[circuit.theme]
   return [
     board('APEX', '#ffcb12', '#131927'),
-    board('VECTOR', '#eb2344', '#151e33'),
+    districtName
+      ? board(districtName.station, districtName.accent, districtName.wall)
+      : board('VECTOR', '#eb2344', '#151e33'),
     board('STRADA', '#191e2a', '#ffcf16'),
     board('PULSE', '#fff', '#1168df'),
     board('APEX DUEL', '#131721', '#fa342c'),
@@ -476,12 +480,13 @@ function treeLine(
   let nextBatch = 180
   for (let s = 0; s < circuit.length; s += forest ? 4.5 + rand() * 3 : 6 + rand() * 4) {
     if (s < 85 || s > circuit.length - 103) continue
+    const garden = circuit.theme === 'lake' && (s < 332 || s > circuit.length - 332)
     for (const side of [-1, 1]) {
       // Vary the depths and colours of the tree line. Short, partly buried
       // saplings fill in the space below the mature crowns on the forest lap.
       const first = forest && rand() < 0.47 ? -1 : 0
       for (let i = first; i < (forest ? bands.length : 3); i++) {
-        const shrub = i < 0
+        const shrub = i < 0 || (garden && i === 1)
         const type = shrub ? (rand() < 0.67 ? 2 : 0) : Math.floor(rand() * 4)
         const [left, right] = regions[type]
         const h = shrub
@@ -490,11 +495,14 @@ function treeLine(
             ? (10.6 + rand() * 8.6) * (1 + i * 0.18)
             : (8 + rand() * 7) * (1 + i * 0.24)
         const r = ((h * (right - left)) / 1774) * (shrub ? 1.45 : 1)
-        const d = shrub
-          ? 14.35 + r + rand() * 4
-          : forest
-            ? bands[i][0] + r + rand() * bands[i][1]
-            : 17 + rand() * 14 + 14 * i
+        const d =
+          garden && shrub
+            ? 31 + rand() * 8
+            : shrub
+              ? 14.35 + r + rand() * 4
+              : forest
+                ? bands[i][0] + r + rand() * bands[i][1]
+                : 17 + rand() * 14 + 14 * i
         const loc = circuit.at(s + rand() * 7, side * d)
         if (!canPlant(loc, r)) continue
         const level = circuit.groundAt(loc.x, loc.z)
@@ -545,16 +553,17 @@ function treeLine(
 }
 
 export function addVenue(parent: THREE.Group, circuit: Circuit, mat: Surfaces, trees: THREE.Texture) {
-  const brands = createBrands()
+  const brands = createBrands(circuit)
   const layout = venueLayout(circuit)
   const station = homeFlag(circuit.country)
   const host = station ? flagFabric(station) : undefined
   const crowd = spectators(parent, host)
   const b = batch(mat.base)
   const { at, length } = circuit
-  const gantryMaterial = board('START', '#ffcc0a', '#121928', true, station?.title)
+  const name = circuit.theme ? district[circuit.theme].station : station?.title
+  const gantryMaterial = board('START', '#ffcc0a', '#121928', true, name)
   const start = gantryMaterial.map
-  const finish = board('FINISH', '#ffcc0a', '#121928', true, station?.title).map
+  const finish = board('FINISH', '#ffcc0a', '#121928', true, name).map
   gantry(b, circuit, 1, mat, gantryMaterial, true)
   if (layout.main) addStand(b, layout.main, -1, brands, crowd)
   if (layout.pit) pitLane(b, brands)
@@ -633,7 +642,8 @@ export function addVenue(parent: THREE.Group, circuit: Circuit, mat: Surfaces, t
     }
   }
   b.addTo(parent)
-  treeLine(parent, circuit, trees, layout.canPlant)
+  const move = originalScenery(parent, circuit, mat, layout.canBuild)
+  if (!circuit.theme || circuit.theme === 'lake') treeLine(parent, circuit, trees, layout.canPlant)
   const wheel = layout.wheel ? observationWheel(parent, mat, layout.wheel) : new THREE.Group()
   const lights = startLights(parent)
   const setFinish = (show: boolean) => {
@@ -643,5 +653,9 @@ export function addVenue(parent: THREE.Group, circuit: Circuit, mat: Surfaces, t
     start?.dispose()
     finish?.dispose()
   }
-  return { wheel, lights, setFinish, dispose, updateCrowd: crowd.update }
+  const updateCrowd: typeof crowd.update = (elapsed, motion, sky) => {
+    crowd.update(elapsed, motion, sky)
+    move?.(motion ? elapsed : 0)
+  }
+  return { wheel, lights, setFinish, dispose, updateCrowd }
 }

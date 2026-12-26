@@ -12,10 +12,11 @@ type Series = keyof typeof groups
 // The setup card uses the same vertical profile as the tyres and cameras.
 // Keep T13 at the left edge even when running the loop the other way.
 function elevation(c: Circuit) {
-  if (c.series !== 'ring') return ''
+  if (!c.elevated) return ''
   const samples = Array.from({ length: 201 }, (_, i) => c.heightAt((i * c.length) / 200))
   const top = Math.max(...samples)
   const range = top - Math.min(...samples)
+  if (c.series === 'original') return `<em class="relief">高差 ${Math.round(range)} m</em>`
   const line = samples.map((h, x) => `${x},${(1 + ((top - h) * 19) / range).toFixed(1)}`).join(' ')
   return `<em class="relief">高差 ${Math.round(range)} m</em>
     <svg class="profile" viewBox="0 0 200 24" aria-hidden="true" preserveAspectRatio="none">

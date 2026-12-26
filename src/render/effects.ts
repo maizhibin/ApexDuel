@@ -1,22 +1,35 @@
 import * as THREE from 'three'
 import { asphaltEdge, clamp, wrap } from '../game/circuit.ts'
+import { wheelAngle } from '../game/dynamics.ts'
 import type { Race } from '../game/race.ts'
 import { paintTexture, seeded } from './graphics.ts'
+import { halfTrack, tyreWidth } from './wheels.ts'
 
 function tyreMarks(scene: THREE.Group) {
-  // The last few hundred metres of rubber remain visible to both cameras.
+  // Both cameras share one bounded, indexed batch. A pair of vertices at
+  // each end stores the actual tilted footprint and the local mark density.
   const capacity = 1024
-  const points = new THREE.BufferAttribute(new Float32Array(capacity * 18), 3).setUsage(
+  const points = new THREE.BufferAttribute(new Float32Array(capacity * 12), 3).setUsage(
     THREE.DynamicDrawUsage,
   )
+  const colors = new THREE.BufferAttribute(new Uint8Array(capacity * 16), 4, true).setUsage(
+    THREE.DynamicDrawUsage,
+  )
+  const indices = new Uint16Array(capacity * 6)
+  for (let i = 0; i < capacity; i++) {
+    const v = i * 4
+    indices.set([v, v + 1, v + 2, v + 2, v + 1, v + 3], i * 6)
+  }
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', points)
+  geometry.setAttribute('color', colors)
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1))
   const strips = new THREE.Mesh(
     geometry,
     new THREE.MeshBasicMaterial({
       transparent: true,
-      opacity: 0.27,
-      color: 0x16151b,
+      vertexColors: true,
+      color: 0x14171e,
       side: THREE.DoubleSide,
       depthWrite: false,
       forceSinglePass: true,
@@ -24,42 +37,92 @@ function tyreMarks(scene: THREE.Group) {
   )
   strips.frustumCulled = false
   scene.add(strips)
-  const saved: THREE.Vector3[] = []
-  const marked: boolean[] = []
+  const saved: { centre: THREE.Vector3; across: THREE.Vector3; alpha: number }[] = []
   let cursor = 0
+  let sent = 0
   function reset() {
-    marked.fill(false)
+    saved.length = 0
+    strips.visible = false
     geometry.setDrawRange(0, 0)
-    cursor = 0
+    cursor = sent = 0
   }
-  function mark(id: number, x: number, y: number, z: number, active: boolean) {
-    saved[id] ??= new THREE.Vector3()
+  function end(
+    i: number,
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    alpha: number,
+  ) {
+    points.setXYZ(i, x + dx, y + dy, z + dz)
+    points.setXYZ(i + 1, x - dx, y - dy, z - dz)
+    colors.setXYZW(i, 1, 1, 1, alpha)
+    colors.setXYZW(i + 1, 1, 1, 1, alpha)
+  }
+  function stop(id: number) {
+    if (saved[id]) saved[id].alpha = 0
+  }
+  function mark(
+    id: number,
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    alpha: number,
+  ) {
+    saved[id] ??= { centre: new THREE.Vector3(), across: new THREE.Vector3(), alpha: 0 }
     const last = saved[id]
-    const dx = x - last.x,
-      dz = z - last.z
-    const length = Math.hypot(dx, dz)
-    if (length < 0.38 && active === marked[id]) return
-    if (active && marked[id] && length < 8) {
-      const index = (cursor++ % capacity) * 6
-      const ox = (0.157 * dz) / length,
-        oz = (-0.157 * dx) / length
-      points.setXYZ(index, last.x + ox, last.y, last.z + oz)
-      points.setXYZ(index + 1, last.x - ox, last.y, last.z - oz)
-      points.setXYZ(index + 2, x + ox, y, z + oz)
-      points.setXYZ(index + 3, x + ox, y, z + oz)
-      points.setXYZ(index + 4, last.x - ox, last.y, last.z - oz)
-      points.setXYZ(index + 5, x - ox, y, z - oz)
-      points.needsUpdate = true
-      geometry.setDrawRange(0, Math.min(cursor, capacity) * 6)
+    const p = last.centre,
+      u = last.across
+    if (last.alpha) {
+      const length = (x - p.x) ** 2 + (z - p.z) ** 2
+      if (length < 0.38 ** 2) return
+      if (length < 8 ** 2) {
+        const index = (cursor++ % capacity) * 4
+        end(index, p.x, p.y, p.z, u.x, u.y, u.z, last.alpha)
+        end(index + 2, x, y, z, dx, dy, dz, alpha)
+      }
     }
-    marked[id] = active
-    last.set(x, y, z)
+    p.set(x, y, z)
+    u.set(dx, dy, dz)
+    last.alpha = alpha
   }
-  return { reset, mark }
+  function upload() {
+    if (cursor === sent) return
+    // Contiguous updates, split only if this frame wraps the ring.
+    const start = sent % capacity,
+      count = cursor - sent
+    const tail = Math.min(count, capacity - start)
+    for (const data of [points, colors]) {
+      const stride = 4 * data.itemSize
+      data.clearUpdateRanges()
+      data.addUpdateRange(start * stride, tail * stride)
+      if (count > tail) data.addUpdateRange(0, (count - tail) * stride)
+      data.needsUpdate = true
+    }
+    sent = cursor
+    geometry.setDrawRange(0, Math.min(cursor, capacity) * 6)
+    strips.visible = true
+  }
+  return { reset, mark, stop, upload }
 }
 
-function dustCloud(scene: THREE.Group) {
-  const count = 110
+function mistTexture() {
+  return paintTexture(64, 64, (ctx) => {
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+    g.addColorStop(0, '#ffffff')
+    g.addColorStop(0.6, '#ffffff71')
+    g.addColorStop(1, '#ffffff00')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 64, 64)
+  })
+}
+function dustCloud(scene: THREE.Group, map: THREE.Texture) {
+  const count = 192
   const rand = seeded(7248)
   const positions = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(
     THREE.DynamicDrawUsage,
@@ -68,19 +131,11 @@ function dustCloud(scene: THREE.Group) {
     THREE.DynamicDrawUsage,
   )
   const forces = Array.from({ length: count }, () => new THREE.Vector3())
-  const map = paintTexture(64, 64, (ctx) => {
-    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
-    g.addColorStop(0, '#ffffff')
-    g.addColorStop(0.6, '#ffffff71')
-    g.addColorStop(1, '#ffffff00')
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, 64, 64)
-  })
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', positions)
   geometry.setAttribute('color', colors)
   const material = new THREE.PointsMaterial({
-    size: 1.7,
+    size: 2.5,
     vertexColors: true,
     map,
     depthWrite: false,
@@ -89,21 +144,28 @@ function dustCloud(scene: THREE.Group) {
   const cloud = new THREE.Points(geometry, material)
   cloud.frustumCulled = false
   scene.add(cloud)
-  const smoke = new THREE.Color('#d9e2f0')
-  const soil = new THREE.Color('#deba82')
   let index = 0
-  function emit(x: number, y: number, z: number, dirt: boolean, intensity: number) {
+  function emit(
+    x: number,
+    y: number,
+    z: number,
+    color: THREE.Color,
+    intensity: number,
+    lift: number,
+    vx: number,
+    vz: number,
+  ) {
     const i = index++ % count
     positions.setXYZ(i, x, y + 0.15, z)
-    const color = dirt ? soil : smoke
-    colors.setXYZW(i, color.r, color.g, color.b, (0.18 + rand() * 0.3) * intensity)
-    forces[i].set(3.5 * (rand() - 0.5), 0.6 + rand() * 1.4, 3 * (rand() - 0.5))
+    colors.setXYZW(i, color.r, color.g, color.b, (0.26 + rand() * 0.38) * intensity)
+    forces[i].set(vx + 3.5 * (rand() - 0.5), lift * (1.1 + rand() * 1.9), vz + 3 * (rand() - 0.5))
   }
   function advance(dt: number) {
     let visible = false
+    const decay = Math.exp(-3.9 * dt)
     for (let i = 0; i < count; i++) {
       const alpha = colors.getW(i)
-      if (alpha < 0.003) continue
+      if (!alpha) continue
       const v = forces[i]
       positions.setXYZ(
         i,
@@ -111,7 +173,7 @@ function dustCloud(scene: THREE.Group) {
         positions.getY(i) + v.y * dt,
         positions.getZ(i) + v.z * dt,
       )
-      colors.setW(i, alpha * Math.exp(-4.5 * dt))
+      colors.setW(i, alpha * decay < 0.003 ? 0 : alpha * decay)
       visible = true
     }
     cloud.visible = visible
@@ -121,17 +183,23 @@ function dustCloud(scene: THREE.Group) {
     }
   }
   function reset() {
+    index = 0
     colors.array.fill(0)
     cloud.visible = false
   }
   return { reset, emit, advance }
 }
 
-export function carEffects(scene: THREE.Scene) {
+export function carEffects(scene: THREE.Scene, map: THREE.Texture = mistTexture()) {
   const layer = new THREE.Group()
   scene.add(layer)
   const tracks = tyreMarks(layer)
-  const dust = dustCloud(layer)
+  const dust = dustCloud(layer, map)
+  const smoke = new THREE.Color('#d9e2f0')
+  const snow = new THREE.Color('#eef6ff')
+  const spray = new THREE.Color('#b5cbdf')
+  const soil = new THREE.Color('#deba82')
+  const mud = new THREE.Color('#967d67')
   let current: Race | undefined
   let previous = 0
   let lastPuff = 0
@@ -144,43 +212,101 @@ export function carEffects(scene: THREE.Scene) {
       current = race
       tracks.reset()
       dust.reset()
-      previous = 0
-      lastPuff = 0
+      previous = lastPuff = 0
     }
     const dt = race.elapsed - previous
     previous = race.elapsed
     if (dt <= 0) return
-    const puff = canAnimate && race.elapsed - lastPuff > 0.033
+    const puff = canAnimate && race.elapsed - lastPuff >= 1 / 30 - 1e-6
     if (puff) lastPuff = race.elapsed
+    const { circuit, sky } = race
+    const exposure = sky.night ? 0.6 : sky.dusk ? 0.81 : 1
+    const theme = circuit.theme
+    const grassy = theme !== 'harbor' && theme !== 'canyon'
+    const wet = sky.water
     for (const car of race.cars) {
       if (car.finish !== null) continue
-      const p = race.circuit.at(car.distance, car.offset)
-      const angle = Math.atan2(p.tx, -p.tz) + car.yaw
-      const progress = wrap(car.distance, race.circuit.length)
-      const co = Math.cos(angle),
-        si = Math.sin(angle)
-      const slip = car.braking ? 1 : car.skid
-      for (const side of [-1, 1]) {
-        const rear = car.spec.rear
-        const x = p.x + co * 0.83 * side - si * rear,
-          z = p.z + si * 0.83 * side + co * rear
-        const y = p.height + ((x - p.x) * p.tx + (z - p.z) * p.tz) * p.grade
-        const edge = Math.abs(car.offset + side * 0.83 - rear * Math.sin(car.yaw))
-        const onGrass = edge > asphaltEdge + 1.2 && progress > 80 && progress < race.circuit.length - 125
-        tracks.mark(
-          car.id * 2 + Number(side > 0),
-          x,
-          y + 0.023,
-          z,
-          edge < asphaltEdge && car.speed > 9 && (slip > 0.65 || race.sky.snow),
-        )
-        const spray = (race.sky.snow ? 0.38 : race.sky.water * 0.65) * clamp((car.speed - 9) / 38, 0, 1)
-        if (puff && (onGrass || slip > 0.44 || spray > 0.04) && car.speed > 8) {
-          const strength = Math.max(spray, clamp(car.speed / 32, 0, 1) * (onGrass ? 1 : slip * 0.71))
-          dust.emit(x - 0.31 * si, y, z + 0.31 * co, onGrass && !race.sky.snow, strength)
+      const p = circuit.at(car.distance, car.offset)
+      const heading = Math.atan2(p.tx, -p.tz) + car.yaw
+      const co = Math.cos(heading),
+        si = Math.sin(heading)
+      const sin = Math.sin(car.yaw),
+        cos = Math.cos(car.yaw)
+      const speed = Math.abs(car.speed)
+      const roll = clamp((speed - 5) / 15, 0, 1)
+      const spraySpeed = clamp((speed - 8) / 36, 0, 1)
+      const body = car.model === 'formula' ? undefined : car.spec
+      for (let axle = 0; axle < 2; axle++) {
+        const front = axle === 0
+        const width = tyreWidth(body, front)
+        const track = halfTrack(body, front)
+        const forward = front ? car.spec.front : -car.spec.rear
+        const locked = front ? car.frontLock : car.rearLock
+        const scrub = front ? car.frontScrub : car.rearScrub
+        // Neither brake lights nor ABS intervention alone imply sliding.
+        // A driven rear wheel may smoke on launch before the car rolls.
+        const skid = roll * clamp(Math.max((locked - 0.16) / 0.74, (scrub - 0.105) / 0.165), 0, 1)
+        const spin = front ? 0 : clamp((car.wheelspin - 0.18) / 0.72, 0, 1)
+        const slip = Math.max(skid, spin)
+        const rolling = clamp((speed - 1.5) / 5, 0, 1)
+        const mark =
+          rolling * (sky.snow ? (front ? 0.16 : 0.11) + slip * 0.1 : slip * 0.31 * (1 - wet) ** 2)
+        for (let i = 0; i < 2; i++) {
+          const id = car.id * 4 + axle * 2 + i
+          const side = i * 2 - 1
+          const lateral = track * side
+          const offset = car.offset + lateral * cos + forward * sin
+          const edge = Math.abs(offset)
+          const paint = edge + width * 0.5 < asphaltEdge && mark > 0.012
+          if (!paint) tracks.stop(id)
+          if (!paint && !puff) continue
+          const along = (forward * cos - lateral * sin) / (1 - p.bend * offset)
+          const progress = wrap(car.distance + along, circuit.length)
+          const verge =
+            grassy && edge > asphaltEdge + 1.23 && progress > 76 && progress < circuit.length - 123
+          const powder = sky.snow || (verge && theme === 'fjord')
+          // Rolling snow and water throw a plume even under no braking.
+          // Low, wet mist supplants hot rubber as puddles build up.
+          const lift = verge ? 0.85 : powder ? 0.72 : wet > 0.1 ? 0.54 : 1.22
+          const plume = verge
+            ? Math.max(roll, spin) * (0.72 - 0.23 * wet)
+            : powder
+              ? 0.36 * spraySpeed + 0.16 * slip
+              : Math.max(wet * 0.56 * spraySpeed, 0.68 * slip ** 1.55 * (1 - wet) ** 3)
+          if (!paint && plume < 0.036) continue
+          const x = p.x + co * lateral + si * forward
+          const z = p.z + si * lateral - co * forward
+          const y = circuit.heightAt(progress)
+          if (paint) {
+            const angle = heading + (front ? wheelAngle(car.rack, car.spec, side) : 0)
+            const dx = Math.cos(angle) * width * 0.46
+            const dz = Math.sin(angle) * width * 0.46
+            const dy = (dx * p.tx + dz * p.tz) * p.grade
+            tracks.mark(id, x, y + 0.023, z, dx, dy, dz, mark)
+          }
+          if (puff && plume >= 0.036) {
+            const tint = powder ? snow : verge ? (wet > 0.35 ? mud : soil) : wet > 0.1 ? spray : smoke
+            // Emit from the outside shoulder, where the tyre wake clears
+            // the bodywork. Front lock-ups then remain visible in chase view.
+            const shoulder = side * width * 0.44
+            const outward = side * (2.05 + wet)
+            const wake = car.speed * 0.12
+            dust.emit(
+              x - 0.27 * si + co * shoulder,
+              y,
+              z + 0.27 * co + si * shoulder,
+              tint,
+              exposure * plume * (front ? 0.87 : 1),
+              lift,
+              si * wake + co * outward,
+              -co * wake + si * outward,
+            )
+          }
         }
       }
     }
-    dust.advance(dt)
+    tracks.upload()
+    if (canAnimate) dust.advance(dt)
+    else dust.reset()
   }
 }

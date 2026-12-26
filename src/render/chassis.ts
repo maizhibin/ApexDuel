@@ -345,5 +345,15 @@ export function makeFormula(id: number, tyre: Tyre, livery: Livery) {
   lamps.add(glow)
   frame.add(lamps)
   group.add(frame, ...wheels, carShadow())
-  return { group, frame, wheels, light, glow, sources, livery: m.livery, repaint: m.repaint }
+  return {
+    group,
+    frame,
+    wheels,
+    discs: m.discs,
+    light,
+    glow,
+    sources,
+    livery: m.livery,
+    repaint: m.repaint,
+  }
 }

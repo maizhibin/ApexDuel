@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import { clamp } from '../game/circuit.ts'
 import { wheelAngle } from '../game/dynamics.ts'
-import type { Car } from '../game/race.ts'
+import type { Car, Race } from '../game/race.ts'
 import type { Tyre } from '../game/setup.ts'
 import { glass } from './dashboard.ts'
 import { body, box, combine, paints, rod, wheel } from './parts.ts'
 import { inscription, type Trim, tube } from './trim.ts'
+import { updateDiscs } from './wheels.ts'
 
 export function openCabin(g: THREE.Group, m: Trim, id: number, texture: THREE.Texture, compound: Tyre) {
   // Wheel rims use the same accent as the exterior. No body wrap is needed.
@@ -123,7 +124,8 @@ export function openCabin(g: THREE.Group, m: Trim, id: number, texture: THREE.Te
   })
   combine(front)
   combine(shell)
-  return (aspect: number, car: Car) => {
+  return (aspect: number, car: Car, _placement: unknown, race: Race) => {
+    updateDiscs(exterior.discs, car, race.sky)
     const width = clamp(aspect / 1.68, 0.135, 1.15)
     shell.scale.x = width
     front.scale.x = width

@@ -1,4 +1,5 @@
 import { makeAI } from './ai.ts'
+import { stepBrakeHeat } from './brake-heat.ts'
 import { type Circuit, clamp, grid, type Point, smooth, wrap } from './circuit.ts'
 import { drive, wallLimit, yawInertia } from './dynamics.ts'
 import { liveryFor } from './livery.ts'
@@ -54,6 +55,10 @@ function driver(id: number, model: Model, rules: Rules, sky: Conditions, human: 
     rearSpin: 0,
     frontLock: 0,
     rearLock: 0,
+    frontHeat: 0,
+    rearHeat: 0,
+    frontScrub: 0,
+    rearScrub: 0,
     wheelspin: 0,
     braking: false,
     jolt: 0,
@@ -270,6 +275,7 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
     if (control) drive(circuit, car, control, dt)
     else {
       // The winner coasts clear of the line without changing the scored distance.
+      stepBrakeHeat(car, 0, 0, dt)
       car.speed = Math.max(0, car.speed - 22 * dt)
       car.coast += car.speed * dt
       car.spin += car.speed * dt

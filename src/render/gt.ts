@@ -1220,5 +1220,15 @@ export function makeClosedCar(id: number, model: GT | Prototype, tyre: Tyre, liv
   const spec = vehicles[model]
   const wheels = [-1, 1].flatMap((sign) => [wheel(sign, true, m, spec), wheel(sign, false, m, spec)])
   group.add(frame, ...wheels, carShadow(spec))
-  return { group, frame, wheels, glow, light, sources, livery: m.livery, repaint: m.repaint }
+  return {
+    group,
+    frame,
+    wheels,
+    discs: m.discs,
+    glow,
+    light,
+    sources,
+    livery: m.livery,
+    repaint: m.repaint,
+  }
 }

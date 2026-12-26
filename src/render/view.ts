@@ -24,6 +24,7 @@ import { addRoad } from './road.ts'
 import { makeSky, reflections, surfaceMaterials } from './surfaces.ts'
 import { addVenue } from './venue.ts'
 import { wetView } from './wet-view.ts'
+import { updateDiscs } from './wheels.ts'
 
 type Finish = Pick<Visual, 'model' | 'tyre' | 'livery'>
 function matches(visual: Finish | undefined, model: Model, tyre: Tyre, livery: Livery) {
@@ -272,6 +273,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       model.frame.rotation.x = motion * clamp(car.accel * (gt ? 0.00132 : 0.00057), -0.023, 0.014)
       model.frame.position.y = shake * 0.016
       model.light.color.set(car.braking ? '#ffbf9d' : '#e50f26')
+      updateDiscs(model.discs, car, race.sky)
       model.heads.visible = car.lights
       model.glow.material.opacity = car.braking ? 0.94 : car.lights ? 0.44 : 0.072
       for (const [i, wheel] of model.wheels.entries()) {

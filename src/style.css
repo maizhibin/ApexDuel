@@ -493,6 +493,26 @@ time {
   padding: 0 0.46em;
   margin-left: 0.3em;
 }
+#save-warning {
+  position: absolute;
+  z-index: 5;
+  top: 42%;
+  left: 50%;
+  translate: -50% -50%;
+  max-width: 88%;
+  width: max-content;
+  pointer-events: none;
+  padding: 8px 14px;
+  background: #11141bf2;
+  border-left: 3px solid var(--yellow);
+  border-radius: 4px;
+  color: #ffe996;
+  font-size: clamp(12px, 1vw, 15px);
+  text-align: center;
+}
+body:not([data-status="grid"]) #save-warning {
+  display: none;
+}
 #loading {
   z-index: 6;
   background: var(--ink);

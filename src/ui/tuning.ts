@@ -1,6 +1,6 @@
 import { circuitFor, circuits } from '../game/circuit.ts'
 import { readLivery } from '../game/livery.ts'
-import type { Race } from '../game/race.ts'
+import type { Player, Race } from '../game/race.ts'
 import {
   chooseTyre,
   compounds,
@@ -26,14 +26,90 @@ export function saveSettings({ circuit, laps, rules }: Grid) {
     // order of the track picker. Never serialize samples or live race state.
     const saved = { ...rules, circuit: circuit.name, reversed: circuit.reversed, laps }
     localStorage.setItem(storage, JSON.stringify(saved))
+    return true
   } catch {
-    // The offline file may have no storage access.
+    return false
   }
 }
+
+export type GridEdit =
+  | { kind: 'event'; grid: Grid }
+  | { kind: 'mode'; mode: Grid['rules']['mode'] }
+  | { kind: 'garage'; id: Player; vehicle: Model; setup: Setup }
+  | { kind: 'lights'; id: Player; lamps: Setup['lamps'] }
+
+// A running race can outlive a newer selection in another tab. Apply only
+// the fields the player confirmed, without changing either live race.
+function applyEdit(grid: Grid, edit: GridEdit) {
+  const { rules } = grid
+  if (edit.kind === 'mode') {
+    rules.mode = edit.mode
+  } else if (edit.kind === 'lights') {
+    rules.setup[edit.id] = { ...rules.setup[edit.id], lamps: edit.lamps }
+  } else if (edit.kind === 'garage') {
+    rules.vehicles[edit.id] = edit.vehicle
+    rules.setup[edit.id] = edit.setup
+  } else {
+    const source = edit.grid.rules
+    grid.circuit = edit.grid.circuit
+    rules.mode = source.mode
+    rules.weather = source.weather
+    rules.time = source.time
+    if (source.mode === 'trial') return
+    grid.laps = edit.grid.laps
+    if (source.mode === 'solo') rules.opponents = source.opponents
+    else rules.duelOpponents = source.duelOpponents
+    if (source.mode === 'solo' || source.duelOpponents) rules.difficulty = source.difficulty
+  }
+}
+
+function editKey(edit: GridEdit) {
+  if (edit.kind === 'mode') return edit.kind
+  if (edit.kind !== 'event') return edit.kind + edit.id
+  // Trial hides lap count and opponents. A duel without AI hides difficulty.
+  // Keep each form's last submission until those fields have been written.
+  const { mode, duelOpponents } = edit.grid.rules
+  return mode === 'duel' && !duelOpponents ? 'duel-no-ai' : mode
+}
+
+export function settingsWriter() {
+  // Keep at most one unsaved edit per control. If storage becomes writable
+  // again, retry in order so a newer headlight switch beats an older setup.
+  const pending = new Map<string, GridEdit>()
+  return (edit: GridEdit) => {
+    const key = editKey(edit)
+    pending.delete(key)
+    pending.set(key, edit)
+    let latest: Grid
+    try {
+      latest = decodeSettings(localStorage.getItem(storage))
+    } catch {
+      // Don't replace an unreadable save with a fresh grid.
+      return false
+    }
+    for (const change of pending.values()) applyEdit(latest, change)
+    if (!saveSettings(latest)) return false
+    pending.clear()
+    return true
+  }
+}
+
 export function loadSettings(): Grid {
-  const initial = { circuit: circuits[0], laps: 3, rules: defaults }
   try {
-    const saved = JSON.parse(localStorage.getItem(storage) ?? 'null')
+    return decodeSettings(localStorage.getItem(storage))
+  } catch {
+    return decodeSettings(null)
+  }
+}
+
+function decodeSettings(raw: string | null): Grid {
+  const initial: Grid = {
+    circuit: circuits[0],
+    laps: 3,
+    rules: { ...defaults, vehicles: [...defaults.vehicles], setup: [factory(), factory()] },
+  }
+  try {
+    const saved = JSON.parse(raw ?? 'null')
     if (!saved || typeof saved !== 'object') return initial
     const route = circuits.find((c) => c.name === saved.circuit)
     const model = (id: number): Model => {

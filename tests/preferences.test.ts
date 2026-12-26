@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { circuitFor, circuits } from '../src/game/circuit.ts'
 import { factory, type TimeOfDay, timeNames } from '../src/game/setup.ts'
 import { defaults, type Rules } from '../src/game/vehicles.ts'
-import { loadSettings, saveSettings } from '../src/ui/tuning.ts'
+import { loadSettings, saveSettings, settingsWriter } from '../src/ui/tuning.ts'
 
 function withStorage(run: (store: Map<string, string>) => void) {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
@@ -19,6 +19,113 @@ function withStorage(run: (store: Map<string, string>) => void) {
     else Reflect.deleteProperty(globalThis, 'localStorage')
   }
 }
+
+test('writers update separate cars, lights and modes without rolling back another tab', () => {
+  withStorage(() => {
+    const a = settingsWriter()
+    const b = settingsWriter()
+    const grid = loadSettings()
+    grid.circuit = circuitFor(1, true)
+    grid.laps = 5
+    grid.rules.mode = 'solo'
+    grid.rules.difficulty = 'hard'
+    grid.rules.opponents = 5
+    const setup = { ...factory(), raceNumber: 84, manual: true, primaryColor: '#12abdf' }
+    assert.equal(a({ kind: 'garage', id: 0, vehicle: 'orion', setup }), true)
+    assert.equal(b({ kind: 'event', grid }), true)
+    a({ kind: 'garage', id: 1, vehicle: 'nova', setup: { ...factory(), abs: false } })
+    b({ kind: 'lights', id: 0, lamps: 'on' })
+    a({ kind: 'mode', mode: 'duel' })
+    const stored = loadSettings()
+    assert.equal(stored.circuit, grid.circuit)
+    assert.equal(stored.laps, 5)
+    assert.equal(stored.rules.mode, 'duel')
+    assert.equal(stored.rules.opponents, 5)
+    assert.equal(stored.rules.difficulty, 'hard')
+    assert.deepEqual(stored.rules.vehicles, ['orion', 'nova'])
+    assert.equal(stored.rules.setup[1].abs, false)
+    assert.equal(stored.rules.setup[0].lamps, 'on')
+    assert.equal(stored.rules.setup[0].manual, true)
+    assert.equal(stored.rules.setup[0].raceNumber, 84)
+    assert.equal(stored.rules.setup[0].primaryColor, '#12abdf')
+    assert.equal(defaults.vehicles[0], 'm4')
+    assert.equal(defaults.setup[0].lamps, 'auto')
+  })
+})
+
+test('confirming a trial keeps hidden race options and an unopposed duel keeps difficulty', () => {
+  withStorage(() => {
+    const writer = settingsWriter()
+    const grid = loadSettings()
+    const stale = loadSettings()
+    saveSettings({
+      ...grid,
+      laps: 5,
+      rules: { ...grid.rules, difficulty: 'easy', opponents: 5, duelOpponents: 4 },
+    })
+    stale.rules.mode = 'trial'
+    stale.circuit = circuitFor(2, true)
+    writer({ kind: 'event', grid: stale })
+    assert.equal(loadSettings().laps, 5)
+    assert.equal(loadSettings().rules.duelOpponents, 4)
+    stale.rules.mode = 'duel'
+    writer({ kind: 'event', grid: stale })
+    const value = loadSettings()
+    assert.equal(value.circuit, stale.circuit)
+    assert.equal(value.rules.difficulty, 'easy')
+    assert.equal(value.rules.opponents, 5)
+    assert.equal(value.rules.duelOpponents, 0)
+    assert.equal(value.laps, 3)
+  })
+})
+
+test('a transient storage failure retains pending changes and honors a newer lamp setting on retry', () => {
+  withStorage(() => {
+    const writer = settingsWriter()
+    const grid = loadSettings()
+    grid.circuit = circuitFor(2, true)
+    grid.rules.duelOpponents = 4
+    grid.laps = 5
+    const write = localStorage.setItem
+    localStorage.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError')
+    }
+    assert.equal(writer({ kind: 'event', grid }), false)
+    const trial = loadSettings()
+    trial.rules.mode = 'trial'
+    trial.circuit = circuitFor(3, false)
+    writer({ kind: 'event', grid: trial })
+    writer({ kind: 'lights', id: 1, lamps: 'off' })
+    writer({ kind: 'garage', id: 1, vehicle: 'nova', setup: factory() })
+    writer({ kind: 'lights', id: 1, lamps: 'on' })
+    localStorage.setItem = write
+    settingsWriter()({ kind: 'garage', id: 0, vehicle: 'amg', setup: factory() })
+    assert.equal(writer({ kind: 'mode', mode: 'solo' }), true)
+    const value = loadSettings()
+    assert.equal(value.circuit, trial.circuit)
+    assert.equal(value.rules.duelOpponents, 4)
+    assert.equal(value.laps, 5)
+    assert.equal(value.rules.mode, 'solo')
+    assert.deepEqual(value.rules.vehicles, ['amg', 'nova'])
+    assert.equal(value.rules.setup[1].lamps, 'on')
+  })
+})
+
+test('a failed storage read cannot replace a previously saved track with defaults', () => {
+  withStorage(() => {
+    const grid = loadSettings()
+    grid.circuit = circuitFor(1, true)
+    saveSettings(grid)
+    const get = localStorage.getItem
+    localStorage.getItem = () => {
+      throw new DOMException('blocked', 'SecurityError')
+    }
+    const writer = settingsWriter()
+    assert.equal(writer({ kind: 'lights', id: 0, lamps: 'on' }), false)
+    localStorage.getItem = get
+    assert.equal(loadSettings().circuit, grid.circuit)
+  })
+})
 
 test('grid settings round-trip every circuit, direction, time, lap count and field size', () => {
   withStorage((store) => {

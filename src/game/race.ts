@@ -3,6 +3,7 @@ import { type Circuit, clamp, grid, type Point, smooth, wrap } from './circuit.t
 import { drive, wallLimit, yawInertia } from './dynamics.ts'
 import { paintFor, patternFor } from './livery.ts'
 import { type Conditions, conditions, equipment, factory, lampsOn } from './setup.ts'
+import { advanceTrial, createTrial, type RecordLap } from './trial.ts'
 import {
   defaults,
   gearIndex,
@@ -81,10 +82,12 @@ export function makeRace(
   circuit: Circuit,
   laps: number,
   rules: Rules = { ...defaults, vehicles: ['formula', 'formula'] },
+  record?: RecordLap,
 ) {
-  const humans = rules.mode === 'solo' ? 1 : 2
+  const humans = rules.mode === 'duel' ? 2 : 1
   const sky = conditions(rules.weather, rules.time, 0)
   const cars = startingField(rules).map((model, i) => driver(i, model, rules, sky, i < humans))
+  const trial = rules.mode === 'trial' ? createTrial(cars[0], circuit.length, record) : undefined
   const brains = cars.map((car) =>
     car.id < humans ? null : makeAI(circuit, car.spec, rules.difficulty, car.id - humans, car.offset),
   )
@@ -94,7 +97,9 @@ export function makeRace(
     rules,
     humans,
     brains,
-    laps,
+    trial,
+    laps: trial ? 1 : laps,
+    raceLaps: laps,
     phase: 'grid' as Phase,
     cars,
     elapsed: 0,
@@ -292,6 +297,7 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
       car.braking = true
     }
   }
+  if (race.trial) advanceTrial(race.trial, cars[0], before[0], race.elapsed, dt)
   race.elapsed += dt
   const playersFinished = cars[0].finish !== null && (race.humans === 1 || cars[1].finish !== null)
   if (playersFinished || race.elapsed >= deadline) {

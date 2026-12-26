@@ -60,7 +60,7 @@
 .guide-key span:last-child::before {
   background: #ff5154;
 }
-#guide-option {
+:is(#guide-option, #ghost-option) {
   position: relative;
   appearance: none;
   pointer-events: auto;
@@ -73,7 +73,7 @@
   background: #515a6c;
   border-radius: 16px;
 }
-#guide-option::after {
+:is(#guide-option, #ghost-option)::after {
   content: "";
   position: absolute;
   width: 19px;
@@ -83,14 +83,14 @@
   top: 3px;
   background: #eff3fb;
 }
-#guide-option:checked {
+:is(#guide-option, #ghost-option):checked {
   background: var(--yellow);
 }
-#guide-option:checked::after {
+:is(#guide-option, #ghost-option):checked::after {
   left: 22px;
   background: #10131c;
 }
-#guide-option:focus-visible {
+:is(#guide-option, #ghost-option):focus-visible {
   outline: 2px solid white;
   outline-offset: 3px;
 }
@@ -171,7 +171,7 @@
     justify-items: start;
     gap: 4px;
   }
-  #options #guide-option {
+  #options :is(#guide-option, #ghost-option) {
     grid-column: 2;
     grid-row: 1 / 3;
   }

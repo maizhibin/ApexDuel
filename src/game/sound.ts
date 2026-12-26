@@ -141,7 +141,7 @@ export function makeSound() {
       const player = race.cars[0]
       const enclosed = views[0] === 'cockpit' || views[0] === 'windshield'
       engines[0](player, player.throttle, 0, 1, enclosed, race.sky.rain, race.sky.water)
-      let closest = race.cars[1],
+      let closest = race.cars[1] ?? player,
         distance = Infinity
       const length = race.circuit.length
       for (const other of race.cars) {

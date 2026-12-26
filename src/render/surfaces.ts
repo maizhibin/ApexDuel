@@ -1,7 +1,8 @@
 import * as THREE from 'three'
+import { auroraShader } from './aurora.ts'
 import { paintTexture, seeded, solid, tile } from './graphics.ts'
 
-function noiseTexture(ground = false) {
+function noiseTexture(ground = false, polar = false) {
   const rand = seeded(ground ? 85 : 21)
   const side = 1024
   return tile(
@@ -10,9 +11,9 @@ function noiseTexture(ground = false) {
       const data = img.data
       for (let i = 0; i < data.length; i += 4) {
         const n = (rand() + rand() + rand() - 1.5) * (ground ? 64 : 51)
-        data[i] = (ground ? 105 : 96) + n
-        data[i + 1] = (ground ? 153 : 98) + n
-        data[i + 2] = (ground ? 57 : 104) + n
+        data[i] = (polar ? 198 : ground ? 105 : 96) + n
+        data[i + 1] = (polar ? 218 : ground ? 153 : 98) + n
+        data[i + 2] = (polar ? 237 : ground ? 57 : 104) + n
         data[i + 3] = 255
       }
       ctx.putImageData(img, 0, 0)
@@ -28,7 +29,7 @@ function noiseTexture(ground = false) {
         ctx.globalAlpha = ground ? 0.062 : 0.022
         ctx.drawImage(patch, 0, 0, side, side)
       }
-      if (ground) {
+      if (ground && !polar) {
         ctx.fillStyle = '#233602'
         ctx.globalAlpha = 0.14
         ctx.fillRect(0, 0, side, side / 2)
@@ -105,7 +106,7 @@ function roadSurface() {
   return material
 }
 
-export function surfaceMaterials() {
+export function surfaceMaterials(polar = false) {
   const tarmac = noiseTexture()
   const paint = solid(
     tile(
@@ -159,7 +160,7 @@ export function surfaceMaterials() {
     opacity: 0.82,
   })
   const gravel = solid(tarmac)
-  const grass = solid(noiseTexture(true))
+  const grass = solid(noiseTexture(true, polar))
   return {
     base: solid(),
     road: roadSurface(),
@@ -183,6 +184,9 @@ export function makeSky(panorama: THREE.Texture) {
         panorama: { value: panorama },
         lowland: { value: 0 },
         canyon: { value: 0 },
+        fjord: { value: 0 },
+        polarNoise: { value: null as THREE.Texture | null },
+        polarTime: { value: 0 },
         lightDir: { value: new THREE.Vector3() },
         dusk: { value: 0 },
         night: { value: 0 },
@@ -201,6 +205,7 @@ export function makeSky(panorama: THREE.Texture) {
       uniform sampler2D panorama;
       uniform vec3 lightDir;
       uniform float dusk,night,clouds,snow,lowland,canyon;
+      ${auroraShader}
       varying vec3 ray;
       float hash(vec2 p) {
         vec3 p3=fract(p.xyx * vec3(.1031,.103,.0973));
@@ -269,6 +274,10 @@ export function makeSky(panorama: THREE.Texture) {
             float haze=1.-smoothstep(.0,.24,d.y);
             vec3 veil=mix(vec3(.54,.72,.88),vec3(.80,.56,.40),canyon);
             c=mix(c,veil,haze*(.17+.57*lowland));
+            if(fjord>0.) {
+              float frost=(1.-smoothstep(.31,.44,v))*(1.-smoothstep(.65,.91,c.b));
+              c=mix(c,vec3(.58,.81,1.)*(.095+1.28*luminance),.91*frost);
+            }
             c+=vec3(.64,.57,.38)*exp(-length(d-lightDir)*6.);
           }
           if(clouds>0.) {
@@ -278,6 +287,9 @@ export function makeSky(panorama: THREE.Texture) {
             storm=mix(storm,twilight*(.43+1.05*luminance+.32*snow),dusk);
             c=mix(c,storm,clouds);
           }
+        }
+        if(fjord>0. && night>0. && altitude>.045){
+          c+=aurora(yaw,altitude,clouds);
         }
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>

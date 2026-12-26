@@ -32,7 +32,7 @@ function matches(visual: Finish | undefined, model: Model, tyre: Tyre, livery: L
 
 function world(circuit: Circuit, trees: THREE.Texture) {
   const root = new THREE.Group()
-  const mat = surfaceMaterials()
+  const mat = surfaceMaterials(circuit.theme === 'fjord')
   const updateRoad = addRoad(root, circuit, mat)
   ringMarkers(root, circuit)
   const venue = addVenue(root, circuit, mat, trees)
@@ -219,7 +219,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     }
     course.updateRoad(race, shot?.driver)
     course.updateCrowd(race.elapsed - race.countdown, !reducedMotion.matches, race.sky)
-    if (lighting.update(race) || refresh) {
+    if (lighting.update(race, !reducedMotion.matches) || refresh) {
       lighting.capture(renderer, race.sky, refresh)
       for (const visual of models) visual.group.visible = false
       groundShadow.visible = false

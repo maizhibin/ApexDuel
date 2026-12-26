@@ -55,7 +55,7 @@ test('the new originals preserve previous IDs and give three different rhythm an
   const [port, canyon, lake] = circuits.slice(8)
   assert.deepEqual(
     circuits.filter((c) => c.series === 'original').map((c) => c.index),
-    [0, 1, 2, 8, 9, 10],
+    [0, 1, 2, 8, 9, 10, 11],
   )
   assert.deepEqual(
     [port, canyon, lake].map((c) => [c.theme, c.name, c.length]),
@@ -82,9 +82,9 @@ test('the new originals preserve previous IDs and give three different rhythm an
   }
 })
 
-test('both mountain profiles preserve a level grid and clear the grass along their full length', () => {
+test('all mountain profiles preserve a level grid and clear the ground along their full length', () => {
   for (const c of circuits) {
-    if (c.series !== 'ring' && c.theme !== 'lake') {
+    if (c.series !== 'ring' && c.theme !== 'lake' && c.theme !== 'fjord') {
       assert.ok(
         c.samples.every((p) => p.height === 0 && p.grade === 0),
         c.name,
@@ -95,7 +95,7 @@ test('both mountain profiles preserve a level grid and clear the grass along the
       assert.ok(c.heightAt(8580) < -140)
       assert.ok(c.heightAt(13590) - c.heightAt(8580) > 135)
     }
-    const half = c.theme === 'lake' ? 32 : 65
+    const half = c.series === 'ring' ? 65 : 32
     for (let d = -180; d <= 180; d++) {
       assert.equal(c.heightAt(d), 0)
       assert.equal(c.at(d).grade, 0)

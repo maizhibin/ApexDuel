@@ -166,7 +166,7 @@ test('all layouts can be driven in both directions and reopening setup retains t
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await grid(page)
-  expect(circuits.length).toBe(11)
+  expect(circuits.length).toBe(12)
   const setup = page.locator('#setup')
   for (const c of circuits) {
     let outline: string | null = null

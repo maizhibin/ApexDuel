@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Circuit } from '../game/circuit.ts'
+import { fjord } from './fjord.ts'
 import { batch, paintTexture, seeded, solid, tile } from './graphics.ts'
 import { harbor } from './harbor.ts'
 import { canyon, lake } from './highlands.ts'
@@ -9,6 +10,7 @@ export const district = {
   harbor: { station: 'STARPORT', accent: '#00c9dd', wall: '#105478' },
   canyon: { station: 'RED ROCK', accent: '#fa5520', wall: '#30243a' },
   lake: { station: 'MIRROR LAKE', accent: '#00b88e', wall: '#0a535c' },
+  fjord: { station: 'AURORA BAY', accent: '#00afc5', wall: '#123b68' },
 }
 
 // Outside these two street edges the concrete gives way to open water.
@@ -46,6 +48,7 @@ export function originalScenery(parent: THREE.Group, circuit: Circuit, mat: Surf
   fixed.name =
     theme === 'canyon' ? 'scenery-rocks' : theme === 'lake' ? 'scenery-bridge' : 'scenery-port'
   root.add(fixed)
+  if (theme === 'fjord') return fjord(root, fixed, circuit, mat.base, open, ripples())
   if (theme === 'canyon') return canyon(root, fixed, mat.base, open)
 
   const water = ripples()

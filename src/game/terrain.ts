@@ -1,4 +1,5 @@
 import type { Sample } from './circuit.ts'
+import type { Theme } from './original-routes.ts'
 
 // Monotone cubic Hermite interpolation keeps a continuous grade. At
 // each crest or dip the tangent is horizontal to avoid overshooting.
@@ -34,7 +35,7 @@ function ramp(distance: number, start: number, end: number) {
   return t * t * (3 - 2 * t)
 }
 
-function landscape(samples: Required<Sample>[], lake: boolean) {
+function landscape(samples: Required<Sample>[], theme?: Theme) {
   const cell = terrainStep
   const coarse = 8
   const spacing = cell * coarse
@@ -123,7 +124,23 @@ function landscape(samples: Required<Sample>[], lake: boolean) {
     }
   }
 
-  if (lake) {
+  if (theme === 'fjord') {
+    // A rocky island, with a narrow shelf just beyond the barriers. Use
+    // the same terrain grid for the coastline, skerries and building feet.
+    for (let j = 0; j < depth; j++) {
+      const z = z0 + j * cell
+      for (let i = 0; i < width; i++) {
+        const x = x0 + i * cell
+        const k = j * width + i
+        if (nearest[k] < 24 ** 2 || (Math.abs(z) <= 184 && Math.abs(x) <= 36)) continue
+        const north = z + 617 + 0.3 * Math.max(0, Math.min(310, x)) - 0.12 * Math.max(0, x - 365)
+        const shore = Math.min(x + 42, north, 905 - x, 600 - z)
+        const wave = 6 * Math.sin(x / 47 + z / 25) + 3 * Math.cos(x / 13 - z / 8)
+        ground[k] += (-16 - ground[k]) * ramp(-shore + wave, -5, 18)
+      }
+    }
+  }
+  if (theme === 'lake') {
     // The western basin drops below the surface of the lake, clear of
     // either pit lane. The grass grid and shadows share this shoreline.
     for (let j = 0; j < depth; j++) {
@@ -151,10 +168,10 @@ function landscape(samples: Required<Sample>[], lake: boolean) {
   }
 }
 
-export function hillside(samples: Required<Sample>[], lake: boolean) {
+export function hillside(samples: Required<Sample>[], theme?: Theme) {
   let grid: ReturnType<typeof landscape> | undefined
   return (x: number, z: number) => {
-    grid ??= landscape(samples, lake)
+    grid ??= landscape(samples, theme)
     return grid(x, z)
   }
 }

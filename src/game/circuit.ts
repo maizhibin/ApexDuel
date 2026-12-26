@@ -1,6 +1,6 @@
 import { grandPrixLayouts } from './grand-prix.ts'
 import { nordschleife, ringProfile } from './nordschleife.ts'
-import { lakeProfile, originalRoutes, type Theme } from './original-routes.ts'
+import { fjordProfile, lakeProfile, originalRoutes, type Theme } from './original-routes.ts'
 import { applyElevation, hillside } from './terrain.ts'
 
 // World coordinates are metres. At the grid the car faces -Z and its right is +X.
@@ -164,6 +164,7 @@ export function makeCircuit(layout: Layout, index = layouts.indexOf(layout)) {
   }
   if (layout.series === 'ring') applyElevation(samples, step, ringProfile)
   if (layout.theme === 'lake') applyElevation(samples, step, lakeProfile)
+  if (layout.theme === 'fjord') applyElevation(samples, step, fjordProfile)
   return sampledCircuit(layout, index, false, length, samples)
 }
 
@@ -176,8 +177,8 @@ function sampledCircuit(
   rotatedGround?: (x: number, z: number) => number,
 ) {
   const count = samples.length
-  const elevated = layout.series === 'ring' || layout.theme === 'lake'
-  const groundAt = rotatedGround ?? (elevated ? hillside(samples, layout.theme === 'lake') : () => -0.06)
+  const elevated = layout.series === 'ring' || layout.theme === 'lake' || layout.theme === 'fjord'
+  const groundAt = rotatedGround ?? (elevated ? hillside(samples, layout.theme) : () => -0.06)
   const step = length / count
   const sample = (i: number) => samples[wrap(i, count)]
   function heightAt(distance: number) {

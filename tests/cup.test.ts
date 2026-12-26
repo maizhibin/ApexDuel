@@ -78,7 +78,11 @@ test('a cup stages six stable cars in solo or split without overwriting the play
       assert.throws(() => stageSetup(cup, garage))
     }
   }
-  assert.equal(routes.size, circuits.length)
+  // The original four calendars keep their track IDs as free race venues grow.
+  assert.deepEqual(
+    [...routes].sort((a, b) => a - b),
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  )
   assert.deepEqual(garage, original)
 })
 

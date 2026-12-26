@@ -55,7 +55,13 @@ export function padNavigation(dialog: HTMLDialogElement, start: HTMLElement) {
       const y = to.y + (to.height - from.height) * 0.5 - from.y
       const ahead = x * dx + y * dy
       if (ahead < 4) continue
-      const side = Math.abs(x * dy - y * dx)
+      // A full-width track tile is directly below every column. Prioritise
+      // overlapping radio labels. Round the centre tie-break so a subpixel
+      // shift during the dialog transition cannot swap the two columns.
+      const sameGrid = dy && current.matches('input[name=layout]') && node.matches('input[name=layout]')
+      const side = sameGrid
+        ? Math.max(Math.round(Math.abs(x) * 0.01), Math.abs(x) - Math.abs(to.width - from.width) / 2)
+        : Math.abs(x * dy - y * dx)
       const score = ahead + side * 1.8 + (side * side) / Math.max(40, ahead)
       if (score < best) {
         best = score

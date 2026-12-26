@@ -68,6 +68,29 @@ export const originalRoutes = [
       [0, 430, 96],
     ],
   },
+  {
+    name: '极光冰湾赛道',
+    difficulty: '山海',
+    theme: 'fjord',
+    lapLength: 4390,
+    points: [
+      [0, 0, 0],
+      [0, -571, 106],
+      [306, -671, 145],
+      [552, -634, 100],
+      [551, -355, 89],
+      [257, -355, 68],
+      [249, -146, 68],
+      [628, -207, 94],
+      [875, -95, 141],
+      [814, 214, 90],
+      [531, 78, 62],
+      [638, 381, 92],
+      [369, 583, 112],
+      [164, 448, 89],
+      [0, 577, 94],
+    ],
+  },
 ] as const
 
 export type Theme = (typeof originalRoutes)[number]['theme']
@@ -90,4 +113,26 @@ export const lakeProfile = [
   [3240, 9],
   [3610, 0],
   [3918, 0],
+]
+
+// The lighthouse and exposed northern shore give way to two high saddles
+// with a dip between them, before the descent to the fishing village.
+export const fjordProfile = [
+  [0, 0],
+  [210, 0],
+  [545, 13],
+  [850, 3],
+  [1060, 5],
+  [1470, 34],
+  [1730, 50],
+  [1880, 48],
+  [2290, 75],
+  [2480, 78],
+  [2730, 70],
+  [2930, 74],
+  [3380, 42],
+  [3600, 26],
+  [3820, 14],
+  [4100, 0],
+  [4390, 0],
 ]

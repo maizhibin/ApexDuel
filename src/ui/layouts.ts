@@ -29,11 +29,13 @@ function cards(group: Series, selected: Circuit) {
   return groups[group]
     .map((c) => {
       const distance = (c.length / 1000).toFixed(c.country ? 3 : 2)
-      return `<label class="layout">
+      const fjord = c.theme === 'fjord'
+      return `<label class="layout"${fjord ? ' data-fjord' : ''}>
       <input type="radio" name="layout" value="${c.index}" ${selected.index === c.index ? 'checked' : ''}>
       ${mapPath(c).svg}
       <strong>${c.name}${group === 'ring' ? '<small>NORDSCHLEIFE</small>' : ''}</strong>
       <span>${c.country || c.difficulty} · ${distance} km${elevation(c)}</span>
+      ${fjord ? `<em class="night-tip">${icon('night')}推荐夜晚</em>` : ''}
     </label>`
     })
     .join('')

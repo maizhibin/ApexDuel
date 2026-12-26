@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { barrier, type Circuit } from '../game/circuit.ts'
 import type { Race } from '../game/race.ts'
+import { auroraNoise } from './aurora.ts'
 import type { Visual } from './cars.ts'
 import { lightDirection, probeKey } from './daylight.ts'
 import { batch, solid } from './graphics.ts'
@@ -296,6 +297,8 @@ export function illumination(
     if (canyon) lowland = 0.67
     sky.material.uniforms.lowland.value = lowland
     sky.material.uniforms.canyon.value = Number(canyon)
+    sky.material.uniforms.fjord.value = Number(circuit.theme === 'fjord')
+    if (circuit.theme === 'fjord') sky.material.uniforms.polarNoise.value ??= auroraNoise()
     clear.setHex(canyon ? 0xdab392 : 0xa3c5dc)
     scenery.bind(root)
     lamps = floodlights(root, circuit, mat)
@@ -308,6 +311,7 @@ export function illumination(
         !(m instanceof THREE.MeshBasicMaterial) ||
         bound.has(m) ||
         m === lamps.leds ||
+        m.name === 'fjord-glow' ||
         m === mat.shadow ||
         (!m.vertexColors && m.map !== mat.grass.map)
       )
@@ -361,8 +365,9 @@ export function illumination(
   const overcast = new THREE.Color(0xd3dff2)
   let fill = 1
   let lastSky = -1
-  function update(race: Race) {
+  function update(race: Race, motion = true) {
     const s = race.sky
+    sky.material.uniforms.polarTime.value = motion ? race.elapsed : 0
     const shade = s.snow ? 1 : s.rain
     u.afterDark.value = sky.material.uniforms.night.value = Number(s.night)
     u.dusk.value = Number(s.dusk)

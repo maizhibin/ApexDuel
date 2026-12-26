@@ -656,7 +656,7 @@ export function addVenue(parent: THREE.Group, circuit: Circuit, mat: Surfaces, t
   }
   const updateCrowd: typeof crowd.update = (elapsed, motion, sky) => {
     crowd.update(elapsed, motion, sky)
-    move?.(motion ? elapsed : 0)
+    move?.(motion ? elapsed : 0, sky)
   }
   return { wheel, lights, setFinish, dispose, updateCrowd }
 }

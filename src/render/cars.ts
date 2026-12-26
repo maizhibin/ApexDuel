@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { paintFor, patternFor } from '../game/livery.ts'
+import { liveryFor } from '../game/livery.ts'
 import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
 import { makeFormula } from './chassis.ts'
@@ -7,19 +7,9 @@ import { paintTexture } from './graphics.ts'
 import { makeClosedCar } from './gt.ts'
 import { attach } from './parts.ts'
 
-export function carModel(
-  id: number,
-  model: Model,
-  tyre: Tyre,
-  paintIndex?: number,
-  patternIndex?: number,
-) {
-  const paint = paintFor(id, paintIndex)
-  const pattern = patternFor(id, patternIndex)
+export function carModel(id: number, model: Model, tyre: Tyre, livery = liveryFor(id)) {
   const car =
-    model === 'formula'
-      ? makeFormula(id, tyre, paint, pattern)
-      : makeClosedCar(id, model, tyre, paint, pattern)
+    model === 'formula' ? makeFormula(id, tyre, livery) : makeClosedCar(id, model, tyre, livery)
   const heads = new THREE.Group()
   heads.name = 'headlamps'
   const map = paintTexture(128, 128, (ctx) => {
@@ -66,6 +56,6 @@ export function carModel(
   }
   car.frame.add(heads)
   heads.visible = false
-  return { model, tyre, paint, pattern, ...car, heads }
+  return { model, tyre, ...car, heads }
 }
 export type Visual = ReturnType<typeof carModel>

@@ -1,10 +1,12 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mix } from '../game/circuit.ts'
+import { liveryFor } from '../game/livery.ts'
 import { compounds, type Tyre } from '../game/setup.ts'
 import type { Model, Vehicle } from '../game/vehicles.ts'
 import { paintTexture, seeded, type XYZ } from './graphics.ts'
-import { bodyPaint, projectWrap } from './livery.ts'
+import { bodyPaint, projectWrap, trimColor } from './livery.ts'
 
 type Standard = THREE.MeshStandardMaterialParameters
 export type Material = THREE.Material
@@ -43,12 +45,13 @@ function fairing(sections: Section[]) {
   strips.push(sections[sections.length - 1])
   return strips
 }
+const bodySteps = 40
 export function body(group: THREE.Group, m: Material, profile: Section[], round = 0.67) {
   const sections = fairing(profile)
   const pos: number[] = [],
     uv: number[] = [],
     idx: number[] = []
-  const steps = 40
+  const steps = bodySteps
   const power = (x: number) => Math.sign(x) * Math.abs(x) ** round
   for (let i = 0; i < sections.length; i++) {
     const [z, x, r, y, h] = sections[i]
@@ -71,6 +74,25 @@ export function body(group: THREE.Group, m: Material, profile: Section[], round 
   g.setIndex(idx)
   g.computeVertexNormals()
   return attach(group, g, m, [0, 0, 0])
+}
+
+// Sample the actual tessellated loft when placing flat artwork on a rounded
+// panel. A second, independently smoothed shell would cut through it at bends.
+export function bodyPoint(mesh: THREE.Mesh, z: number, angle: number): XYZ {
+  const pos = mesh.geometry.getAttribute('position')
+  let row = 0
+  while (row + 2 * bodySteps < pos.count && pos.getZ(row + bodySteps) < z) row += bodySteps
+  const t = (z - pos.getZ(row)) / (pos.getZ(row + bodySteps) - pos.getZ(row))
+  const turn = (((angle + tau) % tau) * bodySteps) / tau
+  const i = Math.floor(turn)
+  const a = row + i,
+    b = row + ((i + 1) % bodySteps)
+  function channel(c: number) {
+    const at = (index: number) =>
+      mix(pos.getComponent(index, c), pos.getComponent(index + bodySteps, c), t)
+    return mix(at(a), at(b), turn - i)
+  }
+  return [channel(0), channel(1), z]
 }
 
 export function rod(parent: THREE.Group, m: Material, a: XYZ, b: XYZ, width: number, endWidth = width) {
@@ -346,19 +368,11 @@ export function wheel(side: number, front: boolean, mat: ReturnType<typeof paint
   return group
 }
 
-export function paints(
-  id: number,
-  tyre: Tyre,
-  paintIndex?: number,
-  patternIndex?: number,
-  model: Model = 'formula',
-) {
-  const finish = bodyPaint(id, model === 'formula', paintIndex, patternIndex)
-  const { color: base, accent: bright, shade } = finish.palette
+export function paints(id: number, tyre: Tyre, livery = liveryFor(id), model: Model = 'formula') {
+  const finish = bodyPaint(livery, model === 'formula')
   const [spokes, spokeStyle, rim] = rims[model]
-  const lacquer = (color: string) =>
+  const lacquer = () =>
     new THREE.MeshPhysicalMaterial({
-      color,
       roughness: 0.265,
       metalness: 0.51,
       envMapIntensity: 0.7,
@@ -391,8 +405,8 @@ export function paints(
   })
   return {
     ...finish,
-    accent: lacquer(finish.pattern === 5 ? base : bright),
-    shade: lacquer(shade),
+    accent: finish.tint(lacquer(), (p) => trimColor(p, finish.pattern)),
+    shade: finish.tint(lacquer(), (p) => p.shade),
     white: standard('#ffffff', { roughness: 0.24, metalness: 0.14 }),
     carbon: standard('#161820', { roughness: 0.33, metalness: 0.49, envMapIntensity: 0.53 }),
     black: standard('#05070a', { roughness: 0.76, envMapIntensity: 0.065 }),
@@ -402,7 +416,9 @@ export function paints(
     wheel: standard(rim, { roughness: 0.3, metalness: 0.81 }),
     rotor: standard('#929299', { roughness: 0.57, metalness: 0.68 }),
     rubber: tyreRubber(tyre),
-    gilt: standard('#ffd229', { roughness: 0.42, metalness: 0.23 }),
+    gilt: finish.tint(standard('#ffd229', { roughness: 0.42, metalness: 0.23 }), (p) =>
+      p.custom ? p.accent : '#ffd229',
+    ),
     glass: standard('#203447', { roughness: 0.14, metalness: 0.88, envMapIntensity: 1.64 }),
     tyreLetter: new THREE.MeshBasicMaterial({ map: tyreLetter, transparent: true, depthWrite: false }),
   }

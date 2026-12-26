@@ -39,7 +39,15 @@ test('paused six-car replay supports pad, keys, seeking and precise return to bo
     Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] })
     localStorage.setItem(
       'apex.garage.v1',
-      JSON.stringify({ mode: 'duel', duelOpponents: 4, weather: 'showers' }),
+      JSON.stringify({
+        mode: 'duel',
+        duelOpponents: 4,
+        weather: 'showers',
+        setup: [
+          null,
+          { tyre: 'auto', lamps: 'auto', minimum: 0, maximum: 0, lock: 32, primaryColor: '#12abcf' },
+        ],
+      }),
     )
   })
   const errors = await load(page)
@@ -71,6 +79,9 @@ test('paused six-car replay supports pad, keys, seeking and precise return to bo
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('s')
   await expect(page.locator('#replay-driver')).toHaveValue('1')
+  expect(await page.locator('#replay').evaluate((el) => el.style.getPropertyValue('--paint'))).toBe(
+    '#12abcf',
+  )
   await expect(page.locator('#replay-camera')).toHaveValue('follow')
   await expect(page.locator('#replay-rate')).toHaveValue('0.5')
   await page.keyboard.press('ArrowRight')

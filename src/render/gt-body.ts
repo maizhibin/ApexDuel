@@ -1,8 +1,10 @@
 import * as THREE from 'three'
 import { clamp, mix } from '../game/circuit.ts'
+import { numberText } from '../game/livery.ts'
 import { isPrototype, type Prototype, teams, vehicles } from '../game/vehicles.ts'
-import { paintTexture, type XYZ } from './graphics.ts'
+import type { XYZ } from './graphics.ts'
 import { type GT, type Slice, shapes } from './gt-shapes.ts'
+import { lettering, lightPaint, trimColor } from './livery.ts'
 import { attach, box, type Material, type Paints, rod, standard } from './parts.ts'
 
 export { type GT, shapes } from './gt-shapes.ts'
@@ -130,7 +132,7 @@ export function shell(model: GT) {
 export type Shell = ReturnType<typeof shell>
 
 export function raceDecal(id: number, model: GT | Prototype, m: Paints) {
-  const map = paintTexture(m.pattern === 0 ? 768 : 200, 256, (ctx) => {
+  const map = m.texture(m.pattern === 0 ? 768 : 200, 256, (ctx, { raceNumber, palette, pattern }) => {
     const team = teams[id]
     ctx.fillStyle = '#10151d'
     ctx.beginPath()
@@ -150,24 +152,25 @@ export function raceDecal(id: number, model: GT | Prototype, m: Paints) {
     ctx.font = 'italic 900 29px Barlow, sans-serif'
     ctx.fillText(isPrototype(model) ? 'P1   /   PRO' : 'GT   /   PRO', 100, 32, 170)
     ctx.font = 'italic 900 160px Barlow, sans-serif'
-    ctx.fillText(String(id + 1).padStart(2, '0'), 96, 195, 167)
-    if (m.pattern !== 0) return
+    ctx.fillText(numberText(raceNumber), 96, 195, 167)
+    if (pattern !== 0) return
     ctx.fillStyle = '#fff'
     ctx.font = 'italic 900 106px Barlow, sans-serif'
     ctx.fillText(team.name, 444, 116, 397)
     ctx.font = '700 38px Barlow, sans-serif'
     ctx.letterSpacing = '7px'
-    ctx.fillStyle = m.palette.accent
+    ctx.fillStyle = lightPaint(palette.accent) ? palette.accent : '#f2f5ff'
     ctx.fillText(model === 'huracan' ? 'S Q U A D R A' : 'MOTORSPORT', 431, 170, 351)
   })
   return new THREE.MeshBasicMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide })
 }
 
 export function windshieldBanner(m: Paints) {
-  const map = paintTexture(1024, 92, (ctx) => {
+  const map = m.texture(1024, 92, (ctx, { palette, pattern, raceNumber }) => {
     ctx.fillStyle = '#10131d'
     ctx.fillRect(0, 0, 1024, 92)
-    ctx.fillStyle = m.pattern === 5 ? m.palette.color : m.palette.accent
+    const panel = trimColor(palette, pattern)
+    ctx.fillStyle = panel
     ctx.fillRect(0, 81, 1024, 11)
     ctx.fillRect(0, 0, 186, 92)
     ctx.fillRect(838, 0, 186, 92)
@@ -176,6 +179,10 @@ export function windshieldBanner(m: Paints) {
     ctx.letterSpacing = '8px'
     ctx.fillStyle = '#f8faff'
     ctx.fillText('APEX DUEL', 512, 67, 571)
+    ctx.letterSpacing = '-1px'
+    ctx.fillStyle = lettering(panel)
+    ctx.font = 'italic 900 92px Barlow, sans-serif'
+    ctx.fillText(numberText(raceNumber), 921, 75, 112)
   })
   return new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide })
 }

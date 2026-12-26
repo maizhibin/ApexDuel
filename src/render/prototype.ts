@@ -384,6 +384,6 @@ export function prototypeBody(
   canopy(g, m, p)
   const sources = headlamps(g, m, p, mesh)
   const glowPoint = tail(g, m, p, mesh, light)
-  aero(g, m, p, id)
+  aero(g, m, p)
   return { shape: undefined, sources, glowPoint }
 }

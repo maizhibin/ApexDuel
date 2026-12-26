@@ -76,7 +76,11 @@ export function finishBody(frame: THREE.Group, model: Model, base?: Shell) {
       colors[k + 2] = Math.round((0.039 + 0.961 * ao) * 255)
     }
     obj.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true))
+    // Enable vertex colours only on the body while sharing the live paint
+    // tint (and texture) with the other parts of this same car.
+    const tint = obj.material.color
     obj.material = obj.material.clone()
+    obj.material.color = tint
     obj.material.vertexColors = true
   }
 }

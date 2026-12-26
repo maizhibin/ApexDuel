@@ -1,7 +1,6 @@
 import '../replay.css'
 import { clamp, wrap } from '../game/circuit.ts'
 import type { Command } from '../game/gamepad.ts'
-import { paints } from '../game/livery.ts'
 import { driverName, formatTime, type Race } from '../game/race.ts'
 import { type Clip, type Recording, replayStep } from '../game/replay.ts'
 import { angles, type Shot } from '../render/replay-camera.ts'
@@ -182,7 +181,7 @@ function play(clip: Clip, view: View, back: string, restore: () => void) {
     const car = race.cars[shot.driver]
     get('name').textContent = driverName(race, car)
     get('car').textContent = car.spec.short
-    dialog.style.setProperty('--paint', paints[car.paint].color)
+    dialog.style.setProperty('--paint', car.palette.color)
     const crossing = clip.finish[shot.driver]
     finish.hidden = crossing === null || crossing < clip.start
     dirty = true

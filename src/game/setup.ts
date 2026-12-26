@@ -1,4 +1,5 @@
 import { clamp, mix } from './circuit.ts'
+import type { LiveryOptions } from './livery.ts'
 import type { Vehicle } from './vehicles.ts'
 
 export const weatherNames = { clear: '晴天', rain: '雨天', snow: '雪天', showers: '阵雨' }
@@ -53,9 +54,7 @@ export const compounds = {
   },
 }
 export type Tyre = keyof typeof compounds
-export type Setup = {
-  paint?: number
-  pattern?: number
+export type Setup = LiveryOptions & {
   tyre: Tyre | 'auto'
   lamps: Lamps
   abs: boolean

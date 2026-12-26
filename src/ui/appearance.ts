@@ -1,10 +1,12 @@
-import { paints, patterns } from '../game/livery.ts'
+import { type Livery, paints, patterns } from '../game/livery.ts'
 import { el } from './hud.ts'
 import { icon } from './icons.ts'
+import { customButtons, paintEditor, syncEditor } from './paint-editor.ts'
 
 type Section = 'models' | 'appearance' | 'tuning'
 export function finishPanel() {
   return `<div id="appearance" hidden>
+    <div id="paint-presets">
     <fieldset class="palette"><legend>车漆 <span id="paint-name"></span></legend>
     ${paints
       .map(
@@ -13,6 +15,7 @@ export function finishPanel() {
       )
       .join('')}
     </fieldset>
+    ${customButtons()}
     <fieldset class="decals"><legend>涂装</legend>
     ${patterns
       .map(
@@ -22,21 +25,28 @@ export function finishPanel() {
       .join('')}
     </fieldset>
     <small id="pattern-hint" aria-live="polite"></small>
+    </div>
+    ${paintEditor()}
   </div>`
 }
 
-export function updateFinish(paint: number, pattern: number) {
+export function updateFinish(style: Livery) {
   const state = el('appearance')
-  for (const input of state.querySelectorAll<HTMLInputElement>('input')) {
-    input.checked = Number(input.value) === (input.name === 'paint' ? paint : pattern)
+  const { paint, pattern, palette: choice } = style
+  for (const input of state.querySelectorAll<HTMLInputElement>('input[type=radio]')) {
+    input.checked =
+      Number(input.value) === (input.name === 'paint' ? (choice.custom ? -1 : paint) : pattern)
   }
-  const choice = paints[paint]
   state.style.setProperty('--base', choice.color)
   state.style.setProperty('--shade', choice.shade)
-  state.style.setProperty('--stripe', paint === 2 || paint === 6 ? '#15253a' : '#fff')
+  state.style.setProperty(
+    '--stripe',
+    choice.custom ? choice.accent : paint === 2 || paint === 6 ? '#15253a' : '#fff',
+  )
   state.style.setProperty('--detail', choice.accent)
   el('paint-name').textContent = choice.name
   el('pattern-hint').textContent = patterns[pattern].description
+  syncEditor(style)
 }
 
 export function changeSection(name: Section) {

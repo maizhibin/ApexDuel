@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Livery } from '../game/livery.ts'
 import type { Model } from '../game/vehicles.ts'
 import { paintTexture, seeded, tile, type XYZ } from './graphics.ts'
 import { bodyPaint } from './livery.ts'
@@ -90,7 +91,7 @@ export function weave() {
   return map
 }
 
-export function trim(id: number, model: Model, paint?: number, pattern?: number) {
+export function trim(model: Model, livery: Livery) {
   const cloth = tile(
     paintTexture(256, 256, (ctx) => {
       const pixels = ctx.createImageData(256, 256)
@@ -108,7 +109,7 @@ export function trim(id: number, model: Model, paint?: number, pattern?: number)
   const brushed = (color: string) =>
     standard(color, { roughness: 0.34, metalness: 0.76, envMapIntensity: 0.66 })
   const ink = (color: string) => standard(color, { roughness: 0.45, envMapIntensity: 0.32 })
-  const finish = bodyPaint(id, model === 'formula', paint, pattern, true)
+  const finish = bodyPaint(livery, model === 'formula', true)
   return {
     ...finish,
     carbon: standard('#f4f5fb', {
@@ -120,14 +121,14 @@ export function trim(id: number, model: Model, paint?: number, pattern?: number)
     suede: soft('#3c404a'),
     cloth: soft('#22242b'),
     leather: soft('#4b4c53'),
-    raceSuit: soft(finish.palette.color),
+    raceSuit: soft(livery.palette.color),
     palm: soft('#dedfdc'),
     rubber: standard('#090b10', { roughness: 0.76, envMapIntensity: 0.08 }),
     gunmetal: brushed('#30353d'),
     rim: brushed('#797d86'),
     alloy: brushed('#bbc1c6'),
     trim: ink(dialAccent[model]),
-    accent: ink(finish.palette.accent),
+    accent: ink(livery.palette.accent),
     red: ink('#ff2018'),
     blue: ink('#008eff'),
     green: ink('#1adc91'),

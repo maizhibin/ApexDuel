@@ -1,12 +1,16 @@
 import * as THREE from 'three'
+import { mix } from '../game/circuit.ts'
+import { type Livery, numberText } from '../game/livery.ts'
 import type { Tyre } from '../game/setup.ts'
 import { teams } from '../game/vehicles.ts'
 import { finishBody } from './finish.ts'
-import { paintTexture } from './graphics.ts'
+import { paintTexture, type XYZ } from './graphics.ts'
+import { patch } from './gt-body.ts'
 import { wingGraphic } from './livery.ts'
 import {
   attach,
   body,
+  bodyPoint,
   box,
   carShadow,
   combine,
@@ -17,8 +21,14 @@ import {
   wheel,
 } from './parts.ts'
 
-function sidepod(g: THREE.Group, m: Paints, s: number) {
-  body(
+// Invert the superellipse used for the fairing, so evenly spaced points
+// on a number board remain evenly spaced once it bends around a sidepod.
+function angleFor(t: number, round: number) {
+  return Math.asin(Math.sign(t) * Math.abs(t) ** (1 / round))
+}
+
+function sidepod(g: THREE.Group, m: Paints, s: number, decal: Material) {
+  const shell = body(
     g,
     m.paint,
     [
@@ -38,28 +48,29 @@ function sidepod(g: THREE.Group, m: Paints, s: number) {
     [-0.623, s * 0.54, 0.26, 0.267, 0.473],
     [-0.593, s * 0.54, 0.26, 0.267, 0.473],
   ])
-  if (m.pattern === 0)
-    body(
-      g,
-      m.white,
-      [
-        [-0.584, s * 0.656, 0.064, 0.468, 0.546],
-        [-0.463, s * 0.657, 0.068, 0.505, 0.56],
-        [-0.112, s * 0.676, 0.069, 0.477, 0.533],
-        [0.259, s * 0.673, 0.064, 0.397, 0.472],
-        [0.6, s * 0.597, 0.059, 0.34, 0.381],
-        [0.97, s * 0.481, 0.056, 0.27, 0.318],
-        [1.24, s * 0.344, 0.05, 0.214, 0.291],
-      ],
-      0.55,
-    )
-  if (m.pattern === 0)
-    body(g, m.accent, [
-      [-0.51, s * 0.829, 0.032, 0.25, 0.49],
-      [0, s * 0.86, 0.032, 0.219, 0.452],
-      [0.56, s * 0.728, 0.031, 0.165, 0.319],
-      [0.95, s * 0.589, 0.023, 0.15, 0.256],
-    ])
+  const flank = (z: number, h: number, gap: number): XYZ => {
+    const [x, y] = bodyPoint(shell, z, (s === 1 ? 0 : Math.PI) + s * angleFor(h, 0.55))
+    return [x + s * gap, y, z]
+  }
+  if (m.pattern === 0) {
+    for (const [mat, start, end] of [
+      [m.accent, -0.54, 0.12],
+      [m.white, 0.22, 0.34],
+    ] as const) {
+      patch(
+        g,
+        mat,
+        26,
+        7,
+        (u, v) => {
+          const z = mix(-0.55, 1.17, u) - 0.06 * v
+          return flank(z, mix(mix(start, end, v), 0.73, u ** 1.5), 0.006)
+        },
+        s < 0,
+      )
+    }
+  }
+  patch(g, decal, 9, 10, (u, v) => flank(-0.174 + s * (0.5 - u) * 0.411, mix(-0.73, 0.74, v), 0.011))
   for (let i = 0; i < 6; i++) {
     const vent = box(
       g,
@@ -185,7 +196,7 @@ function aero(g: THREE.Group, m: Paints, id: number) {
 }
 
 function cockpit(g: THREE.Group, m: Paints, id: number) {
-  body(g, m.paint, [
+  const nose = body(g, m.paint, [
     [-2.464, 0, 0.11, 0.123, 0.219],
     [-2.385, 0, 0.148, 0.148, 0.285],
     [-2.03, 0, 0.175, 0.204, 0.385],
@@ -265,33 +276,40 @@ function cockpit(g: THREE.Group, m: Paints, id: number) {
     ])
   box(g, m.carbon, [0, 1.093, 0.227], [0.051, 0.107, 0.08], 0.012)
   box(g, id === 0 ? m.black : m.gilt, [0, 1.146, 0.226], [0.271, 0.041, 0.076], 0.015)
-  const map = paintTexture(256, 256, (ctx) => {
-    ctx.font = 'italic 900 165px Barlow, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.lineWidth = 16
-    const number = String(id + 1).padStart(2, '0')
-    ctx.strokeStyle = '#10121a'
-    ctx.strokeText(number, 128, 185, 234)
-    ctx.fillStyle = '#fff'
-    ctx.fillText(number, 128, 185, 234)
+  const map = m.texture(
+    256,
+    256,
+    (ctx, { raceNumber }) => {
+      ctx.font = 'italic 900 165px Barlow, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.lineWidth = 24
+      ctx.lineJoin = 'round'
+      const number = numberText(raceNumber)
+      ctx.strokeStyle = '#10121a'
+      ctx.strokeText(number, 128, 185, 234)
+      ctx.fillStyle = '#fff'
+      ctx.fillText(number, 128, 185, 234)
+    },
+    'digits',
+  )
+  const decal = new THREE.MeshBasicMaterial({ map, alphaTest: 0.35, side: THREE.DoubleSide })
+  patch(g, decal, 12, 8, (u, v) => {
+    const point = bodyPoint(nose, mix(-1.98, -1.44, v), Math.PI / 2 + angleFor((u - 0.5) * 1.37, 0.67))
+    point[1] += m.pattern === 0 ? 0.014 : 0.006
+    return point
   })
-  const decal = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false })
-  for (const s of [-1, 1]) {
-    const badge = attach(g, new THREE.PlaneGeometry(0.235, 0.283), decal, [s * 0.49, 0.505, 0.117])
-    badge.rotation.x = -1.423
-    badge.rotation.z = s * 0.15
-  }
+  return decal
 }
 
-export function makeFormula(id: number, tyre: Tyre, paint: number, pattern: number) {
+export function makeFormula(id: number, tyre: Tyre, livery: Livery) {
   const group = new THREE.Group()
   const frame = new THREE.Group()
-  const m = paints(id, tyre, paint, pattern)
+  const m = paints(id, tyre, livery)
   const sources = [-1, 1].map((side): [number, number, number] => [0.889 * side, 0.246, -2.358])
   for (const [x, y, z] of sources) box(frame, m.carbon, [x, y, z + 0.077], [0.135, 0.088, 0.143], 0.026)
-  cockpit(frame, m, id)
-  sidepod(frame, m, -1)
-  sidepod(frame, m, 1)
+  const decal = cockpit(frame, m, id)
+  sidepod(frame, m, -1, decal)
+  sidepod(frame, m, 1, decal)
   aero(frame, m, id)
   combine(frame)
   finishBody(frame, 'formula')
@@ -327,5 +345,5 @@ export function makeFormula(id: number, tyre: Tyre, paint: number, pattern: numb
   lamps.add(glow)
   frame.add(lamps)
   group.add(frame, ...wheels, carShadow())
-  return { group, frame, wheels, light, glow, sources }
+  return { group, frame, wheels, light, glow, sources, livery: m.livery, repaint: m.repaint }
 }

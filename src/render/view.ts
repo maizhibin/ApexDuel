@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { CameraMode } from '../game/camera.ts'
 import { type Circuit, clamp } from '../game/circuit.ts'
 import { wheelAngle } from '../game/dynamics.ts'
+import { type Livery, sameLivery } from '../game/livery.ts'
 import type { Race } from '../game/race.ts'
 import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
@@ -23,14 +24,9 @@ import { makeSky, reflections, surfaceMaterials } from './surfaces.ts'
 import { addVenue } from './venue.ts'
 import { wetView } from './wet-view.ts'
 
-type Finish = Pick<Visual, 'model' | 'tyre' | 'paint' | 'pattern'>
-function matches(visual: Finish | undefined, model: Model, tyre: Tyre, paint: number, pattern: number) {
-  return (
-    visual?.model === model &&
-    visual.tyre === tyre &&
-    visual.paint === paint &&
-    visual.pattern === pattern
-  )
+type Finish = Pick<Visual, 'model' | 'tyre' | 'livery'>
+function matches(visual: Finish | undefined, model: Model, tyre: Tyre, livery: Livery) {
+  return visual?.model === model && visual.tyre === tyre && sameLivery(visual.livery, livery)
 }
 
 function world(circuit: Circuit, trees: THREE.Texture) {
@@ -120,12 +116,21 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     if (candidate) disposeGroup(candidate.visual.group)
     candidate = undefined
   }
-  function preview(id: number, model: Model, tyre: Tyre, paint: number, pattern: number) {
-    if (candidate?.id === id && matches(candidate.visual, model, tyre, paint, pattern))
-      return candidate.visual.group
+  function preview(id: number, model: Model, tyre: Tyre, livery: Livery) {
+    if (matches(models[id], model, tyre, livery)) {
+      cancelPreview()
+      return models[id].group
+    }
+    // Only mutate an unconfirmed candidate. The live grid can still be redrawn
+    // when the device rotates and must keep its finish if the editor is closed.
+    if (candidate?.id === id) {
+      const current = candidate.visual
+      if (current.model === model && current.tyre === tyre && current.repaint(livery)) {
+        return current.group
+      }
+    }
     cancelPreview()
-    if (matches(models[id], model, tyre, paint, pattern)) return models[id].group
-    const visual = carModel(id, model, tyre, paint, pattern)
+    const visual = carModel(id, model, tyre, livery)
     castCarShadows(visual.group)
     candidate = { id, visual }
     return visual.group
@@ -149,20 +154,19 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       const last = models.pop()
       if (last) disposeGroup(last.group)
     }
-    for (const {
-      id,
-      model,
-      paint,
-      pattern,
-      kit: { tyre },
-    } of race.cars) {
-      if (matches(models[id], model, tyre, paint, pattern)) continue
+    for (const car of race.cars) {
+      const {
+        id,
+        model,
+        kit: { tyre },
+      } = car
+      if (matches(models[id], model, tyre, car)) continue
       if (models[id]) disposeGroup(models[id].group)
-      if (candidate?.id === id && matches(candidate.visual, model, tyre, paint, pattern)) {
+      if (candidate?.id === id && matches(candidate.visual, model, tyre, car)) {
         models[id] = candidate.visual
         candidate = undefined
       } else {
-        models[id] = carModel(id, model, tyre, paint, pattern)
+        models[id] = carModel(id, model, tyre, car)
         castCarShadows(models[id].group)
       }
       scene.add(models[id].group)
@@ -218,10 +222,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     groundShadow.material.color.setHex(dusk ? 0x100e20 : 0x060a18)
     for (const [id, seat] of interiors.entries()) {
       const car = race.cars[id]
-      if (
-        seat &&
-        (id >= race.humans || !matches(seat, car.model, car.kit.tyre, car.paint, car.pattern))
-      ) {
+      if (seat && (id >= race.humans || !matches(seat, car.model, car.kit.tyre, car))) {
         seat.dispose()
         interiors[id] = undefined
         prepared[id] = false
@@ -274,14 +275,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       const cam = cameras[car.id]
       const mode = views[car.id]
       if (warm || race.phase === 'countdown' || mode === 'cockpit') {
-        interiors[car.id] ??= cockpit(
-          car.id,
-          car.model,
-          env.texture,
-          car.kit.tyre,
-          car.paint,
-          car.pattern,
-        )
+        interiors[car.id] ??= cockpit(car.id, car.model, env.texture, car.kit.tyre, car)
       }
       const seat = interiors[car.id]
       if (mode !== 'cockpit') active[car.id] = false

@@ -8,7 +8,8 @@ import { body, box, combine, paints, rod, wheel } from './parts.ts'
 import { inscription, type Trim, tube } from './trim.ts'
 
 export function openCabin(g: THREE.Group, m: Trim, id: number, texture: THREE.Texture, compound: Tyre) {
-  const exterior = paints(id, compound)
+  // Wheel rims use the same accent as the exterior. No body wrap is needed.
+  const exterior = paints(id, compound, { ...m.livery, pattern: 0 })
   const front = new THREE.Group()
   const shell = new THREE.Group()
   g.add(front, shell)

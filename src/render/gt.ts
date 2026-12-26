@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { clamp, mix } from '../game/circuit.ts'
+import { type Livery, numberText } from '../game/livery.ts'
 import type { Tyre } from '../game/setup.ts'
 import { isPrototype, type Prototype, vehicles } from '../game/vehicles.ts'
 import { occupant } from './driver.ts'
@@ -131,16 +132,31 @@ function bumper(g: THREE.Group, m: Paints, base: Shell, dir: 1 | -1) {
       )
     }
   }
-  function label(text: string, x: number, y: number, w: number, h: number, layer = 0.027, dark = false) {
-    const map = paintTexture(768, 128, (ctx) => {
-      ctx.fillStyle = dark ? '#141821' : '#f6f8ff'
+  function label(
+    legend: string | typeof numberText,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    layer = 0.027,
+    dark: boolean | 'auto' = false,
+  ) {
+    const digits = typeof legend === 'function'
+    const width = digits ? 256 : 768
+    const draw = (ctx: CanvasRenderingContext2D, { palette, raceNumber }: Livery) => {
+      const text = digits ? legend(raceNumber) : legend
+      ctx.fillStyle = (dark === 'auto' ? darkLettering(palette) : dark) ? '#141821' : '#f6f8ff'
       ctx.textAlign = 'center'
       ctx.font = 'italic 900 112px Barlow, sans-serif'
       ctx.letterSpacing = '7px'
-      ctx.translate(384, 0)
-      ctx.scale(725 / ctx.measureText(text).width, 1)
+      ctx.translate(width / 2, 0)
+      ctx.scale((width * 0.944) / ctx.measureText(text).width, 1)
       ctx.fillText(text, 0, 104)
-    })
+    }
+    const map =
+      digits || dark === 'auto'
+        ? m.texture(width, 128, draw, digits ? 'digits' : 'colors')
+        : paintTexture(width, 128, (ctx) => draw(ctx, m.livery))
     const mat = new THREE.MeshBasicMaterial({ map, alphaTest: 0.43 })
     plane(mat, x, y, w, h, layer)
   }
@@ -213,7 +229,6 @@ function back(
   const hip = base.deck(0, z)
   const edge = base.width(z)
   const spoilerY = shapes[model].wing
-  const number = String(id + 1).padStart(2, '0')
   const wingZ = vehicles[model].length * 0.5 - 0.186
   const wingMat = standard('#fff', {
     map: wingGraphic(brand[model], m),
@@ -639,9 +654,8 @@ function back(
   }
   if (bmw || amg) {
     badge(g, m, model, face(0, bmw ? 0.697 : 0.672, 0.017), bmw ? 0.048 : 0.072, true)
-    const dark = darkLettering(m.palette)
-    label(bmw ? 'M4' : 'AMG', 0.293, 0.587, 0.144, 0.058, 0.028, dark)
-    if (amg) label('GT3', -0.29, 0.575, 0.148, 0.047, 0.031, dark)
+    label(bmw ? 'M4' : 'AMG', 0.293, 0.587, 0.144, 0.058, 0.028, 'auto')
+    if (amg) label('GT3', -0.29, 0.575, 0.148, 0.047, 0.031, 'auto')
   }
   if (lambo) label('Huracán', 0, 0.637, 0.418, 0.073, 0.037)
   if (porsche) {
@@ -657,7 +671,7 @@ function back(
     label(bmw ? 'M4 GT3' : marque[model], 0, h, small ? 0.368 : 0.481, small ? 0.068 : 0.121, 0.044)
     const x = sign * (model === 'm720' ? 0.629 : 0.468)
     plane(m.white, x, 0.433, 0.145, 0.118, 0.042)
-    label(number, x, 0.433, 0.122, 0.104, 0.051, true)
+    label(numberText, x, 0.433, 0.122, 0.104, 0.051, true)
   }
   for (const side of [-1, 1]) {
     poly(
@@ -1171,16 +1185,10 @@ function gtBody(frame: THREE.Group, m: Paints, id: number, model: GT, mesh: Mate
   return { shape, sources, glowPoint: [-x, y, shape.z1 + 0.123] as XYZ }
 }
 
-export function makeClosedCar(
-  id: number,
-  model: GT | Prototype,
-  tyre: Tyre,
-  paint: number,
-  pattern: number,
-) {
+export function makeClosedCar(id: number, model: GT | Prototype, tyre: Tyre, livery: Livery) {
   const group = new THREE.Group()
   const frame = new THREE.Group()
-  const m = paints(id, tyre, paint, pattern, model)
+  const m = paints(id, tyre, livery, model)
   const mesh = perforations()
   const light = new THREE.MeshBasicMaterial({ color: '#ff2934' })
   const { shape, sources, glowPoint } = isPrototype(model)
@@ -1212,5 +1220,5 @@ export function makeClosedCar(
   const spec = vehicles[model]
   const wheels = [-1, 1].flatMap((sign) => [wheel(sign, true, m, spec), wheel(sign, false, m, spec)])
   group.add(frame, ...wheels, carShadow(spec))
-  return { group, frame, wheels, glow, light, sources }
+  return { group, frame, wheels, glow, light, sources, livery: m.livery, repaint: m.repaint }
 }

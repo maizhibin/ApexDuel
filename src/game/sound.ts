@@ -1,5 +1,5 @@
 import { clamp, wrap } from './circuit.ts'
-import type { Car, Controls, Player, Race } from './race.ts'
+import type { Car, Player, Race } from './race.ts'
 
 function engine(ctx: AudioContext, output: GainNode, id: Player) {
   const stereo = ctx.createStereoPanner()
@@ -46,7 +46,7 @@ function engine(ctx: AudioContext, output: GainNode, id: Player) {
   slip.gain.value = 0
   noise.connect(tyres).connect(slip).connect(stereo)
   noise.start()
-  return (car: Car, load: number, pan: number, attenuation = 1, inside = false) => {
+  return (car: Car, load: number, pan: number, attenuation = 1, inside = false, rain = 0, water = 0) => {
     const speed = Math.abs(car.speed)
     const now = ctx.currentTime
     stereo.pan.setTargetAtTime(pan, now, 0.09)
@@ -66,9 +66,13 @@ function engine(ctx: AudioContext, output: GainNode, id: Player) {
       0.033,
     )
     tone.frequency.setTargetAtTime((470 + load * 420 + hz * 1.3) * (closed ? 0.69 : 1), now, 0.055)
-    wind.frequency.setTargetAtTime(closed ? 358 : 670, now, 0.08)
+    wind.frequency.setTargetAtTime((closed ? 358 : 670) + rain * (closed ? 245 : 612), now, 0.08)
     air.gain.setTargetAtTime(
-      attenuation * (speed * 0.0015 + car.jolt ** 3 * 0.62 + car.dirt * speed * 0.0035),
+      attenuation *
+        (speed * (0.0015 + water * 0.0008) +
+          0.034 * rain +
+          car.jolt ** 3 * 0.62 +
+          car.dirt * speed * 0.0035),
       now,
       0.022,
     )
@@ -112,12 +116,7 @@ export function makeSound() {
     tone.stop(now + length)
   }
 
-  function update(
-    race: Race,
-    keys: readonly [Controls, Controls],
-    paused: boolean,
-    onboard: readonly boolean[],
-  ) {
+  function update(race: Race, paused: boolean, onboard: readonly boolean[]) {
     if (!context || !master) return
     const active = !paused && enabled && ['countdown', 'racing'].includes(race.phase)
     master.gain.setTargetAtTime(active ? 0.69 : 0, context.currentTime, 0.018)
@@ -128,10 +127,18 @@ export function makeSound() {
     previous = cue
     if (race.humans === 2) {
       for (const id of [0, 1] as const)
-        engines[id](race.cars[id], Number(keys[id].gas), id === 0 ? -0.58 : 0.58, 1, onboard[id])
+        engines[id](
+          race.cars[id],
+          race.cars[id].throttle,
+          id === 0 ? -0.58 : 0.58,
+          1,
+          onboard[id],
+          race.sky.rain,
+          race.sky.water,
+        )
     } else {
       const player = race.cars[0]
-      engines[0](player, Number(keys[0].gas), 0, 1, onboard[0])
+      engines[0](player, player.throttle, 0, 1, onboard[0], race.sky.rain, race.sky.water)
       let closest = race.cars[1],
         distance = Infinity
       const length = race.circuit.length

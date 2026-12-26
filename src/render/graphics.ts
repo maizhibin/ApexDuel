@@ -173,8 +173,9 @@ export function disposeGroup(root: THREE.Object3D) {
   const materials = new Set<THREE.Material>()
   const maps = new Set<THREE.Texture>()
   root.traverse((node) => {
-    if (!(node instanceof THREE.Mesh || node instanceof THREE.Sprite)) return
-    if (node instanceof THREE.Mesh) geometries.add(node.geometry)
+    if (!(node instanceof THREE.Mesh || node instanceof THREE.Sprite || node instanceof THREE.Points))
+      return
+    if (!(node instanceof THREE.Sprite)) geometries.add(node.geometry)
     for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
       materials.add(mat)
       if (mat.map && !mat.map.isRenderTargetTexture) maps.add(mat.map)

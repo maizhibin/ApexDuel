@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Tyre } from '../game/setup.ts'
 import { finishBody } from './finish.ts'
 import { paintTexture } from './graphics.ts'
 import {
@@ -262,10 +263,12 @@ function cockpit(g: THREE.Group, m: Paints, id: number) {
   }
 }
 
-export function makeFormula(id: number) {
+export function makeFormula(id: number, tyre: Tyre) {
   const group = new THREE.Group()
   const frame = new THREE.Group()
-  const m = paints(id)
+  const m = paints(id, tyre)
+  const sources = [-1, 1].map((side): [number, number, number] => [0.889 * side, 0.246, -2.358])
+  for (const [x, y, z] of sources) box(frame, m.carbon, [x, y, z + 0.077], [0.135, 0.088, 0.143], 0.026)
   cockpit(frame, m, id)
   sidepod(frame, m, -1)
   sidepod(frame, m, 1)
@@ -304,5 +307,5 @@ export function makeFormula(id: number) {
   lamps.add(glow)
   frame.add(lamps)
   group.add(frame, ...wheels, carShadow())
-  return { group, frame, wheels, light, glow }
+  return { group, frame, wheels, light, glow, sources }
 }

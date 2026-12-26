@@ -269,7 +269,7 @@ export function steering(parent: THREE.Group, m: Trim, model: Model) {
   wheel.rotation.x = -0.255
   return (rack: number) => {
     // Smoothly compress the last part of the steering range at parking speed.
-    wheel.rotation.z = -1.28 * Math.tanh(rack * 8.6)
+    wheel.rotation.z = -1.57 * Math.tanh(rack * 8)
     wheel.updateMatrix()
     for (const pose of arms) pose()
   }

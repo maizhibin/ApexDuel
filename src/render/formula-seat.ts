@@ -1,12 +1,14 @@
 import * as THREE from 'three'
 import { clamp } from '../game/circuit.ts'
+import { wheelAngle } from '../game/dynamics.ts'
 import type { Car } from '../game/race.ts'
+import type { Tyre } from '../game/setup.ts'
 import { glass } from './dashboard.ts'
 import { body, box, combine, paints, rod, wheel } from './parts.ts'
 import { inscription, type Trim, tube } from './trim.ts'
 
-export function openCabin(g: THREE.Group, m: Trim, id: number, texture: THREE.Texture) {
-  const exterior = paints(id)
+export function openCabin(g: THREE.Group, m: Trim, id: number, texture: THREE.Texture, compound: Tyre) {
+  const exterior = paints(id, compound)
   const front = new THREE.Group()
   const shell = new THREE.Group()
   g.add(front, shell)
@@ -124,6 +126,12 @@ export function openCabin(g: THREE.Group, m: Trim, id: number, texture: THREE.Te
     const width = clamp(aspect / 1.68, 0.135, 1.15)
     shell.scale.x = width
     front.scale.x = width
-    for (const tyre of tyres) tyre.rotation.set(-car.spin / 0.356, -car.rack, 0, 'YXZ')
+    for (const tyre of tyres)
+      tyre.rotation.set(
+        -car.spin / 0.356,
+        -wheelAngle(car.rack, car.spec, Math.sign(tyre.position.x)),
+        0,
+        'YXZ',
+      )
   }
 }

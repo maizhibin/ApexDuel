@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { clamp, mix } from '../game/circuit.ts'
+import type { Tyre } from '../game/setup.ts'
 import { teams, vehicles } from '../game/vehicles.ts'
 import { occupant } from './driver.ts'
 import { finishBody } from './finish.ts'
@@ -52,15 +53,17 @@ function bumper(g: THREE.Group, m: Paints, base: Shell, dir: 1 | -1) {
   const face = (x: number, y: number, layer = 0): XYZ => {
     const ratio = clamp((y - 0.142) / (base.deck(x, z) - 0.142), 0, 1)
     const gap = 1 - clamp(Math.abs(x) / base.panelWidth(z, ratio), 0, 1) ** 4
-    const bulge = gap * Math.sin(ratio * Math.PI) * (rear ? 0.055 : 0.081)
+    const bulge = gap * Math.sin(ratio * Math.PI) * (rear ? 0.056 : 0.074)
+    const lip = clamp((1 - ratio) * 6, 0, 1)
+    const round = gap * 0.031 * (1 - (1 - lip) ** 3) * ratio ** 3
     const [px, , pz] = base.corner(x, y, z)
-    return [px, y, pz + dir * (bulge + layer)]
+    return [px, y, pz + dir * (bulge + round + layer)]
   }
   patch(
     g,
     m.paint,
-    56,
-    18,
+    64,
+    28,
     (u, v) => {
       const x = base.panelWidth(z, v) * (2 * u - 1)
       if (u === 0 || u === 1) return base.corner(x, mix(0.142, base.deck(width, z), v), z)
@@ -597,10 +600,26 @@ function back(
         0.029,
         sign,
       )
-      box(g, m.black, [sign * 0.747, 0.601, z - 0.149], [0.176, 0.089, 0.345], 0.026).rotation.y =
-        -sign * 0.31
-      box(g, lit, [sign * 0.756, 0.633, z - 0.132], [0.164, 0.033, 0.33], 0.015).rotation.y =
-        -sign * 0.31
+      // Follow the rear quarter all the way around to the wheel arch.
+      for (const [material, height, depth] of [
+        [m.black, 0.073, 0.014],
+        [lit, 0.024, 0.022],
+      ] as const) {
+        const ribbon = (u: number, v: number): XYZ => {
+          const arc = Math.min(1, u * 2)
+          const y =
+            0.622 + 0.021 * u + (0.85 - u * 0.55) * (v - 0.5) * height + (material === lit ? 0.011 : 0)
+          const end = face(sign * mix(0.69, 0.86, arc), y, depth)
+          if (u <= 0.5) return end
+          const t = (u - 0.5) * 2
+          const pos = z - 0.258 * t
+          const w = base.width(pos)
+          const side = base.panelWidth(pos, clamp((y - 0.142) / (base.deck(w, pos) - 0.142), 0, 1))
+          const p = base.corner(sign * (side + depth * 0.74), y, pos)
+          return [mix(end[0], p[0], t ** 0.58), y, mix(end[2], p[2], t)]
+        }
+        patch(g, material, 26, 3, ribbon, sign > 0)
+      }
     }
     if (!amg) {
       const pipe = (x: number, y: number, r: number) => {
@@ -701,6 +720,7 @@ function back(
 
 function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material) {
   const { poly, line, z, face } = bumper(g, m, base, -1)
+  const sources: XYZ[] = []
   const light = new THREE.MeshBasicMaterial({ color: model === 'm4' ? '#ffef9e' : '#f3faff' })
   const lensGlass = new THREE.MeshPhysicalMaterial({
     color: '#859ab3',
@@ -818,6 +838,7 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
         const x = 0.43 + i * 0.172
         const cy = 0.615 + i * 0.029
         const center = face(sign * (x + 0.093), cy, 0.031)
+        if (i === 1) sources.push(face(sign * (x + 0.093), cy, 0.069))
         const projector = attach(g, new THREE.SphereGeometry(0.039, 16, 10), m.metal, center)
         projector.scale.set(1.45, 1, 0.46)
         const bulb = attach(g, new THREE.SphereGeometry(0.026, 12, 10), m.glass, [
@@ -910,6 +931,7 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
       ]
       poly(housing, lens, 0.021, sign)
       poly(lensGlass, lens, 0.044, sign)
+      sources.push(face(sign * 0.662, 0.537, 0.06))
       line(
         light,
         [
@@ -987,6 +1009,7 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
       }
       patch(g, housing, 12, 10, (u, v) => head(u, v, 0.009), sign < 0)
       patch(g, lensGlass, 12, 10, (u, v) => head(u, v, 0.042), sign < 0)
+      sources.push(head(0.514, 0.46, 0.055))
       patch(g, rim, 12, 1, (u, v) => head(u, 0.018 + v * 0.019, 0.019), sign < 0)
       for (const side of [0.32, 0.718]) {
         const beam = attach(
@@ -1067,6 +1090,7 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
         }
       combine(pod)
       pod.updateMatrix()
+      sources.push(new THREE.Vector3(0, 0, -0.094).applyMatrix4(pod.matrix).toArray())
       for (const part of [...pod.children]) {
         part.applyMatrix4(pod.matrix)
         g.add(part)
@@ -1108,18 +1132,19 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
     rod(g, m.black, [p[0], p[1], p[2] + 0.087], p, 0.011)
     attach(g, new THREE.TorusGeometry(0.047, 0.009, 8, 26), m.accent, p)
   }
+  return sources
 }
 
-export function makeGT(id: number, model: GT) {
+export function makeGT(id: number, model: GT, tyre: Tyre) {
   const group = new THREE.Group()
   const frame = new THREE.Group()
-  const m = paints(id)
+  const m = paints(id, tyre)
   const mesh = perforations()
   const light = new THREE.MeshBasicMaterial({ color: '#ff2934' })
   const shape = shell(model)
   sculpt(frame, m, id, model, shape)
   occupant(frame, m, model, shape)
-  front(frame, m, model, shape, mesh)
+  const sources = front(frame, m, model, shape, mesh)
   back(frame, m, model, shape, mesh, light, id)
   combine(frame)
   finishBody(frame, model, shape)
@@ -1147,5 +1172,5 @@ export function makeGT(id: number, model: GT) {
   const spec = vehicles[model]
   const wheels = [-1, 1].flatMap((sign) => [wheel(sign, true, m, spec), wheel(sign, false, m, spec)])
   group.add(frame, ...wheels, carShadow(spec))
-  return { group, frame, wheels, glow, light }
+  return { group, frame, wheels, glow, light, sources }
 }

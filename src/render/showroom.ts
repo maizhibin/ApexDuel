@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { clamp } from '../game/circuit.ts'
+import { wheelAngle } from '../game/dynamics.ts'
 import { type Model, vehicles } from '../game/vehicles.ts'
 import { studioLights } from './finish.ts'
 
@@ -95,7 +96,7 @@ export function makeStudio() {
   const resize = new ResizeObserver(draw)
   resize.observe(canvas)
   canvas.addEventListener('webglcontextrestored', draw)
-  function show(host: HTMLElement, model: Model, car: THREE.Group) {
+  function show(host: HTMLElement, model: Model, car: THREE.Group, lights: boolean, turn: number) {
     if (canvas.parentNode !== host) {
       yaw = 2.31
       elevation = 0.261
@@ -124,6 +125,11 @@ export function makeStudio() {
         )
       }
     }
+    current?.traverse((part) => {
+      if (part.name === 'headlamps') part.visible = lights
+      if (part.name === 'front-wheel')
+        part.rotation.set(0, -wheelAngle(turn, vehicles[model], Math.sign(part.position.x)), 0)
+    })
     canvas.setAttribute('aria-label', `${vehicles[model].name}，可拖动或按左右方向键旋转`)
     draw()
   }

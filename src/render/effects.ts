@@ -162,11 +162,12 @@ export function carEffects(scene: THREE.Scene) {
           car.id * 2 + Number(side > 0),
           x,
           z,
-          edge < asphaltEdge && car.speed > 9 && slip > 0.65,
+          edge < asphaltEdge && car.speed > 9 && (slip > 0.65 || race.sky.snow),
         )
-        if (puff && (onGrass || slip > 0.44) && car.speed > 8) {
-          const strength = clamp(car.speed / 32, 0, 1) * (onGrass ? 1 : slip * 0.71)
-          dust.emit(x - 0.31 * si, z + 0.31 * co, onGrass, strength)
+        const spray = (race.sky.snow ? 0.38 : race.sky.water * 0.65) * clamp((car.speed - 9) / 38, 0, 1)
+        if (puff && (onGrass || slip > 0.44 || spray > 0.04) && car.speed > 8) {
+          const strength = Math.max(spray, clamp(car.speed / 32, 0, 1) * (onGrass ? 1 : slip * 0.71))
+          dust.emit(x - 0.31 * si, z + 0.31 * co, onGrass && !race.sky.snow, strength)
         }
       }
     }

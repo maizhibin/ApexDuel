@@ -2,16 +2,20 @@ import './style.css'
 import './paddock.css'
 import './camera.css'
 import './guide.css'
+import './conditions.css'
 import { type Circuit, circuits } from './game/circuit.ts'
+import { measureSetup } from './game/garage.ts'
 import { makeRace, type Player, stepRace, timeStep } from './game/race.ts'
+import { equipment, factory, type Lamps, lampsOn, type Weather } from './game/setup.ts'
 import { makeSound } from './game/sound.ts'
-import { defaults, type Model, type Rules } from './game/vehicles.ts'
+import { type Model, type Rules, vehicles } from './game/vehicles.ts'
 import { makeStudio } from './render/showroom.ts'
 import { makeView } from './render/view.ts'
 import { controls } from './ui/controls.ts'
 import { type Modal, renderDialog, vehicleInfo } from './ui/dialogs.ts'
 import { el, makeHUD, setCamera, setIcon } from './ui/hud.ts'
 import { icon } from './ui/icons.ts'
+import { forecast, loadSettings, saveSettings, setTuning, updateTuning } from './ui/tuning.ts'
 
 async function run() {
   const canvas = el<HTMLCanvasElement>('track')
@@ -21,7 +25,8 @@ async function run() {
   const soundButton = el<HTMLButtonElement>('sound')
   const guideButton = el<HTMLButtonElement>('guide')
   const audio = makeSound()
-  let race = makeRace(circuits[0], 3, defaults)
+  let race = makeRace(circuits[0], 3, loadSettings())
+  let draft = factory()
   let slot: Player = 0
   let studio: ReturnType<typeof makeStudio> | undefined
   let modal: Modal | null = null
@@ -61,29 +66,44 @@ async function run() {
     () => race.rules.mode === 'solo',
   )
 
-  function preview(model: Model) {
-    const { info, bars } = vehicleInfo(model)
-    el('vehicle-info').innerHTML = info
-    el('performance').innerHTML = bars
+  function preview(measure = true) {
+    const model = el<HTMLFormElement>('garage-options').vehicle.value as Model
+    updateTuning(model, race.rules.weather, draft)
+    const kit = equipment(vehicles[model], draft, race.rules.weather)
+    if (measure) {
+      const result = measureSetup(model, race.rules.weather, draft)
+      const { info, bars } = vehicleInfo(kit.profile(race.sky), result)
+      el('vehicle-info').innerHTML = info
+      el('performance').innerHTML = bars
+    }
     studio ??= makeStudio()
-    studio.show(el('studio'), model, view.preview(slot, model))
+    studio.show(
+      el('studio'),
+      model,
+      view.preview(slot, model, kit.tyre),
+      lampsOn(draft.lamps, race.sky),
+      el('tuning').hidden ? 0 : kit.lock,
+    )
   }
 
   function render() {
     hud(race, keys)
     view.draw(race, onboard, guide)
-    audio.update(race, keys, !!modal, onboard)
+    audio.update(race, !!modal, onboard)
   }
   function openMenu(name: Modal) {
     cancelAnimationFrame(frame)
     returnToPause = name === 'help' && modal === 'pause'
     modal = name
     release()
-    audio.update(race, keys, true, onboard)
+    audio.update(race, true, onboard)
     dialog.dataset.mode = name
     dialog.innerHTML = renderDialog(name, race, slot, guide)
     if (!dialog.open) dialog.showModal()
-    if (name === 'garage') preview(race.cars[slot].model)
+    if (name === 'garage') {
+      draft = { ...race.rules.setup[slot] }
+      preview()
+    }
     dialog
       .querySelector<HTMLElement>(name === 'setup' || name === 'garage' ? 'input:checked' : '.action')
       ?.focus({ preventScroll: true })
@@ -161,6 +181,17 @@ async function run() {
     canvas.focus({ preventScroll: true })
     if (race.phase === 'grid') render()
   }
+  function setLights(id: Player, mode: Lamps) {
+    if (id >= race.humans) return
+    const car = race.cars[id]
+    car.lamps = mode
+    car.lights = lampsOn(mode, race.sky)
+    const setup: Rules['setup'] = [...race.rules.setup]
+    setup[id] = { ...setup[id], lamps: mode }
+    race.rules = { ...race.rules, setup }
+    saveSettings(race.rules)
+    if (race.phase === 'grid' || modal) render()
+  }
   function setGuide(active: boolean) {
     if (active === guide) return
     guide = active
@@ -181,6 +212,10 @@ async function run() {
   for (const id of [0, 1] as const) {
     setCamera(id, onboard[id])
     el(`camera-${id}`).onclick = () => switchCamera(id)
+    el(`lamp-${id}`).onclick = () => {
+      setLights(id, race.cars[id].lights ? 'off' : 'on')
+      canvas.focus({ preventScroll: true })
+    }
     el(`garage-${id}`).onclick = () => {
       slot = id
       openMenu('garage')
@@ -192,7 +227,7 @@ async function run() {
   soundButton.onclick = () => {
     const active = audio.toggle()
     setIcon(soundButton, active ? 'volume' : 'mute', active ? '关闭声音' : '开启声音')
-    audio.update(race, keys, !!modal, onboard)
+    audio.update(race, !!modal, onboard)
   }
   fullscreen.onclick = async () => {
     try {
@@ -216,15 +251,44 @@ async function run() {
     if (cmd === 'start') prepare('countdown')
     if (cmd === 'grid') prepare('grid')
     if (cmd === 'help') openMenu('help')
+    if (cmd === 'tune') {
+      setTuning(!!el('tuning').hidden)
+      preview()
+    }
+    if (cmd === 'reset') {
+      draft = factory()
+      preview()
+    }
+  })
+  dialog.addEventListener('input', (event) => {
+    const target = event.target
+    if (modal !== 'garage' || !(target instanceof HTMLInputElement)) return
+    switch (target.name) {
+      case 'tyre':
+        draft.tyre = target.value as typeof draft.tyre
+        break
+      case 'lamps':
+        draft.lamps = target.value as Lamps
+        break
+      case 'maximum':
+      case 'minimum':
+      case 'lock':
+        draft[target.name] = target.valueAsNumber
+        break
+    }
+    preview(['vehicle', 'tyre', 'maximum'].includes(target.name))
   })
   dialog.addEventListener('change', (event) => {
     const target = event.target
+    if (modal === 'pause' && target instanceof HTMLSelectElement)
+      setLights(Number(target.dataset.driver) as Player, target.value as Lamps)
     if (!(target instanceof HTMLInputElement)) return
     if (modal === 'pause' && target.name === 'guide') {
       setGuide(target.checked)
       view.draw(race, onboard, guide)
     }
-    if (modal === 'garage') preview(target.value as Model)
+    if (modal === 'setup' && target.name === 'weather')
+      el('forecast').innerHTML = forecast(target.value as Weather)
     if (modal === 'setup' && target.name === 'opponents') {
       el<HTMLFieldSetElement>('difficulty-field').disabled = target.value === '0'
     }
@@ -232,12 +296,21 @@ async function run() {
   dialog.addEventListener('submit', (event) => {
     event.preventDefault()
     const data = new FormData(event.target as HTMLFormElement)
-    const rules: Rules = { ...race.rules, vehicles: [...race.rules.vehicles] }
+    const rules: Rules = {
+      ...race.rules,
+      vehicles: [...race.rules.vehicles],
+      setup: [...race.rules.setup],
+    }
     if (modal === 'garage') {
       rules.vehicles[slot] = data.get('vehicle') as Model
+      rules.setup[slot] = { ...draft }
+      saveSettings(rules)
       prepare('grid', race.circuit, race.laps, rules)
     } else if (modal === 'setup') {
       setGuide(data.has('guide'))
+      rules.weather = data.get('weather') as Weather
+      rules.time = data.get('time') as Rules['time']
+      saveSettings(rules)
       if (rules.mode === 'solo') {
         rules.opponents = Number(data.get('opponents')) as Rules['opponents']
       } else rules.duelOpponents = Number(data.get('opponents')) as Rules['duelOpponents']
@@ -249,6 +322,15 @@ async function run() {
   window.addEventListener('keydown', (event) => {
     if (event.metaKey || event.altKey || event.ctrlKey) return
     if (!event.repeat && !event.isComposing && event.code === 'KeyL') toggleGuide()
+    if (
+      !modal &&
+      !event.repeat &&
+      !event.isComposing &&
+      (event.code === 'KeyH' || event.code === 'KeyJ')
+    ) {
+      const id = event.code === 'KeyH' ? 0 : 1
+      setLights(id, race.cars[id].lights ? 'off' : 'on')
+    }
     if (!event.repeat && !event.isComposing && (event.code === 'KeyC' || event.code === 'KeyM'))
       switchCamera(event.code === 'KeyC' ? 0 : 1)
     if (event.code === 'Escape' && !modal && !event.repeat && race.phase !== 'grid') {
@@ -279,7 +361,7 @@ async function run() {
   window.requestIdleCallback?.(() => {
     if (studio || modal || race.phase !== 'grid' || document.hidden) return
     studio = makeStudio()
-    void studio.warm(view.preview(0, race.cars[0].model))
+    void studio.warm(view.preview(0, race.cars[0].model, race.cars[0].kit.tyre))
   })
   function loop(now: number) {
     if (modal || race.phase === 'grid') return

@@ -11,6 +11,7 @@ import {
   standings,
 } from '../game/race.ts'
 import { type Cue, racingLine, turnCue } from '../game/racing-line.ts'
+import { compounds, timeNames, weatherNames } from '../game/setup.ts'
 import { difficulties, teams } from '../game/vehicles.ts'
 import { type Icon, icon } from './icons.ts'
 
@@ -87,14 +88,15 @@ function playerPanel(id: Player) {
     <div class="top-info">
       <button type="button" class="car-pick" id="garage-${id}" aria-haspopup="dialog">
         <strong class="tag">P${id + 1}</strong>
-        <span class="car-name"></span><span class="change-car">换车</span>${icon('more')}
+        <span class="car-name"></span><span class="change-car">调校</span>${icon('more')}
       </button>
       <div class="lap-box">
         <strong class="tag">P${id + 1}</strong>
         <div class="lap"><span class="lap-label">LAP</span><b class="current">1</b><span class="slash">/</span><b class="total">3</b></div>
       </div>
       <button type="button" class="camera-switch" id="camera-${id}"></button>
-      <div class="clock">${icon('timer')}<time>00:00.000</time></div>
+      <div class="setup-tag" hidden><span class="tyre-badge"></span><span class="lamp-indicator" hidden>${icon('lamp')}</span></div>
+      <div class="clock"><button type="button" id="lamp-${id}" class="light-toggle" aria-label="P${id + 1} 头灯" aria-keyshortcuts="${id === 0 ? 'H' : 'J'}">${icon('lamp')}</button><time>00:00.000</time></div>
       ${id === 0 ? `<button type="button" id="ai-settings" aria-haspopup="dialog">${icon('tune')}<span></span>${icon('more')}</button>` : ''}
     </div>
     <div class="mirror-space" id="mirror-${id}" aria-hidden="true"></div>
@@ -133,6 +135,10 @@ function playerNodes(id: Player) {
     speed: find('.speed'),
     gear: find('.gear'),
     feedback: find('.feedback'),
+    lamps: find('.lamp-indicator'),
+    toggle: find('.light-toggle'),
+    tag: find('.setup-tag'),
+    tyre: find('.tyre-badge'),
     turn: find('.turn'),
     cue: 'clear' as Cue,
     bars: [...panel.querySelectorAll('.revs i')],
@@ -147,11 +153,18 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
   const s = Math.abs(car.speed)
   const kmh = Math.round(s * 3.6)
   const racing = race.phase === 'racing'
-  const selected = gear(car.speed, car.spec)
+  const selected = gear(car.speed, car.spec, car.gearIndex)
   // Repeat the readout while a rotated wheel can obscure the fixed dash.
   panel.panel.classList.toggle('cornering', Math.abs(car.rack) > 0.014)
   text(panel.speed, String(kmh))
   text(panel.gear, selected)
+  if (panel.toggle.getAttribute('aria-pressed') !== String(car.lights)) {
+    panel.lamps.hidden = !car.lights
+    panel.toggle.setAttribute('aria-pressed', String(car.lights))
+    panel.toggle.title = `${car.lights ? '关闭' : '开启'}头灯 (${car.id === 0 ? 'H' : 'J'})`
+  }
+  panel.tag.hidden =
+    race.phase !== 'grid' || (!car.lights && car.kit.tyre === 'slick' && race.rules.weather === 'clear')
   text(panel.current, String(Math.min(car.lapTimes.length + 1, race.laps)))
   text(panel.total, String(race.laps))
   text(panel.time, formatTime(car.finish ?? race.elapsed))
@@ -177,6 +190,8 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
     else if (car.lastCrossing > 0 && race.elapsed - car.lastCrossing < 2.7) {
       notice = `第 ${car.lapTimes.length} 圈  ${formatTime(car.lapTimes.at(-1) ?? 0)}`
     } else if (car.draft > 0.36 && keys.gas) notice = '尾流跟车'
+    else if (car.cruising && !keys.gas && car.speed < car.kit.cruise + 0.4)
+      notice = `巡航  ${Math.round(car.kit.cruise * 3.6)} km/h`
   }
   panel.feedback.hidden = !notice
   text(panel.feedback, notice)
@@ -232,9 +247,14 @@ export function makeHUD() {
       const single = race.rules.mode === 'solo'
       const rivals = race.cars.length - race.humans
       const extra = !single && rivals ? `<span class="duel-field">AI × ${rivals}</span>` : ''
-      setup.title = '设置赛道、圈数和 AI 对手'
-      setup.setAttribute('aria-label', `比赛设置，${c.name}，${race.laps} 圈，${rivals} 名 AI`)
-      setup.innerHTML = `${mapPath(c).svg}<span>${c.name}</span><i></i><span>${race.laps} 圈</span>${extra}<span class="more">${icon('more')}</span>`
+      const { time, weather } = race.rules
+      const conditions = `${weatherNames[weather]} · ${timeNames[time]}`
+      setup.title = `${conditions} · 设置赛道、天气、圈数和 AI 对手`
+      setup.setAttribute(
+        'aria-label',
+        `比赛设置，${c.name}，${race.laps} 圈，${rivals} 名 AI，${conditions}`,
+      )
+      setup.innerHTML = `${mapPath(c).svg}<span>${c.name}</span><i></i><span>${race.laps} 圈</span>${extra}<span class="weather-icon">${icon(weather === 'clear' && time === 'night' ? 'night' : weather)}${time === 'night' && weather !== 'clear' ? icon('night') : ''}</span><span class="more">${icon('more')}</span>`
       document.body.dataset.mode = race.rules.mode
       document.body.dataset.ai = String(rivals > 0)
       panels[1].panel.hidden = single
@@ -251,8 +271,12 @@ export function makeHUD() {
         const button = el(`garage-${id}`)
         const label = button.querySelector('.car-name')
         if (label) text(label, car.model === 'huracan' ? 'Huracán GT3 EVO2' : car.spec.name)
-        button.setAttribute('aria-label', `P${id + 1} 换车，当前 ${car.spec.name}`)
-        button.title = `${car.spec.name} · 选择赛车`
+        const rubber = compounds[car.kit.tyre].name
+        panel.tyre.textContent = rubber
+        panel.tyre.dataset.code = compounds[car.kit.tyre].code
+        panel.tyre.style.setProperty('--rubber', compounds[car.kit.tyre].color)
+        button.setAttribute('aria-label', `P${id + 1} 换车与调校，当前 ${car.spec.name}，${rubber}`)
+        button.title = `${car.spec.name} · ${rubber} · 选车与调校`
         panel.panel.dataset.vehicle = car.model
       }
       const desc = ai.querySelector('span')

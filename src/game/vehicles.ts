@@ -1,4 +1,5 @@
 import { clamp, smooth } from './circuit.ts'
+import { factory, type Setup, type TimeOfDay, type Weather } from './setup.ts'
 
 export type Model = 'm4' | 'amg' | 'huracan' | 'gt3r' | 'formula'
 export type Difficulty = 'easy' | 'normal' | 'hard'
@@ -9,6 +10,9 @@ export type Rules = {
   opponents: 1 | 3 | 5
   duelOpponents: 0 | 2 | 4
   difficulty: Difficulty
+  weather: Weather
+  time: TimeOfDay
+  setup: [Setup, Setup]
 }
 export const defaults: Rules = {
   mode: 'duel',
@@ -16,6 +20,9 @@ export const defaults: Rules = {
   opponents: 3,
   duelOpponents: 0,
   difficulty: 'normal',
+  weather: 'clear',
+  time: 'day',
+  setup: [factory(), factory()],
 }
 export const difficulties = { easy: '入门', normal: '标准', hard: '专业' }
 export const teams = [
@@ -192,7 +199,11 @@ export function speedInBend(spec: Vehicle, curvature: number, utilization = 1, c
   return k <= 0 ? ceiling : Math.min(ceiling, Math.sqrt((spec.grip * utilization) / k))
 }
 
-export function gearIndex(spec: Vehicle, speed: number) {
+export function gearIndex(spec: Vehicle, speed: number, current = 0) {
+  // Leave a small downshift deadband. The torque cut on an upshift can
+  // otherwise drop road speed below the same threshold on the next tick.
+  if (current > 0 && speed >= spec.shifts[current - 1] * 0.964 && speed < spec.shifts[current])
+    return current
   for (let i = 0; i < spec.shifts.length - 1; i++) if (speed < spec.shifts[i]) return i
   return spec.shifts.length - 1
 }

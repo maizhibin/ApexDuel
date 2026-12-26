@@ -1,6 +1,7 @@
 import { makeAI } from './ai.ts'
 import { type Circuit, clamp, grid, type Point, smooth, wrap } from './circuit.ts'
 import { drive, wallLimit, yawInertia } from './dynamics.ts'
+import { type Conditions, conditions, equipment, factory, lampsOn } from './setup.ts'
 import {
   defaults,
   gearIndex,
@@ -26,11 +27,17 @@ export const idleControls = (): Controls => ({ gas: false, brake: false, left: f
 export const timeStep = 1 / 120
 export const grace = 15
 
-function driver(id: number, model: Model) {
+function driver(id: number, model: Model, rules: Rules, sky: Conditions, human: boolean) {
+  const setup = human ? rules.setup[id] : factory()
+  const kit = equipment(vehicles[model], setup, rules.weather)
   return {
     id,
     model,
-    spec: vehicles[model],
+    spec: kit.profile(sky),
+    kit,
+    lamps: setup.lamps,
+    lights: lampsOn(setup.lamps, sky),
+    cruising: false,
     distance: grid + 10.8 * Math.floor(id / 2),
     coast: 0,
     offset: id % 2 === 0 ? -2.8 : 2.8,
@@ -67,12 +74,14 @@ export function makeRace(
   rules: Rules = { ...defaults, vehicles: ['formula', 'formula'] },
 ) {
   const humans = rules.mode === 'solo' ? 1 : 2
-  const cars = startingField(rules).map((model, i) => driver(i, model))
+  const sky = conditions(rules.weather, rules.time, 0)
+  const cars = startingField(rules).map((model, i) => driver(i, model, rules, sky, i < humans))
   const brains = cars.map((car) =>
     car.id < humans ? null : makeAI(circuit, car.spec, rules.difficulty, car.id - humans, car.offset),
   )
   return {
     circuit,
+    sky,
     rules,
     humans,
     brains,
@@ -102,10 +111,10 @@ function slipstream(car: Car, cars: Car[], length: number) {
   return draft
 }
 
-export function gear(speed: number, spec = vehicles.formula) {
+export function gear(speed: number, spec = vehicles.formula, current = 0) {
   if (speed < -0.15) return 'R'
   if (speed < 0.15) return 'N'
-  return String(gearIndex(spec, speed) + 1)
+  return String(gearIndex(spec, speed, current) + 1)
 }
 
 export function driverName(race: Race, car: Car) {
@@ -180,7 +189,8 @@ function contact(a: Car, b: Car, circuit: Circuit) {
     car.distance += (correction * nz) / (1 - car.offset * p.bend)
     car.offset = clamp(car.offset + correction * nx, -bound, bound)
     const kick = impulse / car.spec.mass
-    car.speed = clamp(car.speed + sign * dot(hull.forward, normal) * kick, -12, car.spec.top * 1.05)
+    car.speed = clamp(car.speed + sign * dot(hull.forward, normal) * kick, -12, car.kit.limit)
+    if (kick > 2) car.cruising = false
     car.slip = clamp(car.slip + sign * dot(hull.right, normal) * kick, -12, 12)
     car.yawRate = clamp(car.yawRate - (lever * kick) / yawInertia(car), -1.6, 1.6)
     car.jolt = Math.max(car.jolt, Math.min(1, kick / 11))
@@ -218,6 +228,13 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
   const deadline = finishDeadline(race)
   const dt = Math.min(timeStep, deadline - race.elapsed)
   const { cars, circuit } = race
+  if (race.rules.weather === 'showers') {
+    race.sky = conditions('showers', race.rules.time, race.elapsed + dt)
+    for (const car of cars) {
+      car.spec = car.kit.profile(race.sky)
+      car.lights = lampsOn(car.lamps, race.sky)
+    }
+  }
   const before = cars.map((car) => car.distance)
   const commands = cars.map((car) =>
     car.finish !== null ? null : (race.brains[car.id]?.(car, cars, race.elapsed, dt) ?? inputs[car.id]),

@@ -65,7 +65,7 @@ export function makeAI(
 ) {
   const level = levels[difficulty]
   const variation = [1, 0.967, 0.989, 0.948, 0.979][index]
-  const plan = trajectory(circuit, s, difficulty, variation)
+  let plan = trajectory(circuit, s, difficulty, variation)
   const launch = level.reaction + ((index * 7) % 4) * 0.046
   const laneBias = [0.3, -1.15, 1.32, -0.55, 0.86][index]
   let aim = lane
@@ -74,6 +74,10 @@ export function makeAI(
   const input: Controls = { gas: false, brake: false, left: false, right: false, axis: 0, pedal: 0 }
   return (car: Car, cars: Car[], time: number, dt: number) => {
     if (time < launch) return input
+    if (s !== car.spec) {
+      s = car.spec
+      plan = trajectory(circuit, s, difficulty, variation)
+    }
     const speed = Math.max(0, car.speed)
     const d = car.distance
     const near = circuit.at(d + speed * 0.16).bend

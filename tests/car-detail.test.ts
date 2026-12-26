@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import * as THREE from 'three'
+import { compactIndex, distanceWheel, farCar, raceDetail } from '../src/render/car-detail.ts'
+
+test('distance switches have hysteresis and track the size of each viewport', () => {
+  assert.equal(farCar(31 ** 2, 1620, false), false)
+  assert.equal(farCar(34 ** 2, 1620, false), true)
+  assert.equal(farCar(31 ** 2, 1620, true), true)
+  assert.equal(farCar(26 ** 2, 1620, true), false)
+  assert.equal(farCar(31 ** 2, 2160, true), false)
+  assert.equal(farCar(20 ** 2, 200, true), false)
+  assert.equal(farCar(55 ** 2, 4000, false), true)
+})
+
+test('a smaller index keeps triangle boundaries and leaves small and non-indexed parts alone', () => {
+  const panel = new THREE.PlaneGeometry(2, 2, 96, 96)
+  const source = panel.index?.array.slice()
+  const reduced = compactIndex(panel, 0.05)
+  assert.ok(reduced && source && reduced.count < source.length / 3)
+  for (let i = 0; i < reduced.count; i += 3) {
+    const triangle: number[] = [reduced.getX(i), reduced.getX(i + 1), reduced.getX(i + 2)]
+    assert.equal(new Set(triangle).size, 3)
+    assert.ok(triangle.every((index) => index >= 0 && index < panel.attributes.position.count))
+  }
+  assert.deepEqual(panel.index?.array, source)
+  assert.equal(compactIndex(new THREE.BoxGeometry(), 0.05), undefined)
+  assert.equal(compactIndex(panel, 20), undefined)
+  assert.equal(compactIndex(panel.toNonIndexed(), 0.05), undefined)
+})
+
+test('a compact wheel faces its own side, keeps the tyre profile and has outward tread normals', () => {
+  for (const side of [-1, 1]) {
+    const wheel = distanceWheel(0.34, 0.135, side)
+    wheel.computeBoundingBox()
+    const size = wheel.boundingBox?.getSize(new THREE.Vector3())
+    assert.ok(size && Math.abs(size.y - 0.68) < 1e-5 && Math.abs(size.z - 0.68) < 1e-5)
+    assert.ok(Math.abs(size.x - 0.135 * 2.12) < 1e-5)
+    const { normal, position, color } = wheel.attributes
+    assert.equal(color.count, position.count)
+    assert.ok(position.getX(0) * side > 0.135)
+    assert.ok(normal.getX(1) * side > 0)
+    for (let i = 0; i < position.count; i++) {
+      if (Math.abs(position.getZ(i)) > 0.339) assert.ok(normal.getZ(i) * position.getZ(i) > 0.26)
+    }
+  }
+})
+
+test('switching from a reflection to the grid restores paint, wheels and hidden parts exactly', () => {
+  const frame = new THREE.Group(),
+    wheel = new THREE.Group()
+  wheel.position.set(0.87, 0.33, 1.3)
+  wheel.rotation.set(1, 0.2, 0)
+  const tyre = new THREE.Mesh(
+    new THREE.BoxGeometry(0.27, 0.66, 0.66),
+    new THREE.MeshStandardMaterial({ map: new THREE.Texture() }),
+  )
+  const hidden = new THREE.Group()
+  hidden.visible = false
+  wheel.add(tyre, hidden)
+  const geometry = new THREE.PlaneGeometry(2, 2, 72, 72)
+  const paint = new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({ color: 0xff5533 }))
+  const decal = new THREE.Mesh(
+    new THREE.PlaneGeometry(),
+    new THREE.MeshStandardMaterial({ map: new THREE.Texture() }),
+  )
+  const light = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())
+  const trim = new THREE.Mesh(
+    new THREE.BoxGeometry(),
+    new THREE.MeshStandardMaterial({ color: 0x886633 }),
+  )
+  const moved = trim.clone()
+  moved.position.y = 2
+  const glass = new THREE.Mesh(
+    new THREE.BoxGeometry(),
+    new THREE.MeshStandardMaterial({ transparent: true }),
+  )
+  frame.add(paint, decal, light, trim, glass, moved)
+  const show = raceDetail({ frame, wheels: [wheel] })
+  const count = frame.children.length
+  assert.ok(tyre.visible && trim.visible)
+  show(true)
+  const compact = paint.geometry
+  assert.notEqual(compact, geometry)
+  assert.equal(compact.attributes.position, geometry.attributes.position)
+  assert.equal(compact.attributes.uv, geometry.attributes.uv)
+  assert.equal(compact.attributes.normal, geometry.attributes.normal)
+  assert.ok(!trim.visible && !tyre.visible && wheel.children.at(-1)?.visible)
+  assert.ok(moved.visible && decal.visible && light.visible && glass.visible)
+  assert.equal(wheel.rotation.y, 0.2)
+  paint.material.color.set(0x003355)
+  show(true)
+  show(false)
+  show(false)
+  assert.equal(paint.geometry, geometry)
+  assert.equal(paint.material.color.getHex(), 0x003355)
+  assert.ok(!hidden.visible && tyre.visible && trim.visible && !wheel.children.at(-1)?.visible)
+  assert.equal(count, frame.children.length)
+  let disposed = 0
+  compact.addEventListener('dispose', () => disposed++)
+  geometry.dispose()
+  assert.equal(disposed, 1)
+})

@@ -205,49 +205,58 @@ test('all layouts can be driven in both directions and reopening setup retains t
 
 // Count actual GPU work, not wall-clock time, which varies with the GPU.
 // Disable idle callbacks to exercise the countdown fallback used by Safari.
-test('a cold chase start primes cabin buffers and programs before lights-out', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('apex.view.0', 'chase')
-    localStorage.setItem('apex.view.1', 'chase')
-    Object.defineProperty(window, 'requestIdleCallback', { value: undefined })
-    const proto = WebGL2RenderingContext.prototype
-    const nativeBuffer = proto.createBuffer
-    const link = proto.linkProgram
-    const stats = { buffers: 0, programs: 0 }
-    Object.assign(window, { cameraActivity: stats })
-    proto.createBuffer = function () {
-      if ((this.canvas as HTMLCanvasElement).id === 'track') stats.buffers++
-      return nativeBuffer.call(this)
+for (const rivals of [0, 4])
+  test(`a cold chase start primes cabin buffers and programs before lights-out with ${rivals} AI`, async ({
+    page,
+  }) => {
+    await page.addInitScript((count) => {
+      if (count)
+        localStorage.setItem(
+          'apex.garage.v1',
+          JSON.stringify({ mode: 'duel', duelOpponents: count, weather: 'rain' }),
+        )
+      localStorage.setItem('apex.view.0', 'chase')
+      localStorage.setItem('apex.view.1', 'chase')
+      Object.defineProperty(window, 'requestIdleCallback', { value: undefined })
+      const proto = WebGL2RenderingContext.prototype
+      const nativeBuffer = proto.createBuffer
+      const link = proto.linkProgram
+      const stats = { buffers: 0, programs: 0 }
+      Object.assign(window, { cameraActivity: stats })
+      proto.createBuffer = function () {
+        if ((this.canvas as HTMLCanvasElement).id === 'track') stats.buffers++
+        return nativeBuffer.call(this)
+      }
+      proto.linkProgram = function (p) {
+        if ((this.canvas as HTMLCanvasElement).id === 'track') stats.programs++
+        return link.call(this, p)
+      }
+    }, rivals)
+    if (rivals) await page.setViewportSize({ width: 1280, height: 720 })
+    const activity = () =>
+      page.evaluate(
+        () =>
+          (window as typeof window & { cameraActivity: { buffers: number; programs: number } })
+            .cameraActivity,
+      )
+    await page.clock.install({ time: new Date(2026, 0, 1) })
+    await page.clock.pauseAt(new Date(2026, 0, 1, 0, 0, 2))
+    await grid(page)
+    const cold = await activity()
+    await page.click('#start')
+    for (let i = 0; i < 13; i++) await page.clock.fastForward(250)
+    await expect(page.locator('body')).toHaveAttribute('data-status', 'racing')
+    const prepared = await activity()
+    expect(prepared.buffers - cold.buffers).toBeGreaterThan(100)
+    for (const key of ['c', 'm']) {
+      await page.keyboard.press(key)
+      await page.clock.fastForward(48)
     }
-    proto.linkProgram = function (p) {
-      if ((this.canvas as HTMLCanvasElement).id === 'track') stats.programs++
-      return link.call(this, p)
-    }
+    await expect(page.locator('.player[data-view="cockpit"]')).toHaveCount(2)
+    const driving = await activity()
+    expect(driving.buffers - prepared.buffers).toBeLessThan(10)
+    expect(driving.programs - prepared.programs).toBeLessThanOrEqual(1)
   })
-  const activity = () =>
-    page.evaluate(
-      () =>
-        (window as typeof window & { cameraActivity: { buffers: number; programs: number } })
-          .cameraActivity,
-    )
-  await page.clock.install({ time: new Date(2026, 0, 1) })
-  await page.clock.pauseAt(new Date(2026, 0, 1, 0, 0, 2))
-  await grid(page)
-  const cold = await activity()
-  await page.click('#start')
-  for (let i = 0; i < 13; i++) await page.clock.fastForward(250)
-  await expect(page.locator('body')).toHaveAttribute('data-status', 'racing')
-  const prepared = await activity()
-  expect(prepared.buffers - cold.buffers).toBeGreaterThan(100)
-  for (const key of ['c', 'm']) {
-    await page.keyboard.press(key)
-    await page.clock.fastForward(48)
-  }
-  await expect(page.locator('.player[data-view="cockpit"]')).toHaveCount(2)
-  const driving = await activity()
-  expect(driving.buffers - prepared.buffers).toBeLessThan(10)
-  expect(driving.programs - prepared.programs).toBeLessThanOrEqual(1)
-})
 
 test.describe('touch garage and race directions', () => {
   test.use({ hasTouch: true })

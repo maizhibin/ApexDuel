@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { clamp, mix } from '../game/circuit.ts'
-import { paintTexture, type XYZ } from './graphics.ts'
+import { numberText } from '../game/livery.ts'
+import type { XYZ } from './graphics.ts'
 import { patch } from './gt-body.ts'
-import { wingGraphic } from './livery.ts'
+import { lettering, wingGraphic } from './livery.ts'
 import { attach, body, box, type Material, type Paints, rod, standard } from './parts.ts'
 import type { Surface } from './prototype-body.ts'
 import { brand, marque, tube } from './trim.ts'
@@ -150,7 +151,7 @@ function blade(g: THREE.Group, mat: Material, x: number, width: number, points: 
   part.rotation.y = Math.PI / 2
 }
 
-export function aero(g: THREE.Group, m: Paints, p: Surface, id: number) {
+export function aero(g: THREE.Group, m: Paints, p: Surface) {
   const { nova, dome, profile, spec } = p
   const y = nova ? 1.018 : 0.891
   const z = spec.length / 2 - 0.054
@@ -161,15 +162,16 @@ export function aero(g: THREE.Group, m: Paints, p: Surface, id: number) {
     metalness: 0.26,
   })
   const badge = new THREE.MeshBasicMaterial({
-    map: paintTexture(512, 112, (ctx) => {
+    map: m.texture(512, 112, (ctx, { raceNumber, palette, pattern }) => {
       ctx.fillStyle = '#0b0f19'
       ctx.fillRect(0, 0, 512, 112)
-      ctx.fillStyle = m.pattern === 5 ? '#eceef1' : m.palette.accent
+      const panel = pattern === 5 ? '#eceef1' : palette.accent
+      ctx.fillStyle = panel
       ctx.fillRect(0, 0, 108, 112)
-      ctx.fillStyle = '#0b0f19'
+      ctx.fillStyle = lettering(panel)
       ctx.textAlign = 'center'
       ctx.font = 'italic 900 82px Barlow,sans-serif'
-      ctx.fillText(String(id + 1).padStart(2, '0'), 54, 85, 99)
+      ctx.fillText(numberText(raceNumber), 54, 85, 99)
       ctx.fillStyle = '#ffffff'
       ctx.font = 'italic 900 76px Barlow,sans-serif'
       ctx.fillText(marque[p.model], 309, 82, 354)

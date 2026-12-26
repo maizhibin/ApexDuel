@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { clamp } from '../game/circuit.ts'
+import type { Livery } from '../game/livery.ts'
 import type { Car, Race } from '../game/race.ts'
 import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
@@ -47,8 +48,7 @@ export function cockpit(
   model: Model,
   environment: THREE.Texture,
   tyre: Tyre,
-  paint: number,
-  pattern: number,
+  livery: Livery,
 ) {
   const seat = eye[model]
   const gt = model !== 'formula'
@@ -65,7 +65,7 @@ export function cockpit(
   const hands = new THREE.Group()
   const cabin = new THREE.Group()
   room.add(cabin)
-  const materials = trim(id, model, paint, pattern)
+  const materials = trim(model, livery)
   const mirror = new THREE.WebGLRenderTarget(512, 144, { depthBuffer: true, generateMipmaps: false })
   const rear = new THREE.PerspectiveCamera(31, 512 / 144, 0.08, 260)
   const frame = gt
@@ -179,5 +179,5 @@ export function cockpit(
     mirror.dispose()
     disposeGroup(cabin)
   }
-  return { model, tyre, paint, pattern, update, reflect, draw, dispose, align }
+  return { model, tyre, livery: materials.livery, update, reflect, draw, dispose, align }
 }

@@ -14,7 +14,15 @@ export const paints = [
   { name: '英伦绿', color: '#006948', accent: '#e9cc74', shade: '#00382d' },
   { name: '钛空银', color: '#949ca9', accent: '#ff3a21', shade: '#2a3340' },
 ] as const
-export type Paint = (typeof paints)[number]
+export type Paint = { name: string; color: string; accent: string; shade: string; custom?: boolean }
+export type LiveryOptions = {
+  paint?: number
+  pattern?: number
+  primaryColor?: string
+  accentColor?: string
+  raceNumber?: number
+}
+export type Livery = { paint: number; pattern: number; palette: Paint; raceNumber: number }
 
 export const patterns = [
   { name: '车队', description: '车队徽记与细线拉花' },
@@ -45,4 +53,61 @@ export function paintFor(id: number, paint?: number) {
 export function patternFor(id: number, pattern?: number) {
   if (pattern !== undefined && Number.isInteger(pattern) && patterns[pattern]) return pattern
   return id > 1 && teams[id] ? id - 1 : 0
+}
+
+export function hexColor(value: unknown) {
+  if (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)) return value.toLowerCase()
+}
+
+export const numberText = (n: number) => String(n).padStart(2, '0')
+
+// Keep the base preset and validate each override independently. The same
+// projection restores old garages and preserves paint during a mechanical reset.
+export function readLivery(id: number, options: LiveryOptions) {
+  const paint = paintFor(id, options.paint)
+  const pattern = patternFor(id, options.pattern)
+  const primaryColor = hexColor(options.primaryColor)
+  const accentColor = hexColor(options.accentColor)
+  const n = options.raceNumber
+  return {
+    paint,
+    pattern,
+    ...(primaryColor && primaryColor !== paints[paint].color && { primaryColor }),
+    ...(accentColor && accentColor !== paints[paint].accent && { accentColor }),
+    ...(n !== undefined && Number.isInteger(n) && n >= 1 && n <= 99 && { raceNumber: n }),
+  }
+}
+
+export function liveryFor(id: number, options: LiveryOptions = {}): Livery {
+  const { paint, pattern, primaryColor, accentColor, raceNumber = id + 1 } = readLivery(id, options)
+  const base = paints[paint]
+  let palette: Paint = base
+  if (primaryColor || accentColor) {
+    const color = primaryColor ?? base.color
+    const accent = accentColor ?? base.accent
+    const shade = primaryColor
+      ? color.replace(/[a-f0-9]{2}/g, (channel) =>
+          Math.round(Number.parseInt(channel, 16) * 0.45)
+            .toString(16)
+            .padStart(2, '0'),
+        )
+      : base.shade
+    palette = { name: '自定义', color, accent, shade, custom: true }
+  }
+  return { paint, pattern, palette, raceNumber }
+}
+
+// A model may outlive the race that created it. Never retain the whole car.
+export function copyLivery({ paint, pattern, palette, raceNumber }: Livery): Livery {
+  return { paint, pattern, palette, raceNumber }
+}
+
+export function sameLivery(a: Livery, b: Livery) {
+  return (
+    a.paint === b.paint &&
+    a.pattern === b.pattern &&
+    a.raceNumber === b.raceNumber &&
+    a.palette.color === b.palette.color &&
+    a.palette.accent === b.palette.accent
+  )
 }

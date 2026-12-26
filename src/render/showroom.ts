@@ -13,6 +13,9 @@ export function makeStudio() {
   scene.environment = studioLights()
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
+  // The studio light and the physical car stay fixed as the camera orbits.
+  // Paint, number plates and camera changes leave the shadow silhouette intact.
+  renderer.shadowMap.autoUpdate = false
   const camera = new THREE.PerspectiveCamera(23, 1, 0.08, 46)
   const key = new THREE.DirectionalLight(0xfff6ec, 2.46)
   key.position.set(-4, 7, 2)
@@ -35,6 +38,8 @@ export function makeStudio() {
   scene.add(new THREE.HemisphereLight(0xeaf6ff, 0x5b5b66, 0.9), key, fill)
   let current: THREE.Group | undefined
   let source: THREE.Group | undefined
+  let lastTurn = 0
+  let lastLights = false
   let yaw = 2.31
   let elevation = 0.261
   let limits: THREE.Vector3[] = []
@@ -95,14 +100,19 @@ export function makeStudio() {
   }
   const resize = new ResizeObserver(draw)
   resize.observe(canvas)
-  canvas.addEventListener('webglcontextrestored', draw)
+  canvas.addEventListener('webglcontextrestored', () => {
+    renderer.shadowMap.autoUpdate = false
+    renderer.shadowMap.needsUpdate = true
+    draw()
+  })
   function show(host: HTMLElement, model: Model, car: THREE.Group, lights: boolean, turn: number) {
     if (canvas.parentNode !== host) {
       yaw = 2.31
       elevation = 0.261
       host.append(canvas)
     }
-    if (source !== car) {
+    const replaced = source !== car
+    if (replaced) {
       current?.removeFromParent()
       source = car
       // The race view owns the buffers and materials, even on cancellation.
@@ -125,16 +135,27 @@ export function makeStudio() {
         )
       }
     }
-    current?.traverse((part) => {
-      if (part.name === 'headlamps') part.visible = lights
-      if (part.name === 'front-wheel')
-        part.rotation.set(0, -wheelAngle(turn, vehicles[model], Math.sign(part.position.x)), 0)
-    })
-    canvas.setAttribute('aria-label', `${vehicles[model].name}，可拖动或按左右方向键旋转`)
+    if (replaced || turn !== lastTurn || lights !== lastLights) {
+      current?.traverse((part) => {
+        if (part.name === 'headlamps') part.visible = lights
+        if (part.name === 'front-wheel')
+          part.rotation.set(0, -wheelAngle(turn, vehicles[model], Math.sign(part.position.x)), 0)
+      })
+      renderer.shadowMap.needsUpdate = true
+      lastTurn = turn
+      lastLights = lights
+      canvas.setAttribute('aria-label', `${vehicles[model].name}，可拖动或按左右方向键旋转`)
+    }
     draw()
   }
   function warm(car: THREE.Group) {
     return renderer.compileAsync(car, camera, scene)
   }
-  return { show, warm }
+  function release() {
+    current?.removeFromParent()
+    renderer.renderLists.dispose()
+    current = source = undefined
+    drag = null
+  }
+  return { show, warm, release }
 }

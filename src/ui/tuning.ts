@@ -1,5 +1,5 @@
 import { circuitFor, circuits } from '../game/circuit.ts'
-import { paintFor, patternFor } from '../game/livery.ts'
+import { readLivery } from '../game/livery.ts'
 import type { Race } from '../game/race.ts'
 import {
   chooseTyre,
@@ -55,8 +55,7 @@ export function loadSettings(): Grid {
         return factory()
       const { min, max, lock } = limits(vehicles[model(id)], value)
       return {
-        paint: paintFor(id, value.paint),
-        pattern: patternFor(id, value.pattern),
+        ...readLivery(id, value),
         tyre: value.tyre,
         lamps: value.lamps,
         abs: value.abs !== false,

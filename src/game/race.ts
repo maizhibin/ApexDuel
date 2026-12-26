@@ -1,7 +1,7 @@
 import { makeAI } from './ai.ts'
 import { type Circuit, clamp, grid, type Point, smooth, wrap } from './circuit.ts'
 import { drive, wallLimit, yawInertia } from './dynamics.ts'
-import { paintFor, patternFor } from './livery.ts'
+import { liveryFor } from './livery.ts'
 import { type Conditions, conditions, equipment, factory, lampsOn } from './setup.ts'
 import { advanceTrial, createTrial, type RecordLap } from './trial.ts'
 import {
@@ -37,8 +37,7 @@ function driver(id: number, model: Model, rules: Rules, sky: Conditions, human: 
   return {
     id,
     model,
-    paint: paintFor(id, setup.paint),
-    pattern: patternFor(id, setup.pattern),
+    ...liveryFor(id, setup),
     spec: kit.profile(sky),
     kit,
     lamps: setup.lamps,

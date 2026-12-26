@@ -1,7 +1,7 @@
 import { type CameraMode, cameraNames, nextCamera } from '../game/camera.ts'
 import { type Circuit, clamp } from '../game/circuit.ts'
 import { type Championship, calendar } from '../game/cup.ts'
-import { paints, patterns } from '../game/livery.ts'
+import { numberText, patterns } from '../game/livery.ts'
 import {
   type Car,
   type Controls,
@@ -360,7 +360,7 @@ export function makeHUD() {
           ? '单圈计时赛'
           : single
             ? `单人赛车，对战 ${race.rules.opponents} 名 AI`
-            : `双人分屏赛车，左侧 P1 ${paints[race.cars[0].paint].name}，右侧 P2 ${paints[race.cars[1].paint].name}${rivals ? `，对战 ${rivals} 名 AI` : ''}`,
+            : `双人分屏赛车，左侧 P1 ${race.cars[0].palette.name}，右侧 P2 ${race.cars[1].palette.name}${rivals ? `，对战 ${rivals} 名 AI` : ''}`,
       )
       for (const [id, panel] of panels.entries()) {
         const car = race.cars[id]
@@ -373,8 +373,9 @@ export function makeHUD() {
         panel.aids.textContent = assistLabel(car.kit)
         panel.tyre.dataset.code = compounds[car.kit.tyre].code
         panel.tyre.style.setProperty('--rubber', compounds[car.kit.tyre].color)
-        const finish = `${paints[car.paint].name} · ${patterns[car.pattern].name}`
-        button.style.setProperty('--paint', paints[car.paint].color)
+        const finish = `${car.palette.name} · ${patterns[car.pattern].name} · #${numberText(car.raceNumber)}`
+        button.style.setProperty('--paint', car.palette.color)
+        button.style.setProperty('--accent-paint', car.palette.accent)
         button.setAttribute(
           'aria-label',
           `P${id + 1} 换车与调校，当前 ${car.spec.name}，${rubber}，${finish}`,

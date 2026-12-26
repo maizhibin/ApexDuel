@@ -6,6 +6,7 @@ import './conditions.css'
 import './touch.css'
 import './trailer.css'
 import './garage.css'
+import './livery.css'
 import './layouts.css'
 import './inputs.css'
 import './trial.css'
@@ -23,7 +24,7 @@ import {
 } from './game/cup.ts'
 import type { Command } from './game/gamepad.ts'
 import { measureSetup } from './game/garage.ts'
-import { paintFor, patternFor } from './game/livery.ts'
+import { liveryFor, readLivery } from './game/livery.ts'
 import { makeRace, type Player, stepRace, timeStep } from './game/race.ts'
 import { type Recording, raceRecorder } from './game/replay.ts'
 import { equipment, factory, type Lamps, lampsOn, type Weather } from './game/setup.ts'
@@ -43,6 +44,7 @@ import { icon } from './ui/icons.ts'
 import { inputPanel } from './ui/input-panel.ts'
 import { showLayouts } from './ui/layouts.ts'
 import { padNavigation } from './ui/pad-nav.ts'
+import { bindFinish } from './ui/paint-editor.ts'
 import { recordBook } from './ui/records.ts'
 import { replayPlayer } from './ui/replay.ts'
 import { playTrailer } from './ui/trailer.ts'
@@ -164,9 +166,8 @@ async function run() {
   function preview(measure = true) {
     const model = el<HTMLFormElement>('garage-options').vehicle.value as Model
     updateTuning(model, race.rules.weather, draft)
-    const paint = paintFor(slot, draft.paint)
-    const pattern = patternFor(slot, draft.pattern)
-    updateFinish(paint, pattern)
+    const livery = liveryFor(slot, draft)
+    updateFinish(livery)
     const kit = equipment(vehicles[model], draft, race.rules.weather)
     if (measure) {
       const result = measureSetup(model, race.rules.weather, draft)
@@ -178,7 +179,7 @@ async function run() {
     studio.show(
       el('studio'),
       model,
-      view.preview(slot, model, kit.tyre, paint, pattern),
+      view.preview(slot, model, kit.tyre, livery),
       lampsOn(draft.lamps, race.sky),
       el('tuning').hidden ? 0 : kit.lock,
     )
@@ -219,6 +220,11 @@ async function run() {
     if (!dialog.open) dialog.showModal()
     if (name === 'garage') {
       draft = { ...race.rules.setup[slot] }
+      bindFinish(
+        slot,
+        () => draft,
+        () => preview(false),
+      )
       preview()
       changeSection('models')
     }
@@ -239,7 +245,10 @@ async function run() {
       openMenu('pause')
       return
     }
-    if (modal === 'garage') view.cancelPreview()
+    if (modal === 'garage') {
+      studio?.release()
+      view.cancelPreview()
+    }
     if (modal === 'result') {
       prepare('grid')
       return
@@ -475,7 +484,7 @@ async function run() {
           ?.focus({ preventScroll: true })
     }
     if (cmd === 'reset') {
-      draft = { ...factory(), paint: draft.paint, pattern: draft.pattern }
+      draft = { ...factory(), ...readLivery(slot, draft) }
       preview()
     }
   })
@@ -483,10 +492,6 @@ async function run() {
     const target = event.target
     if (modal !== 'garage' || !(target instanceof HTMLInputElement)) return
     switch (target.name) {
-      case 'paint':
-      case 'pattern':
-        draft[target.name] = Number(target.value)
-        break
       case 'tyre':
         draft.tyre = target.value as typeof draft.tyre
         break
@@ -535,6 +540,7 @@ async function run() {
     }
     if (modal === 'garage') {
       rules.vehicles[slot] = data.get('vehicle') as Model
+      studio?.release()
       rules.setup[slot] = { ...draft }
       configure(rules)
     } else if (modal === 'setup') {
@@ -617,8 +623,8 @@ async function run() {
   window.requestIdleCallback?.(() => {
     if (studio || modal || race.phase !== 'grid' || document.hidden) return
     studio = makeStudio()
-    const { model, kit, paint, pattern } = race.cars[0]
-    void studio.warm(view.preview(0, model, kit.tyre, paint, pattern))
+    const car = race.cars[0]
+    void studio.warm(view.preview(0, car.model, car.kit.tyre, car))
   })
   function loop(now: number) {
     if (modal || race.phase === 'grid') return

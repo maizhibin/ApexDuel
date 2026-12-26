@@ -83,10 +83,11 @@ export function makeRace(
   laps: number,
   rules: Rules = { ...defaults, vehicles: ['formula', 'formula'] },
   record?: RecordLap,
+  field: readonly Model[] = startingField(rules),
 ) {
   const humans = rules.mode === 'duel' ? 2 : 1
   const sky = conditions(rules.weather, rules.time, 0)
-  const cars = startingField(rules).map((model, i) => driver(i, model, rules, sky, i < humans))
+  const cars = field.map((model, i) => driver(i, model, rules, sky, i < humans))
   const trial = rules.mode === 'trial' ? createTrial(cars[0], circuit.length, record) : undefined
   const brains = cars.map((car) =>
     car.id < humans ? null : makeAI(circuit, car.spec, rules.difficulty, car.id - humans, car.offset),

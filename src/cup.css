@@ -1,0 +1,689 @@
+.modes i {
+  font-style: normal;
+}
+#cup {
+  color: var(--yellow);
+}
+#cup:hover {
+  background: #ffd31d1a;
+}
+@media (max-width: 1570px) {
+  .modes button {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+}
+@media (max-width: 1420px) {
+  .modes button svg {
+    display: none;
+  }
+}
+@media (max-width: 1210px) {
+  .modes i {
+    display: none;
+  }
+  .modes button {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 660px) {
+  .modes button {
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 374px) {
+  .modes button {
+    padding-inline: 2px;
+  }
+}
+dialog:is([data-mode="cup"], :has(.cup-score)) {
+  width: min(916px, 96vw);
+  padding: clamp(16px, 2.2vw, 32px);
+  background: linear-gradient(155deg, #252d3d 0%, #171d2a 46%, #111723 100%);
+  --subtle: #bdc8dd;
+  --seam: #ffffff20;
+}
+dialog:has(.cup-confirm) {
+  width: min(490px, 95vw);
+}
+dialog:has(.cup-score) {
+  width: min(760px, 96vw);
+}
+:is(.cup-hub, .cup-confirm, .cup-score) h2,
+.cup-hub header,
+.cup-select,
+.cup-mode,
+.cup-sub,
+.cup-stage,
+.cup-rules {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+:is(.cup-hub, .cup-confirm, .cup-score) h2 {
+  font-size: clamp(19px, 2.4vw, 27px);
+  white-space: nowrap;
+}
+:is(.cup-hub, .cup-confirm, .cup-score) h2 svg {
+  width: 1.12em;
+  height: 1.12em;
+  color: var(--yellow);
+}
+.cup-hub header {
+  justify-content: space-between;
+  padding-right: 44px;
+}
+.cup-mode,
+.cup-select select {
+  background: #0c1321;
+  border: 1px solid var(--seam);
+  height: 36px;
+  color: #e7edff;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.cup-mode {
+  gap: 0;
+  padding: 2px;
+}
+.cup-mode button {
+  padding-inline: 16px;
+  border-radius: 4px;
+  height: 100%;
+  color: var(--subtle);
+  font-size: inherit;
+  font-weight: inherit;
+}
+.cup-mode button[aria-pressed="true"] {
+  background: #3a465b;
+  color: white;
+}
+.cup-select select {
+  cursor: pointer;
+  padding-inline: 10px;
+}
+.cup-cards,
+.cup-stages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.cup-cards {
+  margin-top: 24px;
+}
+.cup-cards button {
+  isolation: isolate;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  flex-direction: column;
+  gap: 3px;
+  height: clamp(132px, 14vw, 194px);
+  padding: 15px;
+  border-radius: 8px;
+  background: #0d1421;
+  border: 1px solid var(--seam);
+  text-align: left;
+}
+.cup-cards button[aria-pressed="true"] {
+  --card-title: var(--yellow);
+  border-color: var(--yellow);
+  box-shadow: 0 0 0 1px var(--yellow);
+}
+
+.cup-cards button::before,
+.cup-cards i {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.cup-cards button::before {
+  background: linear-gradient(0deg, #060b17 0%, #09101fd6 17%, #11152205 75%);
+}
+.cup-cards i {
+  background: center / cover no-repeat;
+  z-index: -2;
+  transition: transform 0.24s ease-out;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .cup-cards button:hover i {
+    transform: scale(1.07);
+  }
+}
+[data-series="rookie"] i {
+  background-image: url("./art/rookie.webp");
+}
+[data-series="alpine"] i {
+  background-image: url("./art/alpine.webp");
+}
+[data-series="world"] i {
+  background-image: url("./art/world.webp");
+}
+[data-series="extreme"] i {
+  background-image: url("./art/extreme.webp");
+}
+.cup-cards b {
+  font-size: clamp(17px, 1.8vw, 23px);
+  font-weight: 850;
+  letter-spacing: 0.05em;
+  color: var(--card-title, white);
+}
+.cup-cards small {
+  font-size: 14px;
+  color: #dae4f6;
+  font-variant-numeric: tabular-nums;
+}
+.cup-cards [data-medal] {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  background: #090d19cc;
+  border-radius: 50%;
+  width: 29px;
+  height: 29px;
+  color: var(--yellow);
+}
+.cup-cards [data-medal="2"] {
+  color: #d7e6fe;
+}
+.cup-cards [data-medal="3"] {
+  color: #eda076;
+}
+.cup-cards span:where([data-medal]) svg {
+  width: 18px;
+  height: 18px;
+}
+.cup-sub {
+  margin: 22px 0 10px;
+  font-size: 14px;
+  color: var(--subtle);
+}
+.cup-sub b {
+  font: italic 900 15px / 1 var(--display);
+  color: var(--yellow);
+  letter-spacing: 0.09em;
+}
+.cup-sub::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--seam);
+}
+.cup-stages {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.cup-stage {
+  background: #0c122080;
+  border-radius: 6px;
+  gap: 8px;
+  padding: 13px 10px;
+}
+.cup-stage b {
+  font: italic 700 18px / 1 var(--digits);
+  color: #a3afc5;
+}
+.cup-stage b svg {
+  width: 17px;
+  height: 17px;
+  color: #78eac0;
+}
+.cup-stage .circuit {
+  width: clamp(36px, 4.1vw, 58px);
+  height: auto;
+  flex-shrink: 0;
+  color: #d6deed;
+}
+.cup-stage.current {
+  background: #ffda3020;
+}
+.cup-stage.current :is(b, .circuit) {
+  color: var(--yellow);
+}
+.cup-stage strong {
+  font-size: 14px;
+}
+.cup-stage i {
+  font-size: 11px;
+  padding: 1px 3px;
+  background: #ffffff26;
+  margin-left: 4px;
+  border-radius: 3px;
+  font-style: normal;
+}
+.cup-stage small {
+  color: var(--subtle);
+  font-size: 12px;
+  display: block;
+  margin-top: 3px;
+}
+.cup-rules {
+  margin-top: 15px;
+  font-size: 13px;
+  color: var(--subtle);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cup-rules strong {
+  color: #fff;
+}
+:is(.cup-hub, .cup-score, .cup-confirm) footer {
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 19px;
+}
+.cup-hub footer,
+.cup-score footer {
+  padding-top: 18px;
+  border-top: 1px solid var(--seam);
+}
+.cup-hub :where(footer) small,
+.cup-score small {
+  color: var(--subtle);
+  font-size: 13px;
+  line-height: 1.55;
+  margin-right: auto;
+}
+:is(.cup-hub, .cup-confirm, .cup-score) :is(.secondary, .action) {
+  white-space: nowrap;
+  min-width: 130px;
+  padding: 0 16px;
+}
+.cup-caption {
+  color: var(--subtle);
+  font-size: 14px;
+  margin: 8px 0 18px;
+}
+.cup-score table {
+  width: 100%;
+  text-align: center;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.cup-score header,
+.cup-score header span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cup-score header {
+  justify-content: space-between;
+}
+.cup-score header span {
+  color: #7ee3be;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.cup-score header span svg {
+  width: 14px;
+  height: 14px;
+}
+.cup-score thead th {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--subtle);
+}
+.cup-score tr {
+  border-bottom: 1px solid var(--seam);
+}
+.cup-score :is(th, td) {
+  padding: 9px 3px;
+}
+.cup-score th:nth-child(2) {
+  text-align: left;
+}
+.cup-score tbody th b {
+  display: inline-block;
+  width: 42px;
+  font: italic 700 17px / 1 var(--digits);
+  color: var(--driver);
+}
+.cup-score tbody th span {
+  font-weight: 500;
+  font-size: 14px;
+}
+.cup-score td {
+  font: 600 18px / 1.1 var(--digits);
+  color: var(--subtle);
+}
+.cup-score td:is(:first-child, :last-child) {
+  font-weight: 750;
+  font-size: 21px;
+  color: white;
+}
+.cup-score tbody tr:first-child td:is(:first-child, :last-child) {
+  color: var(--yellow);
+}
+.cup-score .human {
+  background: color-mix(in srgb, var(--driver) 12%, transparent);
+  box-shadow: inset 3px 0 var(--driver);
+}
+.cup-score p:first-of-type {
+  font-size: 15px;
+  font-weight: 600;
+  color: white;
+  margin-top: 14px;
+}
+
+@media (max-width: 800px), (max-height: 600px) {
+  dialog:is([data-mode="cup"], :has(.cup-score)) {
+    padding: 14px;
+    max-height: calc(100dvh - 14px);
+    border-radius: 10px;
+  }
+  dialog[data-mode="cup"] .close {
+    top: 11px;
+    right: 12px;
+  }
+  .cup-cards,
+  .cup-stages {
+    gap: 7px;
+  }
+  .cup-cards {
+    margin-top: 14px;
+  }
+  .cup-cards button {
+    padding: 10px;
+    height: 125px;
+  }
+  .cup-stage {
+    gap: 6px;
+    padding: 9px;
+  }
+  .cup-stage strong {
+    font-size: 13px;
+  }
+  .cup-stage small {
+    font-size: 11px;
+  }
+  .cup-stage b {
+    font-size: 15px;
+  }
+  .cup-sub,
+  .cup-rules {
+    margin-top: 10px;
+  }
+  :is(.cup-hub, .cup-confirm, .cup-score) footer {
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 10px;
+  }
+  :is(.cup-hub, .cup-confirm, .cup-score) :is(.secondary, .action) {
+    height: 40px;
+    min-width: 100px;
+    padding: 0 12px;
+    font-size: 15px;
+  }
+  .cup-select {
+    gap: 6px;
+  }
+  .cup-mode button {
+    padding-inline: 11px;
+  }
+  .cup-select select {
+    padding-inline: 6px;
+  }
+  .cup-mode,
+  .cup-select select {
+    font-size: 13px;
+    height: 32px;
+  }
+  .cup-hub :where(footer) small,
+  .cup-score small,
+  .cup-caption,
+  .cup-rules {
+    font-size: 12px;
+  }
+  .cup-score :is(th, td) {
+    padding-block: 6px;
+  }
+  .cup-caption {
+    margin-block: 6px 9px;
+  }
+}
+@media (max-width: 730px) {
+  .cup-stage .circuit {
+    display: none;
+  }
+  .cup-score tbody th span {
+    display: none;
+  }
+}
+@media (max-width: 610px) and (min-height: 501px), (max-width: 500px) {
+  .cup-hub header {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-right: 0;
+  }
+  .cup-select {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .cup-cards {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cup-cards button {
+    height: clamp(57px, min(calc(100dvh / 2 - 214px), 15dvh), 140px);
+    padding: 8px 12px;
+  }
+  .cup-cards small {
+    font-size: 12px;
+  }
+  .cup-stage .circuit {
+    display: block;
+    width: 44px;
+    max-height: 30px;
+  }
+  .cup-stages {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .cup-stage {
+    padding: 5px 10px;
+    gap: 10px;
+  }
+  .cup-stage b {
+    width: 18px;
+  }
+  .cup-stage div {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1px 7px;
+    justify-content: space-between;
+    flex: 1;
+  }
+  .cup-stage small {
+    margin-top: 0;
+  }
+  .cup-rules {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .cup-hub footer {
+    flex-wrap: wrap;
+  }
+  .cup-hub :where(footer) small {
+    width: 100%;
+  }
+  .cup-hub footer button,
+  .cup-score footer button {
+    flex: 1;
+  }
+}
+@media (max-width: 520px) {
+  .cup-score td,
+  .cup-score tbody th b {
+    font-size: 15px;
+  }
+  .cup-score tbody th b {
+    width: auto;
+  }
+  .cup-score thead th {
+    font-size: 11px;
+  }
+  .cup-score :is(th, td) {
+    padding: 8px 1px;
+  }
+  .cup-score td:is(:first-child, :last-child) {
+    font-size: 17px;
+  }
+  .cup-score p:first-of-type {
+    font-size: 13px;
+  }
+  .cup-score :where(thead) th:nth-child(3),
+  .cup-score td:nth-child(3) {
+    display: none;
+  }
+  .cup-score th:nth-child(2) {
+    text-align: center;
+  }
+  .cup-cards [data-medal] {
+    width: 21px;
+    height: 21px;
+  }
+  .cup-cards span:where([data-medal]) svg {
+    width: 14px;
+    height: 14px;
+  }
+  .cup-rules {
+    font-size: 11px;
+  }
+}
+@media (max-height: 500px) and (min-width: 501px) {
+  dialog:is([data-mode="cup"], :has(.cup-score)) {
+    padding: 9px 12px;
+    max-height: calc(100dvh - 8px);
+    max-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 6px);
+  }
+  dialog[data-mode="cup"] .close {
+    top: 7px;
+    right: 7px;
+  }
+  .cup-hub header {
+    padding-right: 40px;
+  }
+  .cup-hub h2,
+  .cup-score h2 {
+    font-size: 18px;
+  }
+  .cup-cards button {
+    height: clamp(66px, calc(100dvh - 257px), 140px);
+    padding: 6px 9px;
+  }
+  .cup-cards {
+    margin-top: 7px;
+  }
+  .cup-cards small,
+  .cup-hub :where(footer) small,
+  .cup-score small,
+  .cup-caption,
+  .cup-rules {
+    font-size: 11px;
+  }
+  .cup-cards b {
+    font-size: 15px;
+  }
+  .cup-sub,
+  .cup-rules,
+  .cup-score p:first-of-type,
+  .cup-caption {
+    font-size: 12px;
+    margin-block: 6px;
+  }
+  .cup-sub b {
+    font-size: 12px;
+  }
+  .cup-stage {
+    padding: 6px;
+  }
+  .cup-stage strong {
+    font-size: 12px;
+  }
+  .cup-stage small {
+    font-size: 10.5px;
+    margin: 0;
+  }
+  :is(.cup-hub, .cup-score) footer {
+    margin-top: 6px;
+    padding-top: 6px;
+  }
+  :is(.cup-hub, .cup-score) :is(.secondary, .action) {
+    height: 34px;
+    font-size: 14px;
+  }
+  .cup-score :is(th, td) {
+    padding-block: 4px;
+  }
+  .cup-score thead th,
+  .cup-score tbody th span {
+    font-size: 12px;
+  }
+  .cup-score tbody th b,
+  .cup-score td,
+  .cup-score td:is(:first-child, :last-child) {
+    font-size: 15px;
+  }
+}
+@media (max-height: 364px) {
+  .cup-score :is(th, td) {
+    padding-block: 1px;
+  }
+  .cup-score .cup-caption {
+    margin-block: 4px;
+  }
+  .cup-score p:first-of-type {
+    margin-bottom: 0;
+  }
+}
+
+@media (max-width: 400px) and (max-height: 639px) {
+  .cup-stage .circuit {
+    display: none;
+  }
+  .cup-stage {
+    padding: 4px 6px;
+    gap: 6px;
+  }
+  .cup-cards button {
+    padding: 4px 8px;
+    gap: 0;
+  }
+  .cup-cards b {
+    font-size: 15px;
+  }
+  .cup-rules {
+    align-items: flex-start;
+  }
+  .cup-cards {
+    margin-top: 8px;
+  }
+  .cup-stage strong {
+    font-size: 12px;
+  }
+  .cup-select {
+    gap: 6px;
+  }
+  .cup-sub {
+    margin-block: 5px;
+  }
+  .cup-hub footer {
+    padding-top: 6px;
+    margin-top: 5px;
+    gap: 5px;
+  }
+}
+@media (max-width: 400px) and (max-height: 550px) {
+  .cup-score :is(th, td) {
+    padding-block: 6px;
+  }
+  .cup-score header span {
+    font-size: 11px;
+  }
+}

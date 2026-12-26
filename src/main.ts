@@ -9,8 +9,18 @@ import './garage.css'
 import './layouts.css'
 import './inputs.css'
 import './trial.css'
+import './cup.css'
 import { type CameraMode, isCamera, nextCamera } from './game/camera.ts'
 import { type Circuit, circuitFor } from './game/circuit.ts'
+import {
+  type Championship,
+  type CupMode,
+  enterCup,
+  finished,
+  type Series,
+  scoreRound,
+  stageSetup,
+} from './game/cup.ts'
 import type { Command } from './game/gamepad.ts'
 import { measureSetup } from './game/garage.ts'
 import { paintFor, patternFor } from './game/livery.ts'
@@ -23,6 +33,8 @@ import { makeStudio } from './render/showroom.ts'
 import { makeView } from './render/view.ts'
 import { changeSection, updateFinish } from './ui/appearance.ts'
 import { controls } from './ui/controls.ts'
+import { cupBook } from './ui/cup-book.ts'
+import { cupMenu, cupResult } from './ui/cup-panel.ts'
 import { type Modal, renderDialog, vehicleInfo } from './ui/dialogs.ts'
 import { gamepads } from './ui/gamepads.ts'
 import { el, makeHUD, setCamera, setIcon } from './ui/hud.ts'
@@ -42,9 +54,12 @@ async function run() {
   const audio = makeSound()
   const initial = loadSettings()
   const records = recordBook()
+  const cups = cupBook(initial.rules)
+  let cup: Championship | undefined
+  let regularGrid: Pick<typeof initial, 'rules' | 'laps' | 'circuit'> | undefined
   function lineup(circuit: Circuit, laps: number, rules: Rules) {
     const best = rules.mode === 'trial' ? records.find(trialKey(circuit, rules)) : undefined
-    const next = makeRace(circuit, laps, rules, best)
+    const next = makeRace(circuit, laps, rules, best, cup?.lineUp)
     if (next.trial) next.trial.visible = records.visible
     return next
   }
@@ -52,7 +67,7 @@ async function run() {
   let draft = factory()
   let slot: Player = 0
   let studio: ReturnType<typeof makeStudio> | undefined
-  let modal: Modal | null = null
+  let modal: Modal | 'cup' | null = null
   let stopTrailer: (() => void) | undefined
   const trailer = el<HTMLButtonElement>('trailer')
   let accumulator = 0
@@ -166,7 +181,7 @@ async function run() {
   }
 
   function render() {
-    hud(race, keys)
+    hud(race, keys, cup)
     view.draw(race, views, guide)
     audio.update(race, !!modal, views)
   }
@@ -177,14 +192,19 @@ async function run() {
       view.draw(grid, views, guide, true)
     })
   }
-  function openMenu(name: Modal, driver: Player = 0) {
+  function openMenu(name: Modal | 'cup', driver: Player = 0) {
     cancelAnimationFrame(frame)
     returnToPause = (name === 'help' || name === 'fullscreen' || name === 'inputs') && modal === 'pause'
     modal = name
     release()
     audio.update(race, true, views)
     dialog.dataset.mode = name
-    dialog.innerHTML = renderDialog(name, race, slot, guide)
+    dialog.innerHTML =
+      name === 'cup'
+        ? cupMenu(cups, race.rules)
+        : name === 'result' && cup
+          ? cupResult(cup, race, cups.saved)
+          : renderDialog(name, race, slot, guide)
     updatePanel =
       name === 'inputs'
         ? inputPanel(el('input-config'), inputs, pads, race.humans === 1, driver)
@@ -246,6 +266,11 @@ async function run() {
     returnToPause = false
     dialog.close()
     canvas.focus({ preventScroll: true })
+    if (phase === 'grid' && regularGrid) {
+      ;({ circuit, laps, rules } = regularGrid)
+      regularGrid = undefined
+      cup = undefined
+    }
     race = lineup(circuit, laps, rules)
     race.phase = phase
     pads.assign()
@@ -255,9 +280,30 @@ async function run() {
     if (phase === 'countdown') frame = requestAnimationFrame(loop)
     else warmCameras()
   }
+  function runRound(reset = false) {
+    regularGrid ??= { circuit: race.circuit, laps: race.raceLaps, rules: race.rules }
+    const prior = cups.find()
+    cup = !reset && prior && !finished(prior) ? prior : enterCup(cups.choice, regularGrid.rules, prior)
+    cups.save(cup)
+    const { circuit, laps, rules } = stageSetup(cup, regularGrid.rules)
+    prepare('countdown', circuit, laps, rules)
+  }
+  function advance() {
+    if (!cup) return prepare('countdown')
+    if (!finished(cup)) return runRound()
+    prepare('grid')
+    openMenu('cup')
+  }
+  function redrawCup(id?: string, confirm = false) {
+    const scroll = dialog.scrollTop
+    dialog.innerHTML = cupMenu(cups, race.rules, confirm)
+    const focus = id ? el(id) : dialog.querySelector<HTMLElement>('.action')
+    dialog.scrollTop = scroll
+    focus?.focus({ preventScroll: true })
+  }
   function toggle() {
     if (modal === 'pause') closeMenu()
-    else if (modal === 'result') prepare('countdown')
+    else if (modal === 'result') advance()
     else if (!modal && race.phase === 'grid') prepare('countdown')
     else if (!modal) openMenu('pause')
   }
@@ -273,6 +319,7 @@ async function run() {
     if (command === 'menu') {
       if (modal === 'setup' || modal === 'garage') dialog.querySelector('form')?.requestSubmit()
       else if (modal === 'inputs') closeMenu()
+      else if (modal === 'cup') dialog.querySelector<HTMLButtonElement>('.action')?.click()
       else toggle()
       return
     }
@@ -302,6 +349,7 @@ async function run() {
       navigate(command)
   }
   setup.onclick = () => openMenu('setup')
+  el('cup').onclick = () => openMenu('cup')
   // A portable file never depends on the website or its sibling media.
   trailer.hidden = location.protocol === 'file:'
   trailer.onclick = () => openMenu('trailer')
@@ -335,7 +383,7 @@ async function run() {
     const setup: Rules['setup'] = [...race.rules.setup]
     setup[id] = { ...setup[id], lamps: mode }
     race.rules = { ...race.rules, setup }
-    saveSettings({ rules: race.rules, circuit: race.circuit, laps: race.raceLaps })
+    if (!cup) saveSettings({ rules: race.rules, circuit: race.circuit, laps: race.raceLaps })
     if (race.phase === 'grid' || modal) render()
   }
   function setGhost(visible: boolean) {
@@ -386,7 +434,22 @@ async function run() {
     closeMenu()
   })
   dialog.addEventListener('click', (event) => {
-    const cmd = (event.target as Element).closest<HTMLButtonElement>('[data-cmd]')?.dataset.cmd
+    const button = (event.target as Element).closest<HTMLButtonElement>('button')
+    const cmd = button?.dataset.cmd
+    if (modal === 'cup' && button) {
+      const { series, players } = button.dataset
+      if (series || players) {
+        cups.choose({
+          ...cups.choice,
+          id: (series ?? cups.choice.id) as Series,
+          mode: (players ?? cups.choice.mode) as CupMode,
+        })
+        return redrawCup(button.id)
+      }
+      if (cmd === 'cup-enter' || cmd === 'cup-reset') return runRound(cmd === 'cup-reset')
+      if (cmd === 'cup-back' || cmd === 'cup-confirm') return redrawCup(undefined, cmd === 'cup-confirm')
+    }
+    if (cmd === 'cup-next' || cmd === 'cup-home') return advance()
     if (cmd === 'close') closeMenu()
     if (cmd === 'start') prepare('countdown')
     if (cmd === 'grid') prepare('grid')
@@ -426,6 +489,10 @@ async function run() {
   })
   dialog.addEventListener('change', (event) => {
     const target = event.target
+    if (modal === 'cup' && target instanceof HTMLSelectElement) {
+      cups.choose({ ...cups.choice, difficulty: target.value as Rules['difficulty'] })
+      return redrawCup(target.id)
+    }
     if (modal === 'pause' && target instanceof HTMLSelectElement)
       setLights(Number(target.dataset.driver) as Player, target.value as Lamps)
     if (!(target instanceof HTMLInputElement)) return
@@ -549,6 +616,10 @@ async function run() {
       const trial = race.trial
       if (trial?.result && isRecord(trial)) {
         trial.persisted = records.save(trialKey(race.circuit, race.rules), trial.result)
+      }
+      if (cup) {
+        cup = scoreRound(cup, race)
+        cups.save(cup)
       }
       openMenu('result')
     } else frame = requestAnimationFrame(loop)

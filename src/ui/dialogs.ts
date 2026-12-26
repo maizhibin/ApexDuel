@@ -15,12 +15,22 @@ import { finishPanel } from './appearance.ts'
 import { keySet, mapPath } from './hud.ts'
 import { icon } from './icons.ts'
 import { directionPanel, layoutPanel } from './layouts.ts'
+import { shareButton } from './share.ts'
 import { trailerPanel } from './trailer.ts'
 import { ghostOption, trialPanel, trialSetup } from './trial-panel.ts'
 import { forecast, tuningPanel } from './tuning.ts'
 
 export type Modal =
-  'help' | 'setup' | 'pause' | 'result' | 'garage' | 'fullscreen' | 'trailer' | 'inputs' | 'record'
+  | 'help'
+  | 'setup'
+  | 'pause'
+  | 'result'
+  | 'garage'
+  | 'fullscreen'
+  | 'trailer'
+  | 'inputs'
+  | 'record'
+  | 'shared'
 const closeBtn = `<button type="button" data-cmd="close" class="close" aria-label="关闭">${icon('close')}</button>`
 const menuBtn = '<button class="secondary" type="button" data-cmd="grid">返回发车区</button>'
 const title = (label: string) => `<h2 id="modal-title">${label}</h2>`
@@ -76,7 +86,7 @@ function settings(race: Race, enabled: boolean) {
       <div id="forecast" aria-live="polite">${forecast(rules.weather)}</div>
       </div>
       ${guideSetting(enabled)}
-      <footer><button type="submit" class="action">${icon('check')}<span>确认设置</span></button></footer>
+      <footer>${shareButton()}<button type="submit" class="action">${icon('check')}<span>确认设置</span></button></footer>
     </form>`
 }
 
@@ -259,6 +269,10 @@ export function renderDialog(modal: Modal, race: Race, slot: Player, enabled: bo
       return guide(race)
     case 'setup':
       return settings(race, enabled)
+    case 'shared':
+      return `${closeBtn}${title('比赛设置预览')}<div id="shared-info"></div>
+        <footer><button type="button" class="secondary" data-cmd="close">取消</button>
+        <button type="button" class="action" id="apply-race">${icon('check')}<span>应用设置</span></button></footer>`
     case 'garage':
       return garageMenu(race, slot)
     case 'pause':

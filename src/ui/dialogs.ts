@@ -16,6 +16,7 @@ import { keySet, mapPath } from './hud.ts'
 import { icon } from './icons.ts'
 import { directionPanel, layoutPanel } from './layouts.ts'
 import { shareButton } from './share.ts'
+import { spotterOption } from './spotter.ts'
 import { trailerPanel } from './trailer.ts'
 import { ghostOption, trialPanel, trialSetup } from './trial-panel.ts'
 import { forecast, tuningPanel } from './tuning.ts'
@@ -160,6 +161,7 @@ function guide(race: Race) {
    </div>
    <p>${solo ? '单人可任选一组按键。' : ''}按住 W 或 ↑ 加速，用 A / D 或 ← / → 转向。按 S 或 ↓ 刹车，停车后继续按住可倒车。</p>`
   return `${closeBtn}${title('操作说明')}${driving}
+   ${spotterOption()}
    <p><b>手柄</b>　连好蓝牙或 2.4G 接收器后，按任意键唤醒。左摇杆转向，RT 加速，LT 刹车，停车后深按片刻倒车。Y 切视角，X 开关头灯，RB 开关引导线，菜单键开始或暂停。</p>
    <p>十字键选菜单，A 确认，B 返回。点「操控」或按手柄的视图键分配设备，双人可以混用手柄、键盘和触控。</p>
    <p><b>手动挡</b>　在车库调校中开启。升挡 / 降挡用 P1 的 E / Q、P2 的 P / O、手柄 A / B 或触屏 ＋ / −。每次只换一挡，停车自动回到一挡。降挡保护亮起时先减速。</p>

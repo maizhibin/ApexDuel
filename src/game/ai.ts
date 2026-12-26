@@ -1,60 +1,84 @@
-import { type Circuit, clamp, smooth, wrap } from './circuit.ts'
+import { racecraft } from './ai-traffic.ts'
+import { type Circuit, clamp, mix, smooth, wrap } from './circuit.ts'
 import { maxTurnRate } from './dynamics.ts'
 import type { Car, Controls } from './race.ts'
-import { type Difficulty, speedInBend, type Vehicle } from './vehicles.ts'
+import { racingLine } from './racing-line.ts'
+import { compounds } from './setup.ts'
+import {
+  brakeForce,
+  type Difficulty,
+  speedInBend,
+  tyreGrip,
+  type Vehicle,
+  vehicles,
+} from './vehicles.ts'
 
 const levels = {
-  easy: { grip: 0.5, pace: 0.63, brake: 0.46, gas: 0.64, reaction: 0.65 },
-  normal: { grip: 0.72, pace: 0.88, brake: 0.62, gas: 0.9, reaction: 0.32 },
-  hard: { grip: 0.9, pace: 1, brake: 0.78, gas: 1, reaction: 0.12 },
+  easy: { grip: 0.5, pace: 0.63, brake: 0.42, gas: 0.64, reaction: 0.65 },
+  normal: { grip: 0.68, pace: 0.88, brake: 0.57, gas: 0.9, reaction: 0.32 },
+  hard: { grip: 0.8, pace: 1, brake: 0.71, gas: 1, reaction: 0.12 },
 }
 
-type Obstacle = { other: Car; delta: number }
+// The grid position fixes the driver's pace, braking point, use of the
+// available track and willingness to stay in a tow. No player gap enters it.
+const styles = [
+  { pace: 1, brake: 1, width: 0.73, bias: 0.24, patience: 0.82 },
+  { pace: 0.967, brake: 0.92, width: 0.55, bias: -0.79, patience: 1.19 },
+  { pace: 0.989, brake: 1.06, width: 0.61, bias: 0.68, patience: 0.69 },
+  { pace: 0.948, brake: 0.89, width: 0.48, bias: -0.38, patience: 1.34 },
+  { pace: 0.979, brake: 0.96, width: 0.79, bias: 0.43, patience: 1.02 },
+]
 
-// For a stopped pack choose a gap wide enough for the whole car. A driver
-// arriving alongside a faster rival should stay on that rival's near side
-// instead of both aiming for the gap in the middle.
-function clearLane(car: Car, obstacles: Obstacle[], aim: number) {
-  const reach = Math.max(19, car.speed * 2.5 + 4)
-  const stopped = obstacles.filter((o) => o.other.speed < 7 && o.delta >= -8 && o.delta < reach)
-  if (stopped.length === 0) return
-  // A late-arriving car behind us must yield. Deflecting the lead car just
-  // before it reaches an opening leaves too little room to change lanes.
-  const committed = stopped.some(({ delta }) => delta < car.speed * 1.22)
-  let lane = aim,
-    best = Infinity
-  for (let x = -6.25; x <= 6.25; x += 0.25) {
-    let cost = Math.abs(x - car.offset) + 0.4 * Math.abs(x - aim)
-    for (const { other } of stopped) cost += 10 * Math.max(0, 3.15 - Math.abs(x - other.offset)) ** 2
-    for (const { other, delta } of obstacles) {
-      if (other.speed < 7 || Math.abs(delta) > 11 || (committed && delta < -4.8)) continue
-      const side = Math.sign(car.offset - other.offset)
-      cost += 2 * Math.max(0, 2.85 - (x - other.offset) * side)
-    }
-    if (cost < best) {
-      lane = x
-      best = cost
-    }
-  }
-  return lane
-}
-
-// Sample the closed loop once. The reverse sweep propagates a corner's speed
-// limit back up the straight, including across the start/finish line.
-function trajectory(c: Circuit, s: Vehicle, difficulty: Difficulty, skill: number) {
+// Four-metre speed knots, including the grade and the grip already needed
+// by a tightening turn. Two backwards passes cover the lap seam. A shower
+// can reuse the same tyre profile repeatedly as the surface dries.
+function trajectory(c: Circuit, difficulty: Difficulty, style: (typeof styles)[number]) {
+  const path = racingLine(c).path
   const n = Math.ceil(c.length / 4)
   const step = c.length / n
   const level = levels[difficulty]
-  const plan = Array.from({ length: n }, (_, i) => {
-    const k = c.at(step * i).bend
-    return Math.min(s.top * level.pace * skill, speedInBend(s, k, level.grip * skill))
-  })
-  const decel = s.grip * level.brake
-  for (let i = 2 * n - 1; i >= 0; i--) {
-    plan[i % n] = Math.min(plan[i % n], Math.sqrt(plan[(i + 1) % n] ** 2 + 2 * decel * step))
+  const profiles = new WeakMap<Vehicle, Float32Array>()
+  return (s: Vehicle) => {
+    const cached = profiles.get(s)
+    if (cached) return cached
+    const speeds = new Float32Array(n)
+    const top = s.top * level.pace * style.pace
+    for (let i = 0; i < n; i++) {
+      const j = Math.floor((i * c.samples.length) / n)
+      const k = Math.max(path[j].bend, Math.abs(c.samples[j].bend))
+      const v = speedInBend(s, k, level.grip * style.pace, top)
+      // Leave a little extra grip to catch the rear in high-speed sweepers.
+      const margin = 0.045 * clamp((v - 42) / 20, 0, 1)
+      speeds[i] = margin ? speedInBend(s, k, (level.grip - margin) * style.pace, top) : v
+    }
+    for (let i = 2 * n - 1; i >= 0; i--) {
+      const knot = i % n
+      const p = path[Math.floor((knot * c.samples.length) / n)]
+      const v2 = speeds[(i + 1) % n] ** 2
+      const lateral = p.bend * v2
+      const available = Math.sqrt(Math.max(0, tyreGrip(s, v2) ** 2 - lateral * lateral))
+      const brakes = Math.min(available, brakeForce(s, v2)) * level.brake * style.brake
+      const decel = Math.max(0, brakes + p.slope)
+      speeds[knot] = Math.min(speeds[knot], Math.sqrt(v2 + 2 * decel * step))
+    }
+    profiles.set(s, speeds)
+    return speeds
   }
-  return (d: number) => plan[Math.floor(wrap(d, c.length) / step) % n]
 }
+
+// Keep the front tyres available for a lane change. The same steering rack,
+// ABS, brake forces and input limits as a human driver still apply in drive().
+function pedalFor(delta: number, previous: number, throttle: number, limit: number, dt: number) {
+  let requested = 0
+  if (delta > 0) requested = clamp(delta / 2 + 0.16, 0, throttle)
+  else if (delta < -0.27) requested = Math.max(-limit, delta * 0.42)
+  // Briefly coasting between gas and brake avoids flickering the brake lights.
+  const pressure = smooth(previous, requested, requested < previous ? 31 : 14, dt)
+  return Math.abs(pressure) < 0.02 ? 0 : pressure
+}
+
+const dryGrip = compounds.sport.grip[0]
+const snowGrip = compounds.winter.grip[2]
 
 export function makeAI(
   circuit: Circuit,
@@ -64,86 +88,71 @@ export function makeAI(
   lane: number,
 ) {
   const level = levels[difficulty]
-  const variation = [1, 0.967, 0.989, 0.948, 0.979][index]
-  let plan = trajectory(circuit, s, difficulty, variation)
+  const style = styles[index % styles.length]
+  const path = racingLine(circuit).path
+  const profile = trajectory(circuit, difficulty, style)
+  let speeds = profile(s)
+  const stride = speeds.length / circuit.length
+  function plan(d: number) {
+    const u = wrap(d, circuit.length) * stride
+    const i = Math.floor(u)
+    return mix(speeds[i % speeds.length], speeds[(i + 1) % speeds.length], u - i)
+  }
   const launch = level.reaction + ((index * 7) % 4) * 0.046
-  const laneBias = [0.3, -1.15, 1.32, -0.55, 0.86][index]
-  let aim = lane
-  let choice = 0
-  let commit = 0
+  const traffic = racecraft(circuit, style.patience, plan)
+  let aim: number | undefined
+  let avoiding = false
+  let emergency = false
   const input: Controls = { gas: false, brake: false, left: false, right: false, axis: 0, pedal: 0 }
   return (car: Car, cars: Car[], time: number, dt: number) => {
     if (time < launch) return input
     if (s !== car.spec) {
       s = car.spec
-      plan = trajectory(circuit, s, difficulty, variation)
+      speeds = profile(s)
     }
     const speed = Math.max(0, car.speed)
     const d = car.distance
-    const near = circuit.at(d + speed * 0.16).bend
-    const far = circuit.at(d + speed * 1.55 + 14).bend
-    const strength = clamp(near * 100, -1, 1)
-    let line = laneBias + 2 * strength - 1.25 * clamp(far * 100, -1, 1)
-    const look = 4 + speed * 0.08
-    let target = plan(d + look)
-    const obstacles = cars.flatMap((other) => {
-      if (other.id === car.id || other.finish !== null) return []
-      const delta =
-        wrap(other.distance - d + circuit.length * 0.5, circuit.length) - circuit.length * 0.5
-      return delta < -12 || delta > 145 ? [] : [{ other, delta }]
-    })
-    const ahead = obstacles
-      .filter(({ delta, other }) => delta > 0 && Math.abs(other.offset - car.offset) < 2.65)
-      .sort((a, b) => a.delta - b.delta)[0]
-    // A stopped or much slower car needs a lane change before full braking
-    // consumes the front tyres' cornering grip.
-    const hazard = ahead && speed - ahead.other.speed > Math.max(7, speed * 0.35)
-    if (
-      ahead &&
-      ahead.delta <
-        (hazard ? speed * 2.2 + 4 : Math.max(11, speed * 0.5 + (speed - ahead.other.speed) * 0.55))
-    ) {
-      const { other, delta } = ahead
-      const closing = speed - other.speed
-      if (time > commit && (closing > 0.4 || delta < 9)) {
-        const cost = (side: number) => {
-          const x = other.offset + side * 3.15
-          if (Math.abs(x) > 6.6) return Infinity
-          const busy = obstacles.some(
-            (o) => o.other !== other && o.delta < delta + 6 && Math.abs(o.other.offset - x) < 2.45,
-          )
-          return (busy ? 100 : 0) + Math.abs(car.offset - x) + Math.abs(line - x) * 0.26
-        }
-        choice = cost(1) < cost(-1) ? 1 : -1
-        commit = time + 1.25
-      }
-      if (time < commit) line = other.offset + choice * (hazard ? 3.45 : 3.17)
-      if (delta < 6.7 + Math.max(0, closing) * 0.72)
-        target = Math.min(target, Math.max(3, other.speed + (delta - 7) * 1.8))
-    }
-    for (const { other, delta } of obstacles) {
-      if (
-        Math.abs(delta) > 7.4 &&
-        !(delta > 0 && delta < speed * 1.55 && speed - other.speed > Math.max(7, speed * 0.35))
-      )
-        continue
-      if (car.offset < other.offset) line = Math.min(line, other.offset - 2.95)
-      else line = Math.max(line, other.offset + 2.95)
-    }
-    if (time > 3) line = clearLane(car, obstacles, aim) ?? line
-    if (time < 1.4) line = lane
-    aim = smooth(aim, clamp(line, -6.55, 6.55), hazard ? 6 : 4, dt)
+    const grip = s.grip / vehicles[car.model].grip
+    // The fitted dry line is shared with the optional route overlay. As the
+    // actual tyre profile loses grip, leave more room at both apex and exit.
+    const wet = clamp((dryGrip - grip) / (dryGrip - snowGrip), 0, 1)
+    const near = circuit.at(d + speed * 0.22).bend
+    const probe = wrap(d + speed * (0.55 + wet * 0.12), circuit.length) / circuit.step
+    const i = Math.floor(probe)
+    const ideal = mix(path[i % path.length].offset, path[(i + 1) % path.length].offset, probe - i)
+    const turn = clamp(near * 100, -1, 1)
+    const line = style.bias + ideal * style.width * (1 - 0.57 * wet) - 0.48 * wet * turn
+    const target = plan(d + 3 + speed * 0.105)
+    const straight = speed > 23 && Math.abs(near) < 0.0035 && plan(d + speed * 1.25) > speed - 2
+    const pass = traffic(car, cars, line, target, wet, straight)
+    // A sudden closing hazard needs immediate braking while the steering
+    // winds up. A car already changing lanes needs the grip to finish it.
+    emergency = pass.urgent && (emergency || !avoiding)
+    avoiding = pass.hazard
+    const rate = pass.urgent ? 55 : pass.hazard ? 9 : 4.9
+    const intent = time < 1.6 ? lane : clamp(pass.line, -6.55, 6.55)
+    aim = smooth(aim ?? car.offset, intent, rate, dt)
+
+    // Feed in the road curvature and steer towards the requested lateral
+    // velocity. Countersteer on excess sideslip before the car runs wide.
+    const limit = pass.urgent ? 8.4 : 6.1
+    const gain = emergency ? 3.45 : pass.urgent ? 2.5 : pass.hazard ? 1.95 : 1.53
+    const lateral = clamp((aim - car.offset) * gain, -limit, limit)
     const heading = car.yaw + Math.atan2(car.slip, Math.max(speed, 8))
-    const lateral = clamp((aim - car.offset) * 1.9, -6, 6)
-    const feed = near * speed * 0.34
-    const axis = clamp(
-      (feed + (4.5 * lateral) / Math.max(speed, 12) - heading * 0.8) / maxTurnRate(speed),
-      -1,
-      1,
-    )
-    if (Math.abs(car.offset) > 7) target = Math.min(target, 30)
-    const delta = target - speed
-    const pedal = delta > 0 ? clamp(delta / 2 + 0.16, 0, level.gas) : clamp(delta * 0.42, -1, 0)
+    const feed = (near * speed * 0.41) / (1 - car.offset * near)
+    const slipLimit = speed * 0.066 + 0.35
+    const correction = 0.14 * (car.slip - clamp(car.slip, -slipLimit, slipLimit))
+    const yaw = 0.18 * (car.yawRate - near * speed)
+    // Under braking, damp the tendency of two adjacent cars to overshoot
+    // back towards one another on a slippery road.
+    const damping = 2.45 + (pass.urgent ? 0 : wet * clamp(-car.pedal * 2, 0, 1))
+    const demand = feed + (4.5 * lateral) / Math.max(speed, 12) - heading * damping + correction - yaw
+    const axis = clamp(demand / (maxTurnRate(speed) * clamp(0.3 + 0.7 * grip, 0.68, 1)), -1, 1)
+    const edge = clamp((Math.abs(car.offset) - 5.5) / 2, 0, 1)
+    const delta = pass.target * (1 - 0.16 * edge) - speed
+    let brake = pass.hazard ? 0.48 : 1
+    if (emergency) brake = mix(0.9, 0.3, clamp((Math.abs(car.steer) - 0.75) * 6, 0, 1))
+    const pedal = pedalFor(delta, input.pedal ?? 0, level.gas, brake, dt)
     input.axis = axis
     input.pedal = pedal
     input.gas = pedal > 0

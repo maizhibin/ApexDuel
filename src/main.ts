@@ -9,7 +9,7 @@ import './garage.css'
 import './layouts.css'
 import './inputs.css'
 import { type CameraMode, isCamera, nextCamera } from './game/camera.ts'
-import { type Circuit, circuitFor, circuits } from './game/circuit.ts'
+import { type Circuit, circuitFor } from './game/circuit.ts'
 import type { Command } from './game/gamepad.ts'
 import { measureSetup } from './game/garage.ts'
 import { paintFor, patternFor } from './game/livery.ts'
@@ -37,7 +37,8 @@ async function run() {
   const setup = el<HTMLButtonElement>('setup')
   const guideButton = el<HTMLButtonElement>('guide')
   const audio = makeSound()
-  let race = makeRace(circuits[0], 3, loadSettings())
+  const initial = loadSettings()
+  let race = makeRace(initial.circuit, initial.laps, initial.rules)
   let draft = factory()
   let slot: Player = 0
   let studio: ReturnType<typeof makeStudio> | undefined
@@ -250,6 +251,10 @@ async function run() {
     else if (!modal && race.phase === 'grid') prepare('countdown')
     else if (!modal) openMenu('pause')
   }
+  function configure(rules: Rules, circuit = race.circuit, laps = race.laps) {
+    saveSettings({ circuit, laps, rules })
+    prepare('grid', circuit, laps, rules)
+  }
   function pauseOnLeave() {
     release()
     if (!modal && (race.phase === 'racing' || race.phase === 'countdown')) openMenu('pause')
@@ -296,8 +301,7 @@ async function run() {
   }
   for (const mode of ['solo', 'duel'] as const) {
     el(mode).onclick = () => {
-      if (race.phase === 'grid' && mode !== race.rules.mode)
-        prepare('grid', race.circuit, race.laps, { ...race.rules, mode })
+      if (race.phase === 'grid' && mode !== race.rules.mode) configure({ ...race.rules, mode })
     }
   }
   function switchCamera(id: Player, reverse = false) {
@@ -320,7 +324,7 @@ async function run() {
     const setup: Rules['setup'] = [...race.rules.setup]
     setup[id] = { ...setup[id], lamps: mode }
     race.rules = { ...race.rules, setup }
-    saveSettings(race.rules)
+    saveSettings(race)
     if (race.phase === 'grid' || modal) render()
   }
   function setGuide(active: boolean) {
@@ -427,19 +431,17 @@ async function run() {
     if (modal === 'garage') {
       rules.vehicles[slot] = data.get('vehicle') as Model
       rules.setup[slot] = { ...draft }
-      saveSettings(rules)
-      prepare('grid', race.circuit, race.laps, rules)
+      configure(rules)
     } else if (modal === 'setup') {
       setGuide(data.has('guide'))
       rules.weather = data.get('weather') as Weather
       rules.time = data.get('time') as Rules['time']
-      saveSettings(rules)
       if (rules.mode === 'solo') {
         rules.opponents = Number(data.get('opponents')) as Rules['opponents']
       } else rules.duelOpponents = Number(data.get('opponents')) as Rules['duelOpponents']
       if (data.has('difficulty')) rules.difficulty = data.get('difficulty') as Rules['difficulty']
       const circuit = circuitFor(Number(data.get('layout')), data.get('direction') === 'reverse')
-      prepare('grid', circuit, Number(data.get('laps')), rules)
+      configure(rules, circuit, Number(data.get('laps')))
     }
   })
 

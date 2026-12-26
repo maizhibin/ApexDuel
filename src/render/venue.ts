@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { barrier, type Circuit, type Point, type Sample } from '../game/circuit.ts'
+import { barrier, type Circuit, gantryDistances, type Point, type Sample } from '../game/circuit.ts'
 import { spectators, terrace } from './crowd.ts'
 import { type FlagFabric, flagFabric, homeFlag } from './flags.ts'
 import { type Batch, batch, lit, paintTexture, seeded, solid, type XYZ } from './graphics.ts'
@@ -560,12 +560,13 @@ export function addVenue(parent: THREE.Group, circuit: Circuit, mat: Surfaces, t
   const host = station ? flagFabric(station) : undefined
   const crowd = spectators(parent, host)
   const b = batch(mat.base)
-  const { at, length } = circuit
+  const { at } = circuit
+  const gantries = gantryDistances(circuit.length)
   const name = circuit.theme ? district[circuit.theme].station : station?.title
   const gantryMaterial = board('START', '#ffcc0a', '#121928', true, name)
   const start = gantryMaterial.map
   const finish = board('FINISH', '#ffcc0a', '#121928', true, name).map
-  gantry(b, circuit, 1, mat, gantryMaterial, true)
+  gantry(b, circuit, gantries[0], mat, gantryMaterial, true)
   if (layout.main) addStand(b, layout.main, -1, brands, crowd)
   if (layout.pit) pitLane(b, brands)
   for (let i = 0; i < 11; i++) {
@@ -606,9 +607,8 @@ export function addVenue(parent: THREE.Group, circuit: Circuit, mat: Surfaces, t
     }
   }
   b.addTo(parent)
-  for (let i = 1; i <= 3; i++) {
-    const s = length * i * 0.247
-    gantry(b, circuit, s, mat, brands[i], false)
+  for (let i = 1; i < gantries.length; i++) {
+    gantry(b, circuit, gantries[i], mat, brands[i], false)
     b.addTo(parent)
   }
   let batchStart = 0

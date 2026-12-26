@@ -78,6 +78,8 @@ export const layouts: Layout[] = [
 export const asphaltEdge = 7.8
 export const barrier = 11.4
 export const grid = -47.6
+// Scene construction and broadcast sight lines use the same track distances.
+export const gantryDistances = (length: number) => [1, ...[1, 2, 3].map((i) => length * i * 0.247)]
 export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 export const wrap = (v: number, length: number) => v - Math.floor(v / length) * length
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t

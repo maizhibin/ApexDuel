@@ -3,11 +3,26 @@ import { clamp, wrap } from '../game/circuit.ts'
 import type { Command } from '../game/gamepad.ts'
 import { driverName, formatTime, type Race } from '../game/race.ts'
 import { type Clip, type Recording, replayStep } from '../game/replay.ts'
+import { type Cut, direct, shotAt } from '../game/replay-director.ts'
 import { angles, type Shot } from '../render/replay-camera.ts'
 import { icon } from './icons.ts'
 import { cameraIcon, type PhotoView, photoEditor } from './photo.ts'
 
-const names = { trackside: '场边跟拍', follow: '贴地跟车', aerial: '高空追随', front: '迎面追拍' }
+const names = {
+  trackside: '场边跟拍',
+  follow: '贴地跟车',
+  aerial: '高空追随',
+  front: '迎面追拍',
+  director: '自动导播',
+}
+const shotNames = {
+  duel: '争位',
+  finish: '冲线',
+  front: '迎面',
+  chase: '跟车',
+  brake: '重刹',
+  crane: '俯拍',
+}
 const rates = [1, 0.5, 0.25, 2]
 const film =
   '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="3"/><path fill="currentColor" stroke="none" d="M10 8l6 4-6 4z"/></svg>'
@@ -58,7 +73,7 @@ export function replayPlayer(view: PhotoView, restore: () => void) {
 
 function controls(race: Race, back: string) {
   return `<div class="replay-head">
-    <strong class="replay-badge">REPLAY</strong>
+    <strong class="replay-badge" id="replay-badge">REPLAY</strong>
     <span class="replay-course">${race.circuit.name}${race.circuit.reversed ? ' · 反向' : ''}</span>
     <time id="replay-clock"></time>
     <button type="button" id="replay-finish" title="回到冲线前 3 秒 (F / View)" aria-label="回看冲线" aria-keyshortcuts="F" hidden>${icon('race')}<span>回看冲线</span></button>
@@ -118,6 +133,8 @@ function play(clip: Clip, view: PhotoView, back: string, restore: () => void) {
   const speed = get('speed')
   const time = get('time')
   const shot: Shot = { driver: 0, angle: 'trackside' }
+  const badge = get('badge')
+  const plans: Cut[][] = []
   slider.max = String(clip.duration)
   const stamp = (s: number) => formatTime(s).slice(0, -2)
   get('end').textContent = stamp(clip.duration)
@@ -133,6 +150,9 @@ function play(clip: Clip, view: PhotoView, back: string, restore: () => void) {
     if (photo) return photo.draw()
     const race = clip.sample(position)
     const car = race.cars[shot.driver]
+    shot.take = shot.angle === 'director' ? shotAt(plans[shot.driver], race.elapsed) : undefined
+    const label = shot.take ? shotNames[shot.take.cut.kind] : 'REPLAY'
+    if (badge.textContent !== label) badge.textContent = label
     speed.textContent = String(Math.round(Math.abs(car.speed) * 3.6))
     clock.textContent = formatTime(race.elapsed)
     time.textContent = stamp(position)
@@ -180,6 +200,7 @@ function play(clip: Clip, view: PhotoView, back: string, restore: () => void) {
   function select() {
     shot.angle = angles[camera.selectedIndex]
     shot.driver = driver.selectedIndex
+    if (shot.angle === 'director') plans[shot.driver] ??= direct(clip, shot.driver)
     const race = clip.sample(position)
     const car = race.cars[shot.driver]
     get('name').textContent = driverName(race, car)

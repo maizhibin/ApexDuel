@@ -1,266 +1,295 @@
-# 巅峰对决 · APEX DUEL
+# Apex Duel
 
-**[立即开跑](https://maizhibin.github.io/ApexDuel/)** · [下载离线版 ZIP](https://maizhibin.github.io/ApexDuel/APEX-DUEL.zip)
+**English** / [简体中文](README.zh-CN.md)
 
-在电脑、iPhone 或 iPad 的浏览器里直接开赛。17 辆赛车、12 条赛道，正反向共 24 种路线。可以独自挑战影子车、与 AI 同场竞速，或两人共用一台设备左右分屏，每场最多六辆车。支持[双手柄对决](#手柄与设备切换)，也可以一人用手柄，另一人用键盘或触控。
+**[Play now](https://maizhibin.github.io/ApexDuel/?lang=en)** · **[Download the offline ZIP](https://maizhibin.github.io/ApexDuel/APEX-DUEL.zip)** · [Starting grid](docs/en/grid.webp) · [Garage](docs/en/garage.webp) · [Mobile](docs/en/mobile.webp)
 
-点网页版首页的「观看宣传片」播放 48 秒首发影片。手机默认选竖版，电脑默认选横版，平板按打开播放器时的屏幕方向选择。切换版本会保留播放进度。影片只在打开时加载，离线版不含视频。
+Race side by side with a friend, take on up to five AI drivers or chase your fastest lap. **Apex Duel runs in your browser** on desktop, iPhone and iPad, with no installation required.
 
-[雨夜和雪地演示](docs/WEATHER.mp4) · [动态引导线演示](docs/GUIDE.mp4) · [驾驶舱演示](docs/COCKPIT.mp4) · [发车区](docs/grid.webp) · [车型与驾驶调校](docs/VEHICLES.md)
+Choose from **17 cars and 24 routes** across 12 circuits, each drivable in both directions. Local split-screen supports [two controllers](#controllers-and-device-switching) or a mix of controller, keyboard and touch input.
 
-![车库里的 14 款 GT、两款耐力原型车和一辆方程式赛车](docs/lineup.webp)
+![The Apex Duel starting grid in English](docs/en/grid.webp)
 
-## 开始比赛
+[Quick start](#quick-start) · [Daily races](#daily-races) · [Controls](#controls) · [Circuits](#circuits) · [Local development](#local-development)
 
-打开[网页版](https://maizhibin.github.io/ApexDuel/)直接进入发车区。离线游玩时，解压下载的 ZIP，双击 `APEX-DUEL.html` 即可。文件内含代码、字体和纹理，可以单独拷贝。浏览器需要支持 WebGL 2 并开启硬件加速。
+The game uses your browser language on the first visit. Select **EN** or **中文** on the starting grid to switch. Your choice is saved when browser storage is available. The switch reloads the grid. Your saved cars, race settings and lap records are shared between languages. You can also open the game directly in [English](https://maizhibin.github.io/ApexDuel/?lang=en) or [Simplified Chinese](https://maizhibin.github.io/ApexDuel/?lang=zh-CN).
 
-1. 在发车区左上角选择「单人 AI」「双人分屏」「计时赛」或「杯赛」。首次打开默认双人单挑，云峰国际赛道 3 圈。杯赛可先在发车区选车再参加。
-2. 点顶部赛道名称进入[比赛设置](docs/conditions.webp)，选择路线、方向、1 / 3 / 5 圈、AI 人数和难度、天气和时段。点「确认设置」后，同一浏览器刷新或重新打开游戏会恢复上次选择，取消不会改动。单人和双人分别记住 AI 人数，切换模式立即保存。需要浏览器允许本地存储。
-3. 点 P1 或 P2 的车型名称进入[车库](docs/garage.webp)。滚动选车，拖动预览可旋转赛车。在[涂装](docs/LIVERY.md)页可以选 12 套预设、6 种图案，或自调主色、强调色和 01–99 车号。「轮胎与调校」页可以选胎、开关辅助、调整头灯、速度和转角。确认时一起应用，关闭则放弃本次更改。两人各自保存一套配置。
-4. 点「开始比赛」、按空格或按手柄菜单键。倒计时可以预先按住油门，绿灯亮起后发车。按空格或菜单键暂停和继续，Esc 返回，切换窗口会自动暂停。
+Select **Trailer** on the web version for the 48-second launch film in Chinese. Phones start in portrait, computers in landscape and tablets follow the screen orientation when you open the player. Switching formats keeps your place. The video loads on demand and is omitted from the offline ZIP.
 
-可以在另一个标签页试用比赛链接。已开跑的比赛会继续使用原来的赛道。在旧页面换车、开关头灯或切换模式，刷新后仍会保留新页面确认的路线。两个页面都确认比赛设置时，以最后确认的为准。
+The screenshots in this guide use the English interface. The original video clips below use the Chinese interface.
 
-如果发车区出现[未能保存设置的提示](docs/storage-warning.webp)，当前页面仍可正常比赛。刷新前请允许浏览器存储数据或腾出空间，再确认一次设置。提示消失即已保存。
+[Rain and snow](docs/WEATHER.mp4) · [Dynamic racing line](docs/GUIDE.mp4) · [Cockpit view](docs/COCKPIT.mp4) · [Car and tuning guide](docs/en/VEHICLES.md)
 
-进入车库的[「方案」页](docs/garage-presets.webp)即可保存整车。P1 和 P2 在同一浏览器各有 3 个位置。点空位会立即存入正在预览的车型、涂装、车号、轮胎、车灯、转向角、速度上下限、换挡和 ABS、TCS 设置。即使随后关闭车库，已经存入的方案也会保留。
+![The full field of 14 GT cars, two endurance prototypes and one formula car](docs/en/lineup.webp)
 
-点车型载入后可以继续调整，点「确认用车」才会更换发车区的赛车。覆盖或删除要再点一次确认。[手机上也能操作](docs/garage-presets-phone.webp)。若出现「仅本页有效」，本次更改在刷新后会丢失。
+## Quick start
 
-| 模式 | AI 对手 | 结算方式 |
+[Launch the game](https://maizhibin.github.io/ApexDuel/?lang=en) to go straight to the grid. To play offline, unzip the download and open `APEX-DUEL.html`. You can move that single file to another computer. It contains the code, fonts and textures. Both versions require WebGL 2 and hardware acceleration.
+
+1. **Choose a mode** at the top left. The first visit starts with a three-lap, two-player duel at Yunfeng International. For a cup, choose your cars before entering.
+2. **Select the circuit name** to open [Race setup](docs/en/conditions.webp). Pick the circuit, direction, lap count (1, 3 or 5), AI field and difficulty, weather and time of day. Confirm to save the settings in this browser, or cancel to keep the previous race. Switching modes saves immediately. Solo and split-screen remember separate AI counts.
+3. **Select the P1 or P2 car name** to open the [garage](docs/en/garage.webp). Scroll through the cars and drag to rotate the preview. Pick one of 12 paint schemes and six patterns, or customize the [main color, accent and number](docs/en/livery.webp) (01–99) in [Livery](docs/en/LIVERY.md). Choose tires, assists, headlights, speed limits and steering lock in **Tires & Tuning**. Confirm to apply everything together. Closing the garage discards the draft. Each driver has a separate setup.
+4. **Start the race** with the on-screen button, Space or the controller's Menu button. Hold the throttle through the countdown to launch on green. Space or Menu pauses and resumes. Esc goes back. The game pauses when you switch windows.
+
+You can try a shared race in another tab while your current race stays on its original circuit. Changing cars, lights or modes in the older tab won't overwrite a circuit saved in the newer tab. If both tabs confirm race settings, the last confirmation wins.
+
+A [storage warning](docs/en/storage-warning.webp) means you can still race in this tab. Before reloading, enable browser storage or free up space and confirm the settings again. The warning disappears when the save succeeds.
+
+### Save a car setup
+
+Each driver gets three [preset slots](docs/en/garage-presets.webp) in this browser. Select an empty slot to save the car you're previewing, including its livery, number, tires, lights, steering lock, speed limits, transmission, ABS and TCS. The preset survives closing the garage even if you discard the draft.
+
+Select a saved car to load it, make any further changes and confirm to put it on the grid. Overwriting or deleting takes a second press. The same controls work [on phones](docs/en/garage-presets-phone.webp). A session-only change lasts until you reload the page.
+
+### Race modes
+
+| Mode | AI rivals | How it finishes |
 | --- | --- | --- |
-| 单人 AI | 1、3 或 5 名，默认 3 名 | 一直跑到玩家冲线。排名包含已冲线的 AI，其余对手显示剩余距离 |
-| 双人分屏 | 默认关闭，可加 2 或 4 名 | 首位真人玩家冲线后，另一位还有 15 秒完赛。AI 先冲线也能夺冠，不会触发倒计时 |
-| 计时赛 | 无 | 静止发车，只跑一圈。记录三个赛段用时、极速和个人最快圈，下一次可挑战影子车 |
-| 巅峰杯赛 | 单人 5 名、双人 4 名 | 每杯三站，各跑一圈，以总积分决定冠军 |
+| Solo | 1, 3 or 5, with 3 by default | Race until you cross the line. The results include AI finishers and the distance remaining for everyone else. |
+| Split Screen | None by default, or add 2 or 4 | Once the first human finishes, the other has 15 seconds to finish. An AI can win without starting that clock. |
+| Time Trial | None | One lap from a standing start. Track all three sectors, top speed and your personal best, then race your ghost. |
+| Cups | 5 in solo, 4 in split-screen | Three one-lap rounds. The highest points total wins. |
 
-AI 分为入门、标准、专业三档。AI 按玩家的车型分组，分为 GT、耐力原型和方程式。双人混合选车时，每列的对手跟随该列玩家的组别。想比较驾驶技术，建议两人选同一辆车。
+Choose Easy, Normal or Pro AI. Rivals match your class (GT, endurance prototype or Formula). In a mixed-class duel, each column of the grid follows the player in that column. Pick the same car for both players to compare driving technique.
 
-每名 AI 采用不同的[走线、刹车与超车策略](docs/AI.md)。直道上会跟入尾流再择机抽头，弯前会判断并排空间，雨雪中更早减速。AI 与玩家遵守相同的车辆物理，落后时没有额外的加速补偿。
+Each AI driver has a distinct [line, braking strategy and approach to overtaking](docs/en/AI.md). Rivals slipstream on straights, check for room to run side by side and brake earlier in rain or snow. They use the same vehicle physics as you and get no catch-up boost.
 
-## 今日推荐
+## Daily races
 
-[单人 AI](https://maizhibin.github.io/ApexDuel/#today/solo)　·　[双人分屏](https://maizhibin.github.io/ApexDuel/#today/duel)　·　[单圈计时](https://maizhibin.github.io/ApexDuel/#today/trial)
+[Play solo](https://maizhibin.github.io/ApexDuel/?lang=en#today/solo) · [Race split-screen](https://maizhibin.github.io/ApexDuel/?lang=en#today/duel) · [Try a timed lap](https://maizhibin.github.io/ApexDuel/?lang=en#today/trial)
 
-打开上面的链接先预览，点「应用设置」才会换到今天的比赛。也可以进游戏选好模式，点赛道名，在[比赛设置](docs/daily.webp)顶部点「今日推荐」。[窄屏手机](docs/daily-phone.webp)上按钮会缩写为「推荐」。填入后可以改方向、天气等条件，再点「确认设置」。取消会保留原来的比赛。车辆、调校、引导线和影子车仍用自己的选择。
+Each link opens a preview. Apply the settings to switch races. You can also choose a mode on the grid, open [Race setup](docs/en/daily.webp) and select the daily pick at the top. The button has a [shorter label on phones](docs/en/daily-phone.webp). Adjust the weather, direction or other options before confirming. Cancel to keep the previous race. Your car, tuning, racing line and ghost settings stay yours.
 
-推荐按设备时间换算到北京时间，每天零点更新。三种模式当天各跑一条不同赛道。每种模式连续 24 天走遍 12 条赛道的正反向，下一轮还会改变比赛环境。纽北固定一圈，雪天会减少 AI。已经确认的设置不会在零点自动切换。
+The schedule uses your device clock and changes at midnight Beijing time (UTC+8). Each mode gets a different circuit that day and covers all 24 routes in 24 days. Conditions change on the next rotation. Nordschleife runs are always one lap, and snow reduces the AI field. A race you've already confirmed stays put at midnight.
 
-想约朋友隔天跑同一场，在设置里点「复制链接」。复制的链接固定当前条件，页首的三个推荐链接则会随日期变化。双人比赛仍在本机分屏进行。
+To race the same conditions with a friend tomorrow, copy the link from Race setup. That link stays fixed, while the three links above follow the daily schedule. Two-player races use local split-screen.
 
-## 分享比赛设置
+## Share a race
 
-点赛道名称，调整好选项后点[复制链接](docs/share.webp)。当前选项会进入链接，自己的比赛仍需点「确认设置」才会保存。浏览器不允许自动复制时，可以手动复制选中的地址。
+Open the circuit menu, make your choices and select [Copy link](docs/en/share.webp). The link uses the current draft. Confirm separately to save it as your own race. If the browser blocks clipboard access, copy the selected address manually.
 
-在另一台设备打开链接，先查看[比赛设置预览](docs/share-preview.webp)。点「应用设置」后，本机会记住新的路线和规则。取消则保留原设置。分享只带本场赛制、赛道、方向、圈数、天气、时段、对手数量和适用的难度。车库、辅助、个人纪录和杯赛存档保留在各自的浏览器里。双人对决仍在同一台设备上分屏进行。
+Open the link on another device to [preview the race](docs/en/share-preview.webp). Apply it to save the new route and rules, or cancel to keep your existing settings. The link carries only the mode, circuit, direction, laps, weather, time of day, opponent count and applicable difficulty. Cars, assists, records and cup progress stay in each browser. Sharing a setup lets you compare runs. Head-to-head play takes place on one device.
 
-| 打开配置 | 比赛条件 |
+| Preview a race | Conditions |
 | --- | --- |
-| [极光冰湾 · 六车夜赛](https://maizhibin.github.io/ApexDuel/#race/1/%E6%9E%81%E5%85%89%E5%86%B0%E6%B9%BE%E8%B5%9B%E9%81%93/reverse/clear/night/duel/5/4/normal) | 反向 5 圈，晴夜，双人加 4 名标准 AI |
-| [纽北 · 反向雨夜](https://maizhibin.github.io/ApexDuel/#race/1/%E7%BA%BD%E5%8D%9A%E6%A0%BC%E6%9E%97%E5%8C%97%E7%8E%AF/reverse/rain/night/solo/5/5/hard) | 反向 5 圈，雨夜，单人挑战 5 名专业 AI |
-| [星港 · 黄昏计时](https://maizhibin.github.io/ApexDuel/#race/1/%E6%98%9F%E6%B8%AF%E6%BB%A8%E6%B5%B7%E8%B5%9B%E9%81%93/forward/clear/dusk/trial/1) | 正向一圈，晴天黄昏，挑战个人计时 |
-| [飞翼 · 双人冲刺](https://maizhibin.github.io/ApexDuel/#race/1/%E9%A3%9E%E7%BF%BC%E9%AB%98%E9%80%9F%E7%8E%AF%E9%81%93/forward/clear/day/duel/1/0) | 正向一圈，晴朗白天，双人单挑 |
-| [镜湖 · 反向阵雨](https://maizhibin.github.io/ApexDuel/#race/1/%E9%95%9C%E6%B9%96%E5%B1%B1%E5%9C%B0%E8%B5%9B%E9%81%93/reverse/showers/dusk/duel/5/4/normal) | 反向 5 圈，黄昏阵雨，双人加 4 名标准 AI |
+| [Aurora Bay at night](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E6%9E%81%E5%85%89%E5%86%B0%E6%B9%BE%E8%B5%9B%E9%81%93/reverse/clear/night/duel/5/4/normal) | Five reverse laps under clear skies. Two players and four Normal AI drivers. |
+| [Nordschleife in the rain](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E7%BA%BD%E5%8D%9A%E6%A0%BC%E6%9E%97%E5%8C%97%E7%8E%AF/reverse/rain/night/solo/5/5/hard) | Five reverse laps at night against five Pro AI drivers. |
+| [Star Harbor at dusk](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E6%98%9F%E6%B8%AF%E6%BB%A8%E6%B5%B7%E8%B5%9B%E9%81%93/forward/clear/dusk/trial/1) | One timed lap in the forward direction, with clear skies. |
+| [Skywing sprint](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E9%A3%9E%E7%BF%BC%E9%AB%98%E9%80%9F%E7%8E%AF%E9%81%93/forward/clear/day/duel/1/0) | A one-lap duel in clear daylight, forward direction, no AI. |
+| [Mirror Lake in shifting weather](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E9%95%9C%E6%B9%96%E5%B1%B1%E5%9C%B0%E8%B5%9B%E9%81%93/reverse/showers/dusk/duel/5/4/normal) | Five reverse laps at dusk with passing showers. Two players and four Normal AI drivers. |
 
-## 巅峰杯赛
+## Cup championships
 
-在发车区点奖杯图标，选择人数、AI 难度和系列。第一站按车库当前选车组成固定六车阵容。在站间返回发车区可以调整轮胎、头灯和操控。赛事使用预设的路线、方向和天气，离开后会恢复普通比赛原有设置。
+Select the trophy on the grid, then the number of players, difficulty and series. Your garage picks determine the six-car field for the whole cup. Return to the grid between rounds to adjust tires, headlights and controls. Each round sets its own route, direction and weather. Leaving the cup restores your regular race settings.
 
-| 杯赛 | 第一站 | 第二站 | 第三站 |
+| Cup | Round 1 | Round 2 | Round 3 |
 | --- | --- | --- | --- |
-| 新秀杯 | 飞翼高速 | 云峰黄昏 | 银杉反向 |
-| 山海杯 | 星港滨海 | 赤岩反向黄昏 | 镜湖阵雨 |
-| 大奖赛 | 红牛环 | 上海夜雨 | 蒙扎黄昏 |
-| 极境杯 | 银石反向夜间阵雨 | 镜湖反向雪天 | 纽北黄昏 |
+| Rookie Cup | Skywing Speedway | Yunfeng International at dusk | Silver Fir Circuit in reverse |
+| Coast & Peaks | Star Harbor | Red Rock Canyon in reverse at dusk | Mirror Lake in showers |
+| Grand Prix | Red Bull Ring | Shanghai International in night rain | Monza at dusk |
+| Extreme Cup | Silverstone in reverse with night showers | Mirror Lake in reverse on snow | Nordschleife at dusk |
 
-![四个系列与分站预览](docs/cups.webp)
+![All four cup series and their three rounds](docs/en/cups.webp)
 
-分站依次获得 10、7、5、3、2、1 分。未冲线按距离排名。总分相同先比较冠军数，再比较各后续名次的次数，仍相同则看末站名次。[积分榜](docs/cup-scores.webp)显示分站得分和总排名。
+Each round awards **10, 7, 5, 3, 2 and 1 points** in finishing order. Unfinished cars rank by distance covered. Ties go to the driver with more wins, then more second places and so on. The final round settles any remaining tie. The [standings](docs/en/cup-scores.webp) show round scores and overall positions.
 
-每站结束自动保存，刷新后从「杯赛」继续下一站。中途退出则重跑当前站。各系列、人数和难度分别存档，「重开本杯」需要确认，只清除本届进度，会保留每位玩家的个人最佳名次。浏览器禁用本地存储时请在同一页面完成比赛。
+Progress saves after each round. Reopen Cups to continue after a reload. Leaving mid-round means restarting that round. Series, player count and difficulty have separate saves. Restarting a cup requires confirmation and keeps each player's best finish. If browser storage is disabled, complete the cup in one tab.
 
-## 单圈计时与影子车
+## Time trials and ghosts
 
-在发车区点「计时赛」，选好车和赛道，点「开始计时」。从起步算到第一次跑完一圈，倒车穿过计时点不会重复计分。[完赛面板](docs/trial-medals.webp)显示本圈奖牌、三个分段和峰值车速。全程保持在赛道内，可以得到「干净单圈」标记。
+Choose Time Trial, pick a car and circuit, then start the timer. Timing runs from the standing start through your first full lap. Reversing across a timing point never scores it twice. The [finish panel](docs/en/trial-medals.webp) shows your medal, three sector times and peak speed. Stay on track for a clean lap.
 
-第一次先冲铜牌，拿牌后左上角会显示下一档要跑多快。每款车在不同赛道、方向和天气下都有自己的[金银铜目标](docs/MEDALS.md)。压线达标也算。完赛时看本圈奖牌，在「我的纪录」里看个人最佳奖牌。旧纪录也能直接获牌。
+Aim for bronze first. The next target appears at the top left once you've earned a medal. [Gold, silver and bronze times](docs/en/MEDALS.md) depend on the car, circuit, direction and weather. Matching a target counts. The finish screen shows the current lap's medal. Your records show the best one, including any earned by older laps.
 
-第二次出发时，蓝色影子车会按你最快一圈的真实轨迹行驶。它没有碰撞和尾流，靠近时会淡出。左上角显示你到达同一位置时的时间差，绿色负数表示领先，红色正数表示落后。色条逐段比较各段用时。可按 **G** 或在暂停菜单里开关影子车，时间对比会保留。
+On your next run, a blue ghost follows the actual path of your fastest lap. It fades up close and has no collision or slipstream. The upper-left delta compares your time at the same point on track. Green negative numbers mean you're ahead, red positive numbers mean you're behind. The colored bars compare individual sectors. Press **G** or use the pause menu to hide the ghost while keeping the timing comparison.
 
-点发车区右上角的「我的纪录」或最佳用时查看成绩。每条赛道按方向、车型、天气、时段、换挡方式和 ABS / TCS 组合分别记分。自动挡、两项辅助都开启时可以继续挑战最早的纪录，同一辆车更换轮胎或调整转角仍可对比。成绩保存在当前浏览器中。轨迹优先保留最近刷新的纪录，单次超过 24 分钟时只保留成绩。存储受限时可以在当前页面连续挑战。切回对战不会丢失上次设置的圈数和对手人数。
+Open your records or select your best time at the top right of the grid. Each circuit keeps separate times by direction, car, weather, time of day, transmission and ABS/TCS combination. Use automatic gears with both assists on to challenge the earliest records. Tires and steering lock can vary within a group.
 
-![从驾驶舱追赶个人最快圈的影子车，左上角显示相同位置的时间差](docs/time-trial.webp)
+Times live in this browser. The most recently improved records have priority for ghost storage. Runs over 24 minutes keep the result only. If storage is restricted, keep racing in the same tab. Switching back to racing restores your previous lap and opponent counts.
 
-## 天气与车辆调校
+![Chasing a personal-best ghost from the cockpit with the time delta at the top left](docs/en/time-trial.webp)
 
-![雨后的黄昏，低位阳光、车影与积水倒影](docs/dusk.webp)
+## Weather and tuning
 
-晴天、雨天、雪天和阵雨都能搭配白天、[黄昏或夜晚](docs/LIGHTING.md)。阵雨会在比赛中反复来去。雨停后赛道还会湿一阵，抓地力会逐渐恢复。AI 和引导线也会根据路面变化调整刹车点。
+![Low sunlight, long shadows and reflections in standing water after a shower at dusk](docs/dusk.webp)
 
-[雨战视野](docs/WET.md)也会变化。驾驶 GT 或原型车切到车内或前车窗，跟在对手后方会看到后轮扬起的水雾。车速升高时雨珠会被气流推向玻璃外侧，雨停后雨刷转为间歇工作。
+Combine clear skies, rain, snow or passing showers with daylight, [dusk or night](docs/en/LIGHTING.md). Showers come and go during the race. The surface stays wet after the rain stops and grip returns gradually. AI drivers and the racing line adapt their braking points as the track changes.
 
-[25 秒实机演示](docs/WEATHER.mp4)用自动按键操作离线版。先在车库调节转角和开关头灯，再看六车分屏雨夜起步。后半段驾驶 911 在雪地超车，并切到车内视角。
+[Visibility in rain](docs/en/WET.md) changes too. In a GT car or prototype, switch to the cockpit or windshield view and follow a rival to see spray from the rear tires. Airflow pushes droplets toward the edges of the glass as you accelerate. Wipers switch to intermittent sweeps after the rain stops.
 
-- **选胎**　默认按比赛天气自动选胎。晴天配竞速光头胎，雨天配全雨胎，[雪天](docs/snow.webp)配雪地胎，阵雨配加速纹路胎。想练甩尾可以手动选择漂移光头胎。开赛后保留同一套胎。
-- **[驾驶辅助](docs/ASSISTS.md)**　在[轮胎与调校](docs/assists.webp)中，P1 和 P2 可以分别开关 ABS 防抱死和 TCS 牵引力控制。两项默认开启。想练习控制刹车，先在雪地直道关闭 ABS，看到「抱死」时略松 LT。想练习出弯给油，试着关闭 TCS，在雨天逐渐加深 RT。
-- **制动反馈**　轻刹只点亮刹车灯，抱死、空转和侧滑才会在干地留下明显胎痕。高速重刹时，前后轮的[刹车盘](docs/brake-discs.webp)会分别发红，松刹车后逐渐冷却。热度只影响画面，回放和拍照也能看到余温。
-- **[手动换挡](docs/GEARS.md)**　在「轮胎与调校」开启 MT。P1 用 E 升挡、Q 降挡，P2 用 P 升挡、O 降挡，单人两组都可以。触屏用[左右拨片](docs/manual-paddles.webp)。挡位变黄时准备升挡，如果看到[降挡保护](docs/manual-gears.webp)，先减速再降挡。
-- **头灯**　自动模式会在黄昏、夜晚、雨雪中和阵雨积水时开灯。按 **H** 切换单人或左屏，按 **J** 切换右屏，也可以点计时器旁的灯。暂停菜单里可恢复自动模式。
-- **速度与转向**　最高车速可调到 80–360 km/h，最低巡航为 0–150 km/h，前轮转角为 20°–40°。最低巡航默认关闭，踩过油门后才会维持车速，刹车即可解除。详见[选胎实测与调校说明](docs/VEHICLES.md)。
+The [25-second gameplay clip](docs/WEATHER.mp4) uses scripted keyboard inputs in the offline build. It shows steering lock and headlights in the garage, a six-car split-screen start in night rain, then an overtake in a 911 on snow and a switch to the cockpit.
 
-![雨夜六车同场，左屏驾驶舱有雨刷，右屏可见灯光和路面积水反射](docs/rain-night.webp)
+- **Tires.** Auto picks Racing Slicks for clear skies, Full Wets for rain, [Snow Tires](docs/en/snow.webp) for snow and Sport Treads for showers. Choose Drift Slicks to practice sliding the rear. You stay on the same set for the whole race.
+- **[Driving assists](docs/en/ASSISTS.md).** Both players can toggle anti-lock braking (ABS) and traction control (TCS) independently in [Tires & Tuning](docs/en/assists.webp). Both default to on. To practice braking, switch ABS off on a snowy straight and ease off LT when the wheels lock. To practice corner exits, turn TCS off and squeeze RT gradually in the rain.
+- **Braking feedback.** A light touch turns on the brake lights. Lockups, wheelspin and slides leave visible marks on dry pavement. Front and rear [brake discs](docs/brake-discs.webp) glow independently under heavy braking at speed and cool as you release the pedal. Heat is visual only, and the afterglow carries into replays and photos.
+- **[Manual gears](docs/en/GEARS.md).** Enable MT in Tires & Tuning. Shift up/down with **E/Q** for P1 or **P/O** for P2. Either pair works in solo. On touchscreens use the [two paddles](docs/en/manual-paddles.webp). Watch for a yellow gear indicator as revs climb. If [downshift protection](docs/en/manual-gears.webp) kicks in, slow down first.
+- **Headlights.** Auto turns them on at dusk, at night, in rain or snow and when showers leave water on the track. Press **H** in solo or on the left, **J** on the right, or select the lamp beside your timer. Restore Auto in the pause menu.
+- **Speed and steering.** Set top speed to 80–360 km/h, minimum cruise speed to 0–150 km/h and front steering lock to 20°–40°. Cruise defaults to off. Once enabled, apply throttle to engage it and brake to cancel. See the [tire tests and tuning notes](docs/en/VEHICLES.md).
 
-## 动态引导线
+![Six cars on a wet night, with wipers on the left and headlight reflections on the right](docs/en/rain-night.webp)
 
-引导线默认开启。按 **L** 或点顶栏「引导线」随时切换，也可以在「比赛设置」或暂停菜单里更改。双人共用开关，两屏按各自的车型和车速独立变色。浏览器允许本地存储时会记住开关状态。
+## Dynamic racing line
 
-入弯前沿外侧接近，转向内侧弯心，出弯逐渐回到外侧。[远处的箭头](docs/approach.webp)预告前方的制动区，靠近车头的箭头告诉你现在该怎么做。
+The line starts on. Press **L**, select **Racing Line** on the toolbar or use Race setup or the pause menu. Both screens share the switch, but each calculates colors for its own car and speed. The browser remembers the switch when storage is available.
 
-| 箭头颜色 | 驾驶动作 |
+Approach wide, turn toward the inside apex, then let the car run wide on exit. [Arrows farther ahead](docs/en/approach.webp) preview the braking zone. The arrows just ahead of the car tell you what to do now.
+
+| Color | What to do |
 | --- | --- |
-| 绿 | 当前车速适合这段路线，沿线行驶并留意前车 |
-| 黄 | 松开油门，准备刹车 |
-| 红 | 及时刹车，左屏按 S，右屏按 ↓。速度降下来后，箭头会逐渐转绿 |
+| Green | Your speed suits this section. Follow the line and watch traffic. |
+| Yellow | Lift off the throttle and prepare to brake. |
+| Red | Brake now with **S** on the left or **↓** on the right. The arrows turn green as you slow down. |
 
-弯越急、车速越高，需要越早刹车。引导线按轮胎抓地力和制动能力给出建议，转向、刹车和避让仍由玩家控制。关掉地面箭头后，画面上方仍会提示弯向、收油和刹车。
+Faster approaches and tighter bends call for earlier braking. The guidance accounts for tire grip and braking capacity. You still steer, brake and avoid traffic. With the line off, turn, lift and brake cues remain at the top of the screen.
 
-[实机演示](docs/GUIDE.mp4)用自动按键让两辆 BMW M4 GT3 EVO 进入同一个右弯。左屏已减速到 135 km/h，右屏仍为 193 km/h，晚刹的蓝车随后冲到弯道外侧。
+In this [scripted gameplay clip](docs/GUIDE.mp4), two BMW M4 GT3 EVOs enter the same right-hander. The left car has slowed to 135 km/h while the right car is still doing 193 km/h. The blue car brakes late and runs wide.
 
-![左屏的箭头已转绿，右屏仍显示红色刹车提示](docs/guide.webp)
+![The left screen has green arrows while the right screen still calls for braking](docs/en/guide.webp)
 
-## 驾驶视角
+## Driving views
 
-后视镜、积水倒影和主画面按各自视野选择对手的模型细节。发车前同时预热跟车与车内视角，近车和车库保留完整外观。详见[六车同场的实测与复现方法](docs/PERFORMANCE.md)。
+The first solo and P1 races start in the cockpit. P2 starts in chase view. Press **C** for solo or P1, **M** for P2, or tap the view button on your screen. Each press cycles through **Chase → Cockpit → Windshield → Bumper**. Hold Shift to cycle backward. The button names the next view. Each driver's preference is saved separately when storage is available.
 
-四种机位都有各自的[引擎与赛道声音](docs/ENGINE.md)。车内能听到变速箱，跟车时排气和换挡回响更清楚，压过路肩、驶过积水、轮胎打滑也有不同的声音。双人分屏时 P1 偏左、P2 偏右，单人比赛能听见附近对手从哪边靠近。
+- The 14 GT cars have a left-hand seat and an interior mirror. The [two endurance prototypes](docs/en/apex-four.webp) have low, enclosed cockpits. The Orion P1 seat sits left of center. The Nova P1 and formula car put you in the middle. The formula car has mirrors on both sides and visible front wheels that steer and spin.
+- [Windshield and bumper views](docs/en/front-views.webp) follow the car's heading. The windshield camera sits on the centerline, looking over the hood or formula nose. The bumper camera sits low with an unobstructed view of the road.
+- Hold the throttle during the countdown to build revs. The car launches on green. The digital dash shows speed, gear, RPM, lap and pedal input. When you turn the wheel far enough to cover the dash, speed and gear also appear at the top right.
+- Your viewpoint shifts slightly under braking, through turns and over curbs. The system's Reduce Motion setting softens that movement.
 
-初次打开时，单人和双人左屏从驾驶舱看赛道，右屏使用跟车视角。按 **C** 切换单人或左屏，按 **M** 切换右屏，也可点各自的视角按钮。依次切换 **跟车 → 车内 → 前车窗 → 前保险杠 → 跟车**，按住 Shift 可反向切换。按钮显示下一机位。浏览器允许本地存储时，会分别记住两人的选择。
+Watch the edges of your view for [Blind Spot Alerts](docs/en/SPOTTER.md). A single yellow arrow means a rival is closing from behind on that side. Two red arrows mean the car is alongside or about to overlap. Hold your line. Each screen calculates its own alerts. To turn them off, open Help with the question mark.
 
-比赛中留意自己画面两侧的[盲区提示](docs/SPOTTER.md)。黄单箭头表示对手从侧后方靠近，红双箭头表示已并排或即将贴近，先保持车线。分屏时左右两人分别判断。点问号进入「操作说明」可以关闭提示。
+Each camera has its own [engine and track sound mix](docs/en/ENGINE.md). The gearbox stands out in the cockpit, while the exhaust and shifts come through more clearly in chase view. Curbs, puddles and tire slip sound distinct. Split-screen audio pans P1 left and P2 right. In solo, you can hear which side a nearby rival is approaching from.
 
-- 14 款 GT 使用左侧驾驶位，抬头可从车内后视镜看后车。[两款耐力原型车](docs/apex-four.webp)采用低矮的封闭式座舱。Orion P1 的座椅偏左，Nova P1 则位于正中。方程式赛车的驾驶位居中，两侧有后视镜，前轮会随转向和车速运动。
-- [前车窗与前保险杠](docs/front-views.webp)都跟随车身方向。前车窗位于车身中线，可以看到引擎盖或方程式车鼻。前保险杠贴近地面，前方没有仪表或车头遮挡。
-- 倒计时按住油门即可预升转速。绿色灯亮后自动起步，数字仪表显示时速、挡位、发动机转速、圈数和踏板状态。大幅转向时，右上角会补充显示时速和挡位。
-- 头部会随刹车、转弯和压路肩轻微移动。系统开启「减少动态效果」时，会减弱这些动作。
+Mirrors, puddle reflections and the main view independently choose how much detail to draw on rival cars. The game warms up chase and cockpit views before the start. Nearby cars and garage previews retain full detail. See the [six-car performance tests](docs/en/PERFORMANCE.md).
 
-![双人分屏比赛，左屏为驾驶舱，右屏为跟车视角](docs/duel.webp)
+![P1 in the cockpit and P2 in chase view during a split-screen race](docs/en/duel.webp)
 
-## 精彩回放
+## Replay
 
-在暂停菜单、单局或杯赛结算页点「精彩回放」，可以回看最近 20 秒。选好车手，把机位切到[自动导播](docs/replay-director.webp)，就能跟着比赛看双车争位、重刹、弯道和冲线。也可以自己选场边、跟车、高空或迎面机位，跟随任意 AI 看对手怎么过弯。
+Open Replay from the pause menu or the results of a race or cup round to review the last 20 seconds. Choose a driver and switch to [Auto Director](docs/en/replay-director.webp) for close battles, heavy braking, cornering and finishes. You can also choose trackside, low chase, high chase or head-on shots and study how an AI rival takes a corner.
 
-按 **C** 切换机位、**↑ ↓** 选择车手、**S** 切换 0.25× 至 2× 速度、**F** 跳到冲线前、**V** 隐藏控件。回放静音，退出后回到原菜单，赛果和积分保持不变。离开本场或刷新页面即清除回放。
+Press **C** to switch cameras, **↑/↓** to pick a driver, **S** to cycle speeds from 0.25× to 2×, **F** to jump to just before the finish and **V** to hide the controls. Replays are silent. Exiting returns to the previous menu with results and points intact. Leaving the race or reloading clears the replay.
 
-[星港八秒回放演示](docs/replay.mp4) · [手机竖屏](docs/replay-mobile.webp) · [手柄操作和逐帧查看](docs/REPLAY.md)
+[Eight seconds at Star Harbor](docs/replay.mp4) · [Portrait replay](docs/en/replay-mobile.webp) · [Controller and frame-by-frame controls](docs/en/REPLAY.md)
 
-### 回放摄影
+### Photo mode
 
-选中想拍的车，点回放右上角的相机，或按 **P**、手柄 **Menu** 定格画面。拖动环绕，滚轮或双指变焦，切换为平移可以单独拍车灯和轮圈。横幅为 1920 × 1080，竖幅为 1080 × 1920，也可以沿用屏幕比例。拍照后预览并保存 PNG，默认不带控件或签名。
+Select a car and freeze the replay with the camera button at the top right, **P** on the keyboard or **Menu** on a controller. Drag to orbit, use the mouse wheel or pinch to zoom, then switch to pan for close-ups of lights and wheels. Choose 1920 × 1080 landscape, 1080 × 1920 portrait or the current screen ratio. Preview and save a PNG. Controls and the optional signature are hidden by default.
 
-![极光冰湾夜赛中拍到的 19 号原型车，开启可选签名](docs/photo-fjord.webp)
+![Prototype number 19 at Aurora Bay at night, with the optional signature enabled](docs/en/photo-fjord.webp)
 
-[手机取景](docs/photo-phone.webp) · [竖幅样张](docs/photo-portrait.webp) · [摄影操作](docs/PHOTO.md)
+[Framing on a phone](docs/en/photo-phone.webp) · [Portrait example](docs/en/photo-portrait.webp) · [Photo controls](docs/en/PHOTO.md)
 
-## 操作
+## Controls
 
-### 手柄与设备切换
+### Controllers and device switching
 
-先在系统中配对蓝牙手柄或接好 2.4G 接收器。打开游戏，把页面切到前台，分别在每只手柄上按一下按键。要先检查键位，可以点顶部「操控」、按键盘 **I** 或按手柄的视图键。比赛时暂停菜单也有「操控设置」。
+Pair a Bluetooth controller or plug in its 2.4 GHz receiver. Bring the game tab to the front and press a button on each controller. Open Controls on the toolbar, press **I** or use the controller's **View** button to check the layout. You can also open Controls from the pause menu.
 
-1. 在右上角选 P1 或 P2。默认「自动切换」，动摇杆、扣扳机或按驾驶键即可接管自己的车。用触屏时，点一下自己半屏的赛道就能唤回虚拟摇杆。
-2. 想固定分工，可以给每位车手单独选「手柄」「键盘」或「触控」。两只同型号手柄用编号区分，点设备名即可换手柄。只有一只手柄时可把 P1 设成键盘，P2 设成手柄。
-3. 观察示意图，左右拨动摇杆、轻扣两只扳机。松开后仍有偏转就调大死区，直线微调太敏感就调低转向灵敏度。两位车手各自保存设置。手柄断开会暂停正在用它驾驶的比赛，重连后先让摇杆和扳机回中。
+1. Choose P1 or P2 at the top right. Automatic switching is the default. Move the stick, squeeze a trigger or press a driving key to take over your car. Tap the track on your own side to bring the virtual stick back.
+2. To lock the assignments, choose controller, keyboard or touch for each driver. Identical controllers get separate numbers. Select a device name to swap. With one controller, try assigning P1 to the keyboard and P2 to the controller.
+3. Watch the input diagram as you move the stick and squeeze both triggers. Increase the dead zone if an input drifts at rest. Lower steering sensitivity if small corrections feel too sharp. Each driver's settings save separately. Disconnecting an active controller pauses the race. Center the stick and release the triggers after reconnecting.
 
-![两只手柄的独立分配、实时方向、踏板行程和手感设置](docs/gamepad.webp)
+![Two simulated controllers with steering, trigger travel and sensitivity settings](docs/en/gamepad.webp)
 
-| Xbox 布局 | 操作 |
+| Xbox layout | Action |
 | --- | --- |
-| 左摇杆 | 左右转向，轻推微调，推到底打满方向 |
-| RT / LT | 加速 / 刹车。松开 RT，停车后继续深按 LT 约 0.32 秒倒车 |
-| Y / LB | 向前 / 向后切换视角 |
-| X / RB | 开关头灯 / 开关共用的引导线 |
-| 菜单键 / 视图键 | 开始、暂停或继续比赛 / 打开操控设置 |
-| 十字键 / A / B | 选择或调整 / 确认 / 返回。发车区默认选中开始比赛 |
-| 驾驶时 A / B | 手动模式升挡 / 降挡 |
+| Left stick | Steer gently for small corrections or push to the edge for full lock. |
+| RT / LT | Accelerate / brake. Release RT, stop and hold LT deeply for about 0.32 seconds to reverse. |
+| Y / LB | Next / previous camera. |
+| X / RB | Toggle headlights / shared racing line. |
+| Menu / View | Start, pause or resume / open Controls. |
+| D-pad / A / B | Navigate or adjust / confirm / go back. Start is the default selection on the grid. |
+| A / B while driving | Shift up / down in manual mode. |
 
-游戏按浏览器提供的[标准手柄布局](https://www.w3.org/TR/gamepad/#remapping)读取输入。连接方式相同的手柄可能使用不同键位。如果出现「校准」，松开摇杆和扳机，再按提示绑定方向、油门、刹车和常用按键。只有数字按键的设备只能全开或全关。若设备没有出现，请确认系统已识别，优先打开 [HTTPS 在线版](https://maizhibin.github.io/ApexDuel/)并按一下手柄键。
+The game reads the browser's [standard gamepad mapping](https://www.w3.org/TR/gamepad/#remapping). Two devices using the same connection can have different layouts. If asked to calibrate, release the stick and triggers, then follow the prompts for steering, throttle, brake and common buttons. Digital buttons have only on and off states. If the controller is missing, check that the operating system sees it, open the [HTTPS version](https://maizhibin.github.io/ApexDuel/?lang=en) and press a controller button.
 
-支持振动时，压路肩、换挡和碰撞会有不同的短反馈。支持扳机振动的设备还会通过 LT 提示防抱死制动，通过 RT 提示牵引力控制。功能取决于系统、浏览器、手柄与接收器，可以将振动强度设为 0 关闭。
+Supported controllers give different short pulses for curbs, shifts and collisions. Trigger vibration can signal ABS through LT and traction control through RT. Support depends on the system, browser, controller and receiver. Set vibration strength to zero to disable it.
 
-![左屏正在轻刹，右屏仍在加速，速度表下方分别显示 LT 与 RT 的力度](docs/gamepad-duel.webp)
+![Split-screen brake and throttle inputs on a sunset run through Red Rock Canyon](docs/en/gamepad-duel.webp)
 
-### 键盘与触控
+### Keyboard and touch
 
-| 玩家 | 加速 | 左转 | 右转 | 刹车 / 倒车 | 切换视角 |
+| Driver | Throttle | Left | Right | Brake / reverse | Camera |
 | --- | --- | --- | --- | --- | --- |
-| 单人 | W 或 ↑ | A 或 ← | D 或 → | S 或 ↓ | C |
-| 双人左屏 P1 | W | A | D | S | C |
-| 双人右屏 P2 | ↑ | ← | → | ↓ | M |
+| Solo | W or ↑ | A or ← | D or → | S or ↓ | C |
+| P1, left | W | A | D | S | C |
+| P2, right | ↑ | ← | → | ↓ | M |
 
-- 默认自动换挡。按住刹车直至停车，继续按住即可倒车。直道可以借尾流超车。入弯前先减速再转向，出弯回正后加速。
-- **触屏驾驶**　iPhone、iPad 和其他触屏设备自动显示虚拟摇杆。左手左右推，轻推微调，推到边缘打满方向，松手回正。右手按住油门加速，入弯时可以直接滑到刹车，[保持左手转向](docs/touch.webp)。油门和刹车同时按下时优先刹车。
-- 双人推荐横放，每人用自己半屏内的摇杆和踏板。竖屏空间不足时油门在上、刹车在下。两人同时转向和踩踏板需要设备识别四个触点，系统手势也可能影响操作。
-- **iPhone 横屏**　发车后游戏顶栏自动收起。点顶部中间的暂停键可调节声音、查看全屏说明或返回发车区。在 Safari 里，点地址栏左侧的页面菜单，往下找到「隐藏工具栏」，可以再多留些画面给赛道。
-- **从主屏幕启动**　用 Safari 打开游戏网址，点「共享」→「添加到主屏幕」。如果看到「作为网页 App 打开」，请开启再点「添加」。以后从主屏幕的 Apex Duel 图标启动即可隐藏浏览器工具栏。游戏仍需联网加载，请使用长期有效的网址。
-- 比赛中可以查看速度、挡位、圈数、计时、实时排名和小地图。即使选择相同车漆，小地图上 P1 仍为红点，P2 为蓝点。赛后显示完赛时间和最快单圈。点「再来一局」保留选车及赛制，返回发车区可换车或更改设置。
+- **Driving basics.** Automatic shifting is the default. Hold the brake past a full stop to reverse. Use the slipstream to pass on straights. Slow down before turning in and accelerate as you straighten the wheel.
+- **Touch controls.** iPhone, iPad and other touch devices show a virtual stick automatically. Move it left or right, push to the edge for full lock and release to center. With your right hand, hold the throttle and slide directly onto the brake [while continuing to steer](docs/en/touch.webp). Braking takes priority if you press both pedals.
+- **Two players.** Landscape gives each driver more room for a stick and pedals. In narrow portrait views the throttle sits above the brake. Simultaneous steering and pedal input for two drivers requires four touch points. System gestures can interrupt touches.
+- **iPhone in landscape.** The game toolbar folds away after the start. Pause at the top center to adjust sound, open fullscreen help or return to the grid. For more room in Safari, open the page menu on the left of the address bar, scroll down and choose Hide Toolbar.
+- **Launch from the Home Screen.** In Safari, open the [published game](https://maizhibin.github.io/ApexDuel/?lang=en), choose Share → Add to Home Screen and enable Open as Web App if offered. Tap Add, then launch from the Apex Duel icon to hide browser toolbars. This shortcut still needs a network connection to load.
 
-![单人驾驶 Huracán 对战五名 AI](docs/race.webp)
+During a race, the HUD shows speed, gear, lap, time, live position and a minimap. P1 stays red and P2 blue on the map even with identical paint. Results include finish time and fastest lap. Race again to keep the same cars and rules, or return to the grid to change them.
 
-## 赛道
+![A solo Huracán racing five AI opponents](docs/en/race.webp)
 
-点顶部赛道名，在「原创赛道」「F1 赛道」「纽北」中选路线，再选「正向」或「反向」。小地图的朝向保持不变，弯道提示、引导线和 AI 会按行驶方向重新计算。圈数下方的黄色短条显示本圈进度。
+## Circuits
 
-想试极速可以选星港滨海赛道，对比不同刹车点可以选赤岩峡谷赛道。镜湖山地赛道有 64 米高差，过坡顶时要留意接下来的弯道。
+Select the circuit name at the top, choose an original circuit, an F1 circuit or the Nordschleife, then pick forward or reverse. The minimap keeps the same orientation. Turn cues, the racing line and AI adapt to the chosen direction. A short yellow bar under the lap count tracks your progress.
 
-想跑一场夜赛，试试[极光冰湾](docs/AURORA.md)的晴夜。过灯塔开始爬坡，山脊最高处比起点高 78 米。长下坡尽头就是海湾急弯，反向起跑时这段路会变成连续上坡。
+Try Star Harbor for top speed or Red Rock Canyon to compare braking points. Mirror Lake has 64 m of elevation change. Look ahead to the next bend as you crest the hill.
 
-![极光冰湾夜空、渔村、灯塔和山顶路段](docs/aurora-fjord.webp)
+For a night race, try [Aurora Bay](docs/en/AURORA.md) under clear skies. Climb past the lighthouse to a ridge 78 m above the start. A sharp turn by the bay awaits at the bottom of the long descent. Drive it in reverse for a sustained climb.
 
-![星港滨海、赤岩峡谷和镜湖山地实景](docs/original-circuits.webp)
+![Aurora Bay at night with its fishing village, lighthouse and ridge](docs/aurora-fjord.webp)
 
-第一次跑[纽北](docs/nordschleife.webp)建议先选一圈。大屏选赛道时可看高差图，比赛时沿途有弯名预告和公里标。发车时留意[看台](docs/grandstand.webp)上挥旗的观众。
+![Star Harbor, Red Rock Canyon and Mirror Lake](docs/en/original-circuits.webp)
 
-![纽北的林间路段，四辆 GT 在弯前制动](docs/nordschleife-race.webp)
+Start with one lap on the [Nordschleife](docs/en/nordschleife.webp). Large screens show the elevation profile in the circuit picker. Corner signs and kilometer markers help you find your way. Watch for spectators waving flags in the [grandstands](docs/grandstand.webp) at the start.
 
-五条现实路线按公开资料手工拟合走向与参考圈长，部分急弯、地标和看台经过调整。纽北按关键路段设计了压缩高差，上下坡会影响加速和刹车。四条大奖赛赛道保持平面。游戏没有逐米复原标高和弯道倾角。详见[赛道资料与取舍](docs/CIRCUITS.md)。
+![Side-by-side racing on the Nordschleife starting straight](docs/en/nordschleife-race.webp)
 
-| 赛道 | 单圈长度 | 难度 |
+The five real-world layouts were drawn by hand from public references for route shape and lap length. Some tight turns, landmarks and grandstands were adapted for the game. The Nordschleife compresses the elevation of key sections, with gradients affecting acceleration and braking. The four Grand Prix layouts are flat. Exact elevations and banking are outside the model. See [circuit sources and design choices](docs/en/CIRCUITS.md).
+
+| Circuit | Lap length | Difficulty or character |
 | --- | ---: | --- |
-| 飞翼高速环道 | 1.39 km | 入门 |
-| 云峰国际赛道 | 2.13 km | 标准 |
-| 银杉挑战赛道 | 2.29 km | 进阶 |
-| 星港滨海赛道 | 4.470 km | 高速 |
-| 赤岩峡谷赛道 | 3.310 km | 技术 |
-| 镜湖山地赛道 | 3.918 km | 山路 |
-| [极光冰湾赛道](docs/AURORA.md) | 4.390 km | 山海 |
-| 蒙扎国家赛车场 | 5.793 km | 标准 |
-| 银石赛道 | 5.891 km | 进阶 |
-| 上海国际赛车场 | 5.451 km | 进阶 |
-| 红牛环赛道 | 4.326 km | 标准 |
-| 纽博格林北环 | 20.832 km | 挑战 |
+| Skywing Speedway | 1.39 km | Beginner |
+| Yunfeng International | 2.13 km | Standard |
+| Silver Fir Circuit | 2.29 km | Advanced |
+| Star Harbor | 4.470 km | High speed |
+| Red Rock Canyon | 3.310 km | Technical |
+| Mirror Lake | 3.918 km | Mountain |
+| [Aurora Bay](docs/en/AURORA.md) | 4.390 km | Coastal climbs |
+| Monza | 5.793 km | Standard |
+| Silverstone | 5.891 km | Advanced |
+| Shanghai International | 5.451 km | Advanced |
+| Red Bull Ring | 4.326 km | Standard |
+| Nürburgring Nordschleife | 20.832 km | Expert |
 
-## 本地开发
+## Local development
 
-项目使用 TypeScript、Three.js 和 Vite。开发环境为 Node.js 24 和 pnpm 12。只有源码时，先执行以下命令。
+Apex Duel uses TypeScript, Three.js and Vite. To run from source, use Node.js 24 and pnpm 12.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-打开终端显示的本机地址。执行 `pnpm build` 可生成单文件版 `dist/APEX-DUEL.html` 和静态网站 `dist/index.html` 及配套资源。部署静态网站时保留资源的相对目录结构。网站将 Three.js 单独打包以便缓存，单文件版使用[独立的内存构建](https://vite.dev/config/build-options.html#build-write)内嵌资源。
+Open the local address printed in the terminal. Run `pnpm build` to produce the portable `dist/APEX-DUEL.html` and the static site at `dist/index.html` with its assets. Preserve relative paths when deploying. The site bundles Three.js separately for caching. The portable file embeds resources through a [separate in-memory build](https://vite.dev/config/build-options.html#build-write).
 
-[GitHub Actions 工作流](.github/workflows/pages.yml)会在提交 PR 时执行检查、单元测试和构建。合入 `main` 后，工作流会重新检查、打包离线版并将 `dist` 发布到 GitHub Pages。也可以在 Actions 中选择 `main` 手动重新发布。
+The [GitHub Actions workflow](.github/workflows/pages.yml) runs checks, unit tests and a build on pull requests. After a merge to `main`, it reruns checks, packages the offline version and publishes `dist` to GitHub Pages. To redeploy manually, run the workflow on `main` in Actions.
 
-| 命令 | 检查范围 |
+| Command | Coverage |
 | --- | --- |
-| `pnpm check` | Biome 格式、代码检查和 TypeScript 类型检查 |
-| `pnpm test` | 干湿路面与雪地、自动头灯、五种轮胎、限速、巡航、转角、引导线、换挡、侧滑、尾流、碰撞、避障、计圈和结算 |
-| `pnpm test:field` | 三圈和五圈长测。默认晴天，追加 `rain`、`snow` 或 `showers` 切换天气。真人输入保持中立，检查不同车组的数值、边界与 AI 完赛情况 |
-| `pnpm test:field --quick` | 抽测 576 场三圈比赛，覆盖 12 条赛道的正反向、4 种天气、3 档难度，以及单人和双人满编车阵 |
-| `node --experimental-strip-types scripts/trial-references.mjs --check` | 重跑计时赛的 1,632 个参考圈，检查全程未出界且用时与奖牌基准表一致 |
-| `pnpm test:browser` | 重新构建并用 Playwright 验证视频选版、方向、车漆涂装、机位预热、天气、照明、调校、引导线、单人和双人完赛、AI、暂停、离线加载、模拟双手柄、热插拔、按键校准、混合输入、触控布局和全屏切换 |
+| `pnpm check` | Biome formatting and lint checks, plus TypeScript type checking. |
+| `pnpm test` | Dry, wet and snowy conditions, automatic headlights, five tire types, speed limits, cruise, steering lock, racing line, gears, slides, slipstream, collisions, avoidance, lap counting and results. |
+| `pnpm test:field` | Three- and five-lap simulations. Clear by default. Append `rain`, `snow` or `showers` to change conditions. Human inputs stay neutral while the tests check numerical stability, track bounds and AI finishes across vehicle classes. |
+| `pnpm test:field --quick` | 576 three-lap races covering both directions on all 12 circuits, four weather settings, three AI levels and full solo and split-screen fields. |
+| `node --experimental-strip-types scripts/trial-references.mjs --check` | Rerun 1,632 reference laps and check that they stay on track and match the medal benchmarks. |
+| `pnpm test:browser` | Rebuild and run Playwright checks for trailer format, direction, paint and liveries, camera warm-up, weather, lighting, tuning, racing line, solo and split-screen finishes, AI, pause, offline loading, simulated dual controllers, hot-plugging, calibration, mixed inputs, touch layouts and fullscreen. |
 
-浏览器测试优先使用 macOS 上已安装的 Chrome，也可以通过 `PLAYWRIGHT_EXECUTABLE_PATH` 指定 Chromium 可执行文件。两者都没有时，先运行 `pnpm exec playwright install chromium`。设置 `WEBKIT_EXECUTABLE_PATH` 指向 Playwright WebKit 启动程序可追加 WebKit 测试。多指同时触控测试通过 Chromium 调试协议执行。
+Browser tests use an installed Chrome on macOS by default. Set `PLAYWRIGHT_EXECUTABLE_PATH` to supply a Chromium executable. If neither is available, run `pnpm exec playwright install chromium`. Set `WEBKIT_EXECUTABLE_PATH` to a Playwright WebKit launcher to add WebKit tests. Simultaneous touch tests use the Chrome DevTools Protocol.
 
-[驾驶舱演示](docs/COCKPIT.mp4)与[早期 GT 演示](docs/GT-RACE.mp4)取自离线版，使用自动按键驾驶和游戏内合成音效，剪辑了车库、发车、超车和冲线片段。[初版方程式双人演示](docs/APEX-DUEL.mp4)保留作早期版本记录。赛车和赛场由代码建模，远景纹理的文件及生成提示记录在[美术素材说明](docs/ART.md)。第三方库和字体的许可随构建输出到 `dist/NOTICE.txt`，单文件版也内嵌了同一份说明。
+### Interface languages
+
+Use `?lang=en` or `?lang=zh-CN` before the `#race/` or `#today/` part of a URL. A supported URL language overrides the saved choice for that visit. Otherwise the game checks `apex.language` and the browser language, with English as the fallback. The language switch is available on the starting grid in the web and portable builds. Race links copied from the game leave the language up to the recipient.
+
+[Language selection](src/i18n.ts) and the [English messages](src/english.ts) are bundled with the game. Keep saved circuit names and link identifiers unchanged. Translate display names at the point of use and check both the [language tests](tests/language.test.ts) and the [browser tests](tests/language.spec.ts).
+
+### Footage, assets and notices
+
+The [cockpit clip](docs/COCKPIT.mp4) and [early GT race](docs/GT-RACE.mp4) were captured from the offline build with scripted keyboard input and in-game synthesized effects. They include garage, start, overtaking and finish footage. The [original formula duel](docs/APEX-DUEL.mp4) documents an earlier build.
+
+Cars and venues are modeled in code. The [art notes](docs/en/ART.md) list the distant scenery textures and their generation prompts. Third-party library and font licenses ship in `dist/NOTICE.txt` and are embedded in the portable HTML file.

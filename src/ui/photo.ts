@@ -1,3 +1,4 @@
+import { tr } from '../i18n.ts'
 import '../photo.css'
 import type { Command } from '../game/gamepad.ts'
 import { driverName, type Race } from '../game/race.ts'
@@ -14,44 +15,44 @@ export const cameraIcon =
 function editor(race: Race, id: number) {
   const car = race.cars[id]
   return `<div class="photo-top">
-    <button id="photo-back" type="button" aria-label="返回回放" title="返回回放 (Esc / B)">${icon('left')}<span>返回回放</span></button>
-    <strong>摄影模式</strong>
+    <button id="photo-back" type="button" aria-label="${tr('返回回放')}" title="${tr('返回回放 (Esc / B)')}">${icon('left')}<span>${tr('返回回放')}</span></button>
+    <strong>${tr('摄影模式')}</strong>
     <span>${driverName(race, car)}　${car.spec.short}</span>
-    <button type="button" id="photo-pan" title="平移构图 (M / Menu)" aria-label="平移构图" aria-pressed="false">
+    <button type="button" id="photo-pan" title="${tr('平移构图 (M / Menu)')}" aria-label="${tr('平移构图')}" aria-pressed="false">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 12h20M12 2v20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg>
-      <span>平移</span>
+      <span>${tr('平移')}</span>
     </button>
-    <button type="button" id="photo-reset" title="重置构图 (R / View)" aria-label="重置构图">${icon('restart')}<span>重置</span></button>
+    <button type="button" id="photo-reset" title="${tr('重置构图 (R / View)')}" aria-label="${tr('重置构图')}">${icon('restart')}<span>${tr('重置')}</span></button>
   </div>
-  <div id="photo-stage" aria-label="拖动环绕赛车，滚轮或双指缩放">
+  <div id="photo-stage" aria-label="${tr('拖动环绕赛车，滚轮或双指缩放')}">
     <div id="photo-frame"><canvas id="photo-stamp" hidden></canvas></div>
   </div>
   <div class="photo-bottom">
     <div class="photo-bar">
-      <select id="photo-format" aria-label="照片画幅" title="切换画幅 (F / Y)">
-        <option>原屏</option><option>横幅 16:9</option><option>竖幅 9:16</option>
+      <select id="photo-format" aria-label="${tr('照片画幅')}" title="${tr('切换画幅 (F / Y)')}">
+        <option>${tr('原屏')}</option><option>${tr('横幅 16:9')}</option><option>${tr('竖幅 9:16')}</option>
       </select>
       <div class="photo-zoom">
-        <button id="photo-minus" type="button" aria-label="拉远" title="拉远 (- / LB)">−</button>
+        <button id="photo-minus" type="button" aria-label="${tr('拉远')}" title="${tr('拉远 (- / LB)')}">−</button>
         <output id="photo-ratio"></output>
-        <button id="photo-plus" type="button" aria-label="拉近" title="拉近 (+ / RB)">+</button>
+        <button id="photo-plus" type="button" aria-label="${tr('拉近')}" title="${tr('拉近 (+ / RB)')}">+</button>
       </div>
-      <button type="button" id="photo-mark" aria-label="照片签名" aria-pressed="false" title="赛道、车型与车速签名 (I / X)">${icon('race')}<span>签名</span></button>
-      <button class="photo-primary" type="button" id="photo-take" aria-label="拍照" title="拍照 (空格 / A)">${cameraIcon}<span>拍照</span></button>
+      <button type="button" id="photo-mark" aria-label="${tr('照片签名')}" aria-pressed="false" title="${tr('赛道、车型与车速签名 (I / X)')}">${icon('race')}<span>${tr('签名')}</span></button>
+      <button class="photo-primary" type="button" id="photo-take" aria-label="${tr('拍照')}" title="${tr('拍照 (空格 / A)')}">${cameraIcon}<span>${tr('拍照')}</span></button>
     </div>
     <div class="photo-tips">
-      <span>拖动或方向键调整角度　滚轮或 ± 变焦　M 平移　F 画幅　I 签名　空格 拍照</span>
-      <span>十字键调整角度　LB / RB 变焦　Menu 平移　Y 画幅　X 签名　A 拍照　B 返回</span>
+      <span>${tr('拖动或方向键调整角度　滚轮或 ± 变焦　M 平移　F 画幅　I 签名　空格 拍照')}</span>
+      <span>${tr('十字键调整角度　LB / RB 变焦　Menu 平移　Y 画幅　X 签名　A 拍照　B 返回')}</span>
     </div>
     <div id="photo-message" role="status"></div>
   </div>
   <div id="photo-print" hidden>
     <div id="photo-resolution"></div>
-    <img alt="赛车照片预览" />
-    <small>手机也可以长按照片保存</small>
+    <img alt="${tr('赛车照片预览')}" />
+    <small>${tr('手机也可以长按照片保存')}</small>
     <div class="photo-bar">
-      <button id="photo-edit" type="button">${icon('left')}继续构图</button>
-      <a id="photo-save" class="photo-primary" target="_blank" rel="noopener" download>保存图片</a>
+      <button id="photo-edit" type="button">${icon('left')}${tr('继续构图')}</button>
+      <a id="photo-save" class="photo-primary" target="_blank" rel="noopener" download>${tr('保存图片')}</a>
     </div>
   </div>`
 }
@@ -140,7 +141,7 @@ export function photoEditor(
     observer.disconnect()
     panel.remove()
     dialog.removeAttribute('data-photo')
-    dialog.setAttribute('aria-label', '精彩回放')
+    dialog.setAttribute('aria-label', tr('精彩回放'))
     canvas.style.cssText = oldStyle
     view.resize()
     exit()
@@ -158,11 +159,11 @@ export function photoEditor(
       img.src = url
       save.href = url
       save.download = `ApexDuel-${race.cars[driver].model}-${Math.round(race.elapsed * 1000)}-${paper.width}x${paper.height}.png`
-      get('resolution').textContent = `照片预览　${paper.width} × ${paper.height}　PNG`
+      get('resolution').textContent = `${tr('照片预览')}　${paper.width} × ${paper.height}　PNG`
       print.hidden = false
       save.focus({ preventScroll: true })
     } catch {
-      status.textContent = '照片生成失败，请返回回放后重试'
+      status.textContent = tr('照片生成失败，请返回回放后重试')
     } finally {
       take.disabled = false
     }
@@ -294,7 +295,7 @@ export function photoEditor(
   mark.onclick = () => command('lights')
   take.onclick = shutter
   dialog.setAttribute('data-photo', '')
-  dialog.setAttribute('aria-label', '摄影模式')
+  dialog.setAttribute('aria-label', tr('摄影模式'))
   dialog.append(panel)
   // The WebGL canvas has its own ResizeObserver higher in the tree. Apply
   // changes on the next replay tick to avoid a resize loop on rotation.

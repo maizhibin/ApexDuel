@@ -1,0 +1,30 @@
+**English** · [简体中文](../ART.md) · [Back to Apex Duel](../../README.md)
+
+# Game art and assets
+
+The cars, liveries, circuits, barriers, grandstands, pit buildings, gantries and Ferris wheel are built in Three.js. The game draws road surfaces, signs, tires and car shadows locally on a canvas.
+
+Paint, glass and metal reflect the track environment. The garage uses a separate environment lit by strip lights. The game generates ambient occlusion around the wheel arches, along the lower body and under the rear wing when it builds each car. Shadows from directional lighting shift across the body and cockpit as the car changes heading.
+
+The steering wheel, gloves, instruments, windshield, pillars and roll cage are separate pieces of foreground geometry. A camera at the driver's seat provides the forward view. Each car in cockpit view also has a rear-facing camera that renders the same 3D race scene for the mirror up to 30 times per second. Each player controls their own cameras and instruments in split-screen mode.
+
+Two scenery textures were generated with the built-in `image_gen` tool, converted to WebP and bundled with the game. The game makes no calls to the generation service at runtime.
+
+## Alpine panorama
+
+[public/art/summits.webp](../../public/art/summits.webp) measures 2172 × 724 pixels. The original prompt is reproduced below.
+
+```text
+Use case: stylized-concept
+Asset type: distant sky panorama texture for a high-end real-time 3D racing game.
+Create one very wide continuous panoramic summer landscape, 3:1 aspect ratio, 3840 by 1280 pixels if possible. A pure distant view across hazy blue alpine peaks on a dazzlingly bright clear summer day, seen from a low position in a spacious mountain valley. The upper 65 percent of the image is an expansive luminous clear graduated rich azure sky. Scattered billowing white sunlit cumulus cloud formations, some fine wispy high clouds with beautifully detailed golden white highlights. Preserve large areas of pure blue in the middle. The bottom third is a detailed sweeping range of distant layered mountains, like the Japanese alps. The most striking summit, a rocky majestic pyramid just off center, has a few little lingering streaks of snow, flanked by green pine-clad rolling foothills in atmospheric blue haze and sunlight. The summit does not exceed halfway up. Lush verdant forested slopes low along the very bottom edge; the base of hills falls beyond the bottom frame. Bright midday sunlight from high on the left, no visible sun. Cinematic, immersive, AAA motorsports game environment art with near-photographic textures and a slightly idealized, clean, vibrant, summery candy-blue and white palette. Smooth natural color, amazing clarity, expansive sense of depth. Level horizon. No foreground objects whatsoever, no cars, no road, no water, no buildings, no people, no text, no logos, no frames, no collage, no UI. Edge to edge landscape.
+```
+
+## Tree atlas
+
+[public/art/trees.webp](../../public/art/trees.webp) measures 1774 × 887 pixels and has a transparent background. The original prompt is reproduced below.
+
+```text
+Use case: stylized-concept
+Asset type: game texture atlas of exactly four separate isolated realistic trees with genuine transparent background. Wide 2:1 horizontal landscape. Arrange exactly FOUR individual trees in one straight horizontal row, each standing upright centered within one of four equal width vertical columns. Trees must never touch or overlap one another. First a tall dense healthy conical alpine spruce with forest green needles, second a slender slightly crooked pine with tufted layered branches, third a lush rounded deciduous maple with vibrant leafy yellow-green canopy, fourth a columnar lush full green poplar tree. Beautiful realistic detailed natural foliage and branches with dark trunks, midsummer alpine valley, dazzling sunny day, warm sunshine catching the tops and left edges and cool deep green shadows within the canopies. Photographic quality, natural, detailed, crisp tree silhouettes with little openings through the leaves, seen from the side at ground level. Include entire silhouettes from the very tip to the base of their trunks, aligned to one baseline along bottom of the frame. Some clear transparent margin around each including between the four, no ground, no cast shadows, no bases or grass or roots, no sky, no frame, no lines, no text. Genuine transparency.
+```

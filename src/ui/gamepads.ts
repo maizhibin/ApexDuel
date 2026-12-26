@@ -11,6 +11,7 @@ import {
   standard,
 } from '../game/gamepad.ts'
 import type { Player, Race } from '../game/race.ts'
+import { pick, tr } from '../i18n.ts'
 import type { Inputs } from './controls.ts'
 import { feedback } from './rumble.ts'
 
@@ -126,8 +127,8 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
     if (button) {
       button.dataset.count = String(devices.size)
       button.title = devices.size
-        ? `操控设置 · ${devices.size} 只手柄已连接`
-        : '操控设置 · 手柄、键盘与触控'
+        ? `${pick('操控设置 ·', 'Controls ·')} ${devices.size} ${pick('只手柄已连接', devices.size === 1 ? 'gamepad connected' : 'gamepads connected')}`
+        : tr('操控设置 · 手柄、键盘与触控')
     }
     revision++
   }

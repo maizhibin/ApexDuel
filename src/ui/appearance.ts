@@ -1,4 +1,5 @@
 import { type Livery, paints, patterns } from '../game/livery.ts'
+import { tr } from '../i18n.ts'
 import { el } from './hud.ts'
 import { icon } from './icons.ts'
 import { customButtons, paintEditor, syncEditor } from './paint-editor.ts'
@@ -7,7 +8,7 @@ type Section = 'models' | 'appearance' | 'tuning' | 'presets'
 export function finishPanel() {
   return `<div id="appearance" hidden>
     <div id="paint-presets">
-    <fieldset class="palette"><legend>车漆 <span id="paint-name"></span></legend>
+    <fieldset class="palette"><legend>${tr('车漆')} <span id="paint-name"></span></legend>
     ${paints
       .map(
         ({ name, color, shade }, i) =>
@@ -16,7 +17,7 @@ export function finishPanel() {
       .join('')}
     </fieldset>
     ${customButtons()}
-    <fieldset class="decals"><legend>涂装</legend>
+    <fieldset class="decals"><legend>${tr('涂装')}</legend>
     ${patterns
       .map(
         ({ name, description }, i) =>
@@ -62,10 +63,10 @@ export function changeSection(name: Section) {
   const submit = form.querySelector('.action span')
   if (submit)
     submit.textContent = {
-      models: '确认选车',
-      appearance: '确认涂装',
-      tuning: '确认调校',
-      presets: '确认用车',
+      models: tr('确认选车'),
+      appearance: tr('确认涂装'),
+      tuning: tr('确认调校'),
+      presets: tr('确认用车'),
     }[name]
   if (name === 'models')
     form

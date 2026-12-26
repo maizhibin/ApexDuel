@@ -1,10 +1,16 @@
+import { tr } from '../i18n.ts'
 import { clamp, mix } from './circuit.ts'
 import type { LiveryOptions } from './livery.ts'
 import type { Vehicle } from './vehicles.ts'
 
-export const weatherNames = { clear: '晴天', rain: '雨天', snow: '雪天', showers: '阵雨' }
-export const timeNames = { day: '白天', dusk: '黄昏', night: '夜晚' }
-export const lampNames = { auto: '自动', on: '常亮', off: '关闭' }
+export const weatherNames = {
+  clear: tr('晴天'),
+  rain: tr('雨天'),
+  snow: tr('雪天'),
+  showers: tr('阵雨'),
+}
+export const timeNames = { day: tr('白天'), dusk: tr('黄昏'), night: tr('夜晚') }
+export const lampNames = { auto: tr('自动'), on: tr('常亮'), off: tr('关闭') }
 export type Weather = keyof typeof weatherNames
 export type TimeOfDay = keyof typeof timeNames
 export type Lamps = keyof typeof lampNames
@@ -13,44 +19,44 @@ export type Lamps = keyof typeof lampNames
 // grip on dry tarmac, standing water and compacted snow, then launch torque.
 export const compounds = {
   slick: {
-    name: '竞速光头胎',
+    name: tr('竞速光头胎'),
     code: 'S',
     color: '#ffce32',
     grip: [1, 0.48, 0.29],
     launch: 1,
-    hint: '干地过弯快，积水时易打滑',
+    hint: tr('干地过弯快，积水时易打滑'),
   },
   drift: {
-    name: '漂移光头胎',
+    name: tr('漂移光头胎'),
     code: 'D',
     color: '#ff6164',
     grip: [0.88, 0.44, 0.27],
     launch: 1,
-    hint: '带油转向更容易甩尾，适合干地',
+    hint: tr('带油转向更容易甩尾，适合干地'),
   },
   sport: {
-    name: '加速纹路胎',
+    name: tr('加速纹路胎'),
     code: 'T',
     color: '#46e9aa',
     grip: [0.944, 0.71, 0.43],
     launch: 1.16,
-    hint: '起步和出弯加速快，适合阵雨',
+    hint: tr('起步和出弯加速快，适合阵雨'),
   },
   wet: {
-    name: '全雨胎',
+    name: tr('全雨胎'),
     code: 'W',
     color: '#59bcff',
     grip: [0.84, 0.86, 0.49],
     launch: 0.96,
-    hint: '深槽排水，湿地制动和转向更稳',
+    hint: tr('深槽排水，湿地制动和转向更稳'),
   },
   winter: {
-    name: '雪地胎',
+    name: tr('雪地胎'),
     code: 'N',
     color: '#e0ecfe',
     grip: [0.77, 0.68, 0.676],
     launch: 0.9,
-    hint: '细密胎纹，雪地抓地力最强',
+    hint: tr('细密胎纹，雪地抓地力最强'),
   },
 }
 export type Tyre = keyof typeof compounds
@@ -75,8 +81,8 @@ export const factory = (): Setup => ({
   lock: 32,
 })
 export function assistLabel({ abs, tcs, manual }: Pick<Setup, 'abs' | 'tcs' | 'manual'>) {
-  const aids = abs && tcs ? '' : `ABS ${abs ? '开' : '关'} · TCS ${tcs ? '开' : '关'}`
-  return manual ? (aids ? `MT · ${aids}` : '手动挡') : aids
+  const aids = abs && tcs ? '' : `ABS ${abs ? tr('开') : tr('关')} · TCS ${tcs ? tr('开') : tr('关')}`
+  return manual ? (aids ? `MT · ${aids}` : tr('手动挡')) : aids
 }
 export const recommended: Record<Weather, Tyre> = {
   clear: 'slick',

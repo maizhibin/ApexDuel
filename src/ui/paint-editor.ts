@@ -1,41 +1,42 @@
 import { Color, SRGBColorSpace } from 'three'
 import { hexColor, type Livery, type LiveryOptions, liveryFor, numberText } from '../game/livery.ts'
+import { pick, tr } from '../i18n.ts'
 import { el } from './hud.ts'
 import { icon } from './icons.ts'
 
 const channels = [
-  ['hue', '色相', 360, 3],
-  ['saturation', '饱和度', 100, 1],
-  ['lightness', '明度', 100, 1],
+  ['hue', tr('色相'), 360, 3],
+  ['saturation', tr('饱和度'), 100, 1],
+  ['lightness', tr('明度'), 100, 1],
 ] as const
 const parts = [
-  ['primaryColor', '主色'],
-  ['accentColor', '强调色'],
+  ['primaryColor', tr('主色')],
+  ['accentColor', tr('强调色')],
 ] as const
 type Part = (typeof parts)[number][0]
 const input = (id: string) => el<HTMLInputElement>(id)
 
 export function customButtons() {
   return `<div class="custom-row">
-    ${parts.map(([key, name]) => `<button type="button" data-edit="${key}" aria-label="自定义${name}"><i></i>${name}</button>`).join('')}
-    <button type="button" data-edit="raceNumber" aria-label="自定义比赛号码">车号 <b id="number-preview"></b></button>
+    ${parts.map(([key, name]) => `<button type="button" data-edit="${key}" aria-label="${pick('自定义', 'Custom ')}${name}"><i></i>${name}</button>`).join('')}
+    <button type="button" data-edit="raceNumber" aria-label="${tr('自定义比赛号码')}">${tr('车号')} <b id="number-preview"></b></button>
   </div>`
 }
 
 export function paintEditor() {
   return `<div id="paint-editor" hidden>
     <div class="paint-toolbar">
-      <button type="button" id="back-to-paints">${icon('left')}预设涂装</button>
-      <button type="button" id="restore-paint">${icon('restart')}恢复出厂</button>
+      <button type="button" id="back-to-paints">${icon('left')}${tr('预设涂装')}</button>
+      <button type="button" id="restore-paint">${icon('restart')}${tr('恢复出厂')}</button>
     </div>
     <div class="custom-row">
-      <button type="button" data-color="primaryColor"><i></i>主色</button>
-      <button type="button" id="swap-paints" aria-label="交换主色和强调色" title="交换主色和强调色">${icon('swap')}</button>
-      <button type="button" data-color="accentColor"><i></i>强调色</button>
+      <button type="button" data-color="primaryColor"><i></i>${tr('主色')}</button>
+      <button type="button" id="swap-paints" aria-label="${tr('交换主色和强调色')}" title="${tr('交换主色和强调色')}">${icon('swap')}</button>
+      <button type="button" data-color="accentColor"><i></i>${tr('强调色')}</button>
     </div>
     <div class="color-sample">
       <i></i><span>HEX</span>
-      <input id="paint-code" type="text" aria-label="六位十六进制色值" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done">
+      <input id="paint-code" type="text" aria-label="${tr('六位十六进制色值')}" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done">
     </div>
     <div class="color-mix">
       ${channels
@@ -49,9 +50,9 @@ export function paintEditor() {
         .join('')}
     </div>
     <div class="plate">
-      <span>车号</span>
-      <input id="race-number" type="range" min="1" max="99" step="1" aria-label="比赛号码">
-      <input id="number-code" type="text" aria-label="输入比赛号码，01 至 99" inputmode="numeric" autocomplete="off" maxlength="2" enterkeyhint="done">
+      <span>${tr('车号')}</span>
+      <input id="race-number" type="range" min="1" max="99" step="1" aria-label="${tr('比赛号码')}">
+      <input id="number-code" type="text" aria-label="${tr('输入比赛号码，01 至 99')}" inputmode="numeric" autocomplete="off" maxlength="2" enterkeyhint="done">
     </div>
   </div>`
 }

@@ -1,5 +1,6 @@
 import type { Car, Race } from '../game/race.ts'
 import { blindSpots } from '../game/spotter.ts'
+import { tr } from '../i18n.ts'
 
 const key = 'apex.spotter'
 let enabled = true
@@ -34,8 +35,8 @@ function arrow(level: number, edge = '') {
 
 export function spotterOption() {
   return `<div class="spotter-setting">
-    <label for="spotter-option">盲区提示</label>
-    <span id="spotter-key">${arrow(1)}侧后接近 ${arrow(2)}并排危险</span>
+    <label for="spotter-option">${tr('盲区提示')}</label>
+    <span id="spotter-key">${arrow(1)}${tr('侧后接近')} ${arrow(2)}${tr('并排危险')}</span>
     <input type="checkbox" role="switch" id="spotter-option" aria-describedby="spotter-key" ${enabled ? 'checked' : ''}>
   </div>`
 }

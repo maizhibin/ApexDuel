@@ -1,3 +1,4 @@
+import { pick, tr } from './i18n.ts'
 import './style.css'
 import './paddock.css'
 import './camera.css'
@@ -15,6 +16,7 @@ import './trial.css'
 import './cup.css'
 import './share.css'
 import './spotter.css'
+import './language.css'
 import { type CameraMode, isCamera, nextCamera } from './game/camera.ts'
 import { type Circuit, circuitFor } from './game/circuit.ts'
 import {
@@ -49,6 +51,7 @@ import { gamepads } from './ui/gamepads.ts'
 import { el, makeHUD, setCamera, setIcon } from './ui/hud.ts'
 import { icon } from './ui/icons.ts'
 import { inputPanel } from './ui/input-panel.ts'
+import { languageControls } from './ui/language.ts'
 import { showLayouts } from './ui/layouts.ts'
 import { padNavigation } from './ui/pad-nav.ts'
 import { bindFinish } from './ui/paint-editor.ts'
@@ -61,6 +64,7 @@ import { playTrailer } from './ui/trailer.ts'
 import { forecast, type GridEdit, loadSettings, settingsWriter, updateTuning } from './ui/tuning.ts'
 
 async function run() {
+  languageControls()
   const canvas = el<HTMLCanvasElement>('track')
   const dialog = el<HTMLDialogElement>('dialog')
   const setup = el<HTMLButtonElement>('setup')
@@ -103,10 +107,12 @@ async function run() {
   } catch {
     // Storage can be unavailable when opening the standalone file.
   }
-  guideButton.innerHTML = `${icon('guide')}<span>引导线</span>`
+  guideButton.innerHTML = `${icon('guide')}<span>${tr('引导线')}</span>`
   function guideState() {
     guideButton.setAttribute('aria-pressed', String(guide))
-    guideButton.title = `${guide ? '关闭' : '开启'}最佳路线引导线 (L)`
+    guideButton.title = guide
+      ? pick('关闭最佳路线引导线 (L)', 'Hide racing line (L)')
+      : pick('开启最佳路线引导线 (L)', 'Show racing line (L)')
   }
   guideState()
   const homeScreen = matchMedia('(display-mode: standalone), (display-mode: fullscreen)')
@@ -121,7 +127,7 @@ async function run() {
       setIcon(
         button,
         full ? 'shrink' : 'expand',
-        full ? '退出全屏' : native ? '进入全屏' : '全屏驾驶指南',
+        full ? tr('退出全屏') : native ? tr('进入全屏') : tr('全屏驾驶指南'),
       )
       // The pause menu shows the instructions inside its existing dialog.
       if (!native && button.id === 'fullscreen') button.setAttribute('aria-haspopup', 'dialog')
@@ -132,12 +138,12 @@ async function run() {
           else await document.documentElement.requestFullscreen()
         } catch {
           if (appleMobile && !full) openMenu('fullscreen')
-          else button.title = '浏览器未允许切换全屏'
+          else button.title = tr('浏览器未允许切换全屏')
         }
       }
     }
     for (const button of document.querySelectorAll<HTMLElement>('#sound, #pause-sound')) {
-      setIcon(button, soundEnabled ? 'volume' : 'mute', soundEnabled ? '关闭声音' : '开启声音')
+      setIcon(button, soundEnabled ? 'volume' : 'mute', soundEnabled ? tr('关闭声音') : tr('开启声音'))
       button.onclick = () => {
         soundEnabled = audio.toggle()
         syncTools()
@@ -165,7 +171,7 @@ async function run() {
       if (!modal && (race.phase === 'racing' || race.phase === 'countdown')) {
         openMenu('pause')
         const notice = el('lost-pad')
-        notice.textContent = `P${id + 1} 的手柄已断开。重新连接后按键唤醒，或在操控设置切换设备。`
+        notice.textContent = `P${id + 1} ${pick('的手柄已断开。重新连接后按键唤醒，或在操控设置切换设备。', 'controller disconnected. Reconnect and press a button, or switch devices in Controls.')}`
         notice.hidden = false
       }
     },
@@ -362,7 +368,7 @@ async function run() {
     }
     if (modal || cup || replay.active || race.phase !== 'grid') return
     openMenu('shared')
-    if (daily) el('modal-title').textContent = '今日推荐'
+    if (daily) el('modal-title').textContent = tr('今日推荐')
     el('shared-info').innerHTML = sharePreview(shared)
     el('apply-race').onclick = () => {
       if (modal !== 'shared') return
@@ -724,7 +730,7 @@ async function run() {
 run().catch((error) => {
   console.error(error)
   el('loading').innerHTML =
-    '<span>赛道加载失败，请使用支持 WebGL 2 的浏览器并开启硬件加速。</span><button class="secondary" type="button">重试</button>'
+    `<span>${tr('赛道加载失败，请使用支持 WebGL 2 的浏览器并开启硬件加速。')}</span><button class="secondary" type="button">${tr('重试')}</button>`
   el('loading')
     .querySelector('button')
     ?.addEventListener('click', () => location.reload())

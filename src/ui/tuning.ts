@@ -14,6 +14,7 @@ import {
   weatherNames,
 } from '../game/setup.ts'
 import { defaults, difficulties, type Model, vehicles } from '../game/vehicles.ts'
+import { pick, tr } from '../i18n.ts'
 import { el } from './hud.ts'
 import { icon } from './icons.ts'
 
@@ -177,24 +178,24 @@ function decodeSettings(raw: string | null): Grid {
 }
 
 const surface = {
-  clear: '干燥路面，适合高速过弯',
-  rain: '路面积水，提前刹车',
-  snow: '积雪湿滑，轻打方向',
-  showers: '阵雨间歇，雨停后路面逐渐变干',
+  clear: tr('干燥路面，适合高速过弯'),
+  rain: tr('路面积水，提前刹车'),
+  snow: tr('积雪湿滑，轻打方向'),
+  showers: tr('阵雨间歇，雨停后路面逐渐变干'),
 }
 export function forecast(weather: Weather) {
   const compound = compounds[recommended[weather]]
-  return `<span style="--rubber:${compound.color}"><b>${compound.code}</b> 推荐${compound.name}</span><small>${surface[weather]}</small>`
+  return `<span style="--rubber:${compound.color}"><b>${compound.code}</b> ${pick('推荐', 'Try ')}${compound.name}</span><small>${surface[weather]}</small>`
 }
 
-const ranges = { maximum: '最高车速', minimum: '最低巡航', lock: '前轮转角' }
+const ranges = { maximum: tr('最高车速'), minimum: tr('最低巡航'), lock: tr('前轮转角') }
 export function tuningPanel(weather: Weather) {
   const tyre = compounds[recommended[weather]]
   return `<div id="tuning" hidden>
-    <div class="tune-heading"><strong>轮胎</strong><span>${icon(weather)} ${weatherNames[weather]} · 推荐${tyre.name}</span>
-    <button type="button" data-cmd="reset" title="恢复默认调校">${icon('restart')} 重置</button></div>
-    <fieldset aria-label="轮胎种类" class="rubber">
-      <label><input name="tyre" type="radio" value="auto"><b>A</b>自动选胎</label>
+    <div class="tune-heading"><strong>${tr('轮胎')}</strong><span>${icon(weather)} ${weatherNames[weather]} ${pick('· 推荐', '· Try ')}${tyre.name}</span>
+    <button type="button" data-cmd="reset" title="${tr('恢复默认调校')}">${icon('restart')} ${tr('重置')}</button></div>
+    <fieldset aria-label="${tr('轮胎种类')}" class="rubber">
+      <label><input name="tyre" type="radio" value="auto"><b>A</b>${tr('自动选胎')}</label>
       ${Object.entries(compounds)
         .map(
           ([key, t]) =>
@@ -203,19 +204,19 @@ export function tuningPanel(weather: Weather) {
         .join('')}
     </fieldset>
     <div class="tyre-info" aria-live="polite"></div>
-    <fieldset class="driving-aids" aria-label="驾驶辅助与换挡">
-      <label title="刹车防抱死"><b>ABS<span>防抱死</span></b>
-        <input type="checkbox" role="switch" name="abs" aria-label="ABS 防抱死" aria-describedby="assist-note">
+    <fieldset class="driving-aids" aria-label="${tr('驾驶辅助与换挡')}">
+      <label title="${tr('刹车防抱死')}"><b>ABS<span>${tr('防抱死')}</span></b>
+        <input type="checkbox" role="switch" name="abs" aria-label="${tr('ABS 防抱死')}" aria-describedby="assist-note">
       </label>
-      <label title="牵引力控制"><b>TCS<span>牵引力</span></b>
-        <input type="checkbox" role="switch" name="tcs" aria-label="TCS 牵引力控制" aria-describedby="assist-note">
+      <label title="${tr('牵引力控制')}"><b>TCS<span>${tr('牵引力')}</span></b>
+        <input type="checkbox" role="switch" name="tcs" aria-label="${tr('TCS 牵引力控制')}" aria-describedby="assist-note">
       </label>
-      <label class="transmission" title="关闭时自动换挡"><b><i>MT</i><span>手动<em>挡</em></span></b>
-        <input type="checkbox" role="switch" name="manual" aria-label="手动换挡" aria-describedby="assist-note">
+      <label class="transmission" title="${tr('关闭时自动换挡')}"><b><i>MT</i><span>${tr('手动')}<em>${pick('挡', '')}</em></span></b>
+        <input type="checkbox" role="switch" name="manual" aria-label="${tr('手动换挡')}" aria-describedby="assist-note">
       </label>
       <small id="assist-note" aria-live="polite"></small>
     </fieldset>
-    <fieldset class="lamps" aria-label="头灯模式"><legend>${icon('lamp')}头灯</legend>${Object.entries(
+    <fieldset class="lamps" aria-label="${tr('头灯模式')}"><legend>${icon('lamp')}${tr('头灯')}</legend>${Object.entries(
       lampNames,
     )
       .map(([key, label]) => `<label><input name="lamps" type="radio" value="${key}">${label}</label>`)
@@ -227,7 +228,7 @@ export function tuningPanel(weather: Weather) {
       <output for="${key}"></output></div>`,
       )
       .join('')}
-    <small id="cruise-note">起步后松油门维持最低巡航，刹车解除。</small>
+    <small id="cruise-note">${tr('起步后松油门维持最低巡航，刹车解除。')}</small>
   </div>`
 }
 
@@ -239,14 +240,14 @@ export function updateTuning(model: Model, weather: Weather, setup: Setup, slot:
   for (const input of tune.querySelectorAll<HTMLInputElement>('.driving-aids input'))
     input.checked = setup[input.name as 'abs' | 'tcs' | 'manual']
   el('assist-note').textContent = setup.manual
-    ? `升降挡　${slot === 0 ? 'E/Q' : 'P/O'}　手柄 A/B　触屏 +/−`
+    ? `${tr('升降挡')}　${slot === 0 ? 'E/Q' : 'P/O'}　${tr('手柄 A/B　触屏 +/−')}`
     : setup.abs
       ? setup.tcs
-        ? '重刹保持转向，出弯抑制空转。'
-        : '出弯逐渐给油，避免后轮空转。'
+        ? tr('重刹保持转向，出弯抑制空转。')
+        : tr('出弯逐渐给油，避免后轮空转。')
       : setup.tcs
-        ? '车轮抱死时，稍松刹车恢复转向。'
-        : '抱死松刹车，后轮空转时收油。'
+        ? tr('车轮抱死时，稍松刹车恢复转向。')
+        : tr('抱死松刹车，后轮空转时收油。')
   const tyre = compounds[chooseTyre(setup.tyre, weather)]
   const hint = tune.querySelector('.tyre-info')
   if (hint) hint.textContent = (setup.tyre === 'auto' ? `${tyre.name} · ` : '') + tyre.hint
@@ -257,7 +258,7 @@ export function updateTuning(model: Model, weather: Weather, setup: Setup, slot:
     input.min = String(from)
     input.max = String(to)
     input.value = String(value)
-    const label = name === 'lock' ? `${value}°` : value === 0 ? '关闭' : `${value} km/h`
+    const label = name === 'lock' ? `${value}°` : value === 0 ? tr('关闭') : `${value} km/h`
     input.setAttribute('aria-valuetext', label)
     input.style.setProperty('--fill', `${((value - from) / (to - from)) * 100}%`)
     const output = input.nextElementSibling

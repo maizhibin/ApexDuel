@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { clamp } from '../game/circuit.ts'
 import { wheelAngle } from '../game/dynamics.ts'
 import { type Model, vehicles } from '../game/vehicles.ts'
+import { pick } from '../i18n.ts'
 import { studioLights } from './finish.ts'
 
 // Keep the racing view intact behind the modal. The small studio renderer only
@@ -144,7 +145,10 @@ export function makeStudio() {
       renderer.shadowMap.needsUpdate = true
       lastTurn = turn
       lastLights = lights
-      canvas.setAttribute('aria-label', `${vehicles[model].name}，可拖动或按左右方向键旋转`)
+      canvas.setAttribute(
+        'aria-label',
+        `${vehicles[model].name}${pick('，可拖动或按左右方向键旋转', '. Drag or use the left and right arrow keys to rotate.')}`,
+      )
     }
     draw()
   }

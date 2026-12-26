@@ -44,6 +44,8 @@ const shapes = {
   restart: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-6v6h6"/>',
   close: '<path d="M5 5l14 14M19 5 5 19"/>',
   more: '<path d="m6 9 6 6 6-6"/>',
+  calendar:
+    '<rect width="18" height="17" x="3" y="5" rx="3"/><path d="M3 10h18M8 3v4m8-4v4m-7 9 2 2 4-4"/>',
   timer:
     '<path d="M9 2h6M12 9v4l2 1M19.2 5.8l1 1M18.3 7.7l1.5-1.4"/><circle cx="12" cy="13.5" r="8.4"/>',
   right: '<path d="M4 12h16m-7-7 7 7-7 7" stroke-width="2.5"/>',

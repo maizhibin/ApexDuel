@@ -26,6 +26,7 @@ import {
   scoreRound,
   stageSetup,
 } from './game/cup.ts'
+import { readDaily } from './game/daily.ts'
 import type { Command } from './game/gamepad.ts'
 import { measureSetup } from './game/garage.ts'
 import { liveryFor, readLivery } from './game/livery.ts'
@@ -42,6 +43,7 @@ import { changeSection, updateFinish } from './ui/appearance.ts'
 import { controls } from './ui/controls.ts'
 import { cupBook } from './ui/cup-book.ts'
 import { cupMenu, cupResult } from './ui/cup-panel.ts'
+import { bindDaily } from './ui/daily.ts'
 import { type Modal, renderDialog, vehicleInfo } from './ui/dialogs.ts'
 import { gamepads } from './ui/gamepads.ts'
 import { el, makeHUD, setCamera, setIcon } from './ui/hud.ts'
@@ -231,7 +233,10 @@ async function run() {
         ? inputPanel(el('input-config'), inputs, pads, race.humans === 1, driver)
         : undefined
     if (name === 'pause') syncTools()
-    if (name === 'setup') bindShare(race.rules.mode)
+    if (name === 'setup') {
+      bindShare(race.rules.mode)
+      bindDaily(race.rules.mode)
+    }
     if (!dialog.open) dialog.showModal()
     if (name === 'garage') {
       draft = { ...race.rules.setup[slot] }
@@ -346,7 +351,8 @@ async function run() {
     prepare('grid', circuit, laps, rules)
   }
   function receiveShare() {
-    const shared = readShare(location.hash)
+    const daily = readDaily(location.hash)
+    const shared = daily ?? readShare(location.hash)
     if (!shared) return
     // Consume once, so refresh after either choice returns to the saved grid.
     try {
@@ -356,6 +362,7 @@ async function run() {
     }
     if (modal || cup || replay.active || race.phase !== 'grid') return
     openMenu('shared')
+    if (daily) el('modal-title').textContent = '今日推荐'
     el('shared-info').innerHTML = sharePreview(shared)
     el('apply-race').onclick = () => {
       if (modal !== 'shared') return

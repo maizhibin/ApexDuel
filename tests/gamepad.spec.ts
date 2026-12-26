@@ -365,6 +365,21 @@ test('a controller can save, reload and confirm a garage preset without a pointe
   }
 })
 
+test('the D-pad reaches the daily draft and B cancels without applying it', async ({ page }) => {
+  await load(page)
+  await page.evaluate(() => window.connectPad(0))
+  await expect(page.locator('#inputs')).toHaveAttribute('data-count', '1')
+  const saved = await page.getAttribute('#setup', 'aria-label')
+  await page.click('#setup')
+  for (const key of [12, 12, 15, 15]) await press(page, 0, key)
+  await expect(page.locator('#daily')).toBeFocused()
+  await press(page, 0, 0)
+  await expect(page.locator('#daily')).toHaveAttribute('data-filled', '')
+  await press(page, 0, 1)
+  await expect(page.locator('#dialog')).toBeHidden()
+  await expect(page.locator('#setup')).toHaveAttribute('aria-label', saved ?? '')
+})
+
 test('the D-pad reaches every original layout across the desktop and phone grids', async ({ page }) => {
   await load(page)
   await page.evaluate(() => window.connectPad(0))

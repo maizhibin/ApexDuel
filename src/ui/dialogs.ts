@@ -68,7 +68,11 @@ function settings(race: Race, enabled: boolean) {
           `<label><input type="radio" name="${name}" value="${value}" ${value === String(selected) ? 'checked' : ''}>${symbol(name, value)}${text}</label>`,
       )
       .join('')}</div></fieldset>`
-  return `${closeBtn}<div class="settings-heading">${title('比赛设置')}${directionPanel(circuit)}</div>
+  return `${closeBtn}<div class="settings-heading">${title('比赛设置')}${directionPanel(circuit)}
+      <button type="button" id="daily" aria-label="填入今日推荐" title="填入当前模式的今日推荐，确认设置后保存">
+        ${icon('calendar')}<span><b>今日</b>推荐</span>
+      </button>
+    </div>
     <form id="options">
       ${layoutPanel(circuit)}
       <div class="race-fields">

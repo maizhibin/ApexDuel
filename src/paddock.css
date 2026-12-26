@@ -1,0 +1,856 @@
+/* The starting grid is the lobby. Both drivers keep their own car selector. */
+.identity,
+.modes,
+.car-pick,
+#ai-settings,
+.garage-title,
+.drag-hint {
+  display: flex;
+  align-items: center;
+}
+.identity {
+  gap: clamp(14px, 2vw, 36px);
+}
+.modes {
+  margin: 0;
+  gap: 2px;
+  padding: 3px;
+  background: #212633;
+  border: 1px solid #ffffff14;
+  border-radius: 8px;
+}
+.modes button {
+  padding: 0 14px;
+  height: 32px;
+  color: #c7cfdf;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+:where(.modes button) svg {
+  width: 17px;
+  height: 17px;
+}
+.modes button[aria-pressed="true"] {
+  background: var(--yellow);
+  color: #171b25;
+}
+.modes button[aria-pressed="false"]:hover {
+  color: white;
+  background: #ffffff11;
+}
+.car-pick,
+#ai-settings {
+  pointer-events: auto;
+  height: var(--info-height);
+  gap: 0.68em;
+  background: #0c1121eb;
+  transform: skewX(-10deg);
+  border-radius: 4px;
+  box-shadow: 0 3px 8px #08111e1a;
+  white-space: nowrap;
+  padding-right: 0.68em;
+}
+:where(.car-pick, #ai-settings) span,
+:where(.car-pick, #ai-settings) svg {
+  transform: skewX(10deg);
+}
+:where(.car-pick, #ai-settings) svg:where(:last-child) {
+  width: 0.84em;
+  height: 0.84em;
+  color: var(--yellow);
+}
+.car-name {
+  font: italic 800 1.07em / 1 var(--display);
+  max-width: 21vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.change-car {
+  color: var(--yellow);
+  font-size: 0.72em;
+  font-weight: 650;
+  border-left: 1px solid #ffffff52;
+  padding-left: 0.83em;
+  margin-right: -0.33em;
+  line-height: 1.1;
+}
+.car-pick:hover,
+:where(#ai-settings):hover {
+  background: #141d32;
+  box-shadow: 0 0 0 1.5px var(--yellow);
+}
+#ai-settings {
+  padding: 0 0.86em;
+  gap: 0.55em;
+}
+#ai-settings :first-child {
+  width: 1em;
+  height: 1em;
+}
+#ai-settings span {
+  font-weight: 700;
+  font-size: 0.89em;
+}
+body:not([data-status="grid"]) :is(.modes, .car-pick, #ai-settings),
+body[data-status="grid"] .lap-box,
+body[data-mode="duel"] #ai-settings,
+body[data-mode="solo"] .seam,
+body[data-mode="solo"][data-status="grid"] .clock {
+  display: none;
+}
+
+body[data-mode="solo"] .player {
+  width: 100%;
+}
+body[data-mode="solo"] #map {
+  left: auto;
+  right: var(--space);
+  bottom: var(--bottom);
+  transform: none;
+}
+body[data-mode="solo"] .player .keys {
+  left: auto;
+  right: var(--space);
+  transform: none;
+}
+body[data-mode="solo"] .position {
+  white-space: nowrap;
+}
+@media (min-width: 1070px) {
+  .player[data-vehicle="huracan"] .car-name::before {
+    content: "Lamborghini ";
+  }
+}
+#order {
+  position: absolute;
+  top: calc(var(--info-top) + var(--info-height) + clamp(14px, 1.18vw, 23px) * 2.9 + 15px);
+  left: var(--space);
+  display: grid;
+  gap: 3px;
+  width: clamp(142px, 12.25vw, 210px);
+  font-size: clamp(13px, 0.94vw, 18px);
+}
+#order div {
+  display: grid;
+  grid-template-columns: 1.85em 2.86em 1fr;
+  align-items: center;
+  gap: 6px;
+  background: #0e1423ca;
+  height: 2.18em;
+  border-radius: 3px;
+  overflow: hidden;
+  padding-right: 7px;
+}
+:where(#order) b {
+  display: grid;
+  place-items: center;
+  font: italic 800 1.13em var(--display);
+  background: #0b101c;
+  width: 100%;
+  height: 100%;
+}
+#order span {
+  border-left: 3px solid var(--team);
+  padding-left: 5px;
+  font-weight: 700;
+}
+:where(#order) strong {
+  font-weight: 550;
+  white-space: nowrap;
+  font-size: 0.91em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #d9deeb;
+}
+#order [data-driver="0"] {
+  background: #101621ed;
+}
+:where(#order) [data-driver="0"] b {
+  background: var(--team);
+}
+.place {
+  display: inline-block;
+  width: 1.65em;
+  font: italic 800 1.03em var(--display);
+}
+.result-car {
+  margin-left: 12px;
+  font-weight: 550;
+  color: #cbd3e2;
+  font-size: 0.87em;
+}
+body[data-ai="true"] dialog[data-mode="result"] {
+  width: min(590px, 94vw);
+}
+:where(body[data-ai="true"]) .results strong {
+  min-width: 3.55em;
+  text-align: center;
+  font-size: 16px;
+}
+body[data-ai="true"] .results td,
+body[data-ai="true"] .results th {
+  padding-block: 11px;
+}
+dialog[data-mode="setup"] {
+  padding-block: 26px;
+}
+dialog[data-mode="setup"] fieldset {
+  margin-top: 16px;
+}
+dialog[data-mode="setup"] legend {
+  margin-bottom: 8px;
+}
+
+dialog[data-mode="garage"] {
+  width: min(880px, 94vw);
+  padding: 26px 30px 29px;
+  background: #121723;
+}
+.garage-title {
+  gap: 13px;
+  margin-bottom: 18px;
+}
+.garage-title strong {
+  transform: skewX(-9deg);
+  font: 900 20px / 1 var(--display);
+  color: white;
+  background: var(--team);
+  border-radius: 3px;
+  padding: 6px 14px;
+}
+.garage-title h2 {
+  font-size: 23px;
+}
+.workshop {
+  display: grid;
+  grid-template-columns: 181px 1fr;
+  gap: 18px;
+}
+.models {
+  display: grid;
+  grid-template-rows: repeat(5, 1fr);
+  gap: 7px;
+  margin: 0;
+}
+.models label {
+  position: relative;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  border-radius: 6px;
+  padding: 0 15px;
+  min-height: 56px;
+}
+.models label small {
+  font-size: 13px;
+  font-weight: 600;
+  color: #b9c2d7;
+  line-height: 1.2;
+}
+.models label strong {
+  font-size: 16px;
+  line-height: 1.26;
+}
+:where(.models label) svg {
+  display: none;
+  position: absolute;
+  right: 11px;
+  top: 13px;
+  width: 17px;
+  height: 17px;
+}
+.models label:has(:checked) {
+  background: #2e2c22;
+}
+:where(.models label:has(:checked)) svg {
+  display: block;
+}
+.exhibition {
+  isolation: isolate;
+  position: relative;
+  border-radius: 9px;
+  overflow: hidden;
+  min-width: 0;
+  background: radial-gradient(ellipse at 53% 66%, #636e83, #343c4c 49%, #222a39 80%, #1d2433);
+  height: clamp(348px, 43vh, 436px);
+}
+.exhibition::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 48% -60% -62%;
+  background:
+    linear-gradient(90deg, #b0bfd11c 1px, transparent 1px),
+    linear-gradient(0deg, #b0bfd11c 1px, transparent 1px);
+  background-size: 70px 70px;
+  transform: perspective(250px) rotateX(67deg);
+  mask-image: linear-gradient(transparent, #000 50%);
+}
+#vehicle-info {
+  position: absolute;
+  z-index: 1;
+  left: 22px;
+  right: 8px;
+  top: 18px;
+  pointer-events: none;
+}
+#vehicle-info h3 {
+  font: italic 800 clamp(20px, 2.12vw, 30px) / 1.16 var(--display);
+  letter-spacing: -0.025em;
+}
+#vehicle-info p:first-of-type {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: #d0d6e4;
+  font-weight: 550;
+}
+#vehicle-info i {
+  background: #ffffff54;
+  width: 1px;
+  height: 12px;
+}
+#studio {
+  position: absolute;
+  inset: 46px 0 15px;
+  cursor: grab;
+}
+#studio:active {
+  cursor: grabbing;
+}
+#studio canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+#studio canvas:focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: -5px;
+}
+.drag-hint {
+  position: absolute;
+  right: 18px;
+  bottom: 13px;
+  gap: 6px;
+  pointer-events: none;
+  font-size: 12px;
+  color: #d8deee;
+}
+:where(.drag-hint) svg {
+  width: 19px;
+  height: 19px;
+}
+#garage-options footer {
+  margin-top: 22px;
+  gap: 34px;
+  justify-content: space-between;
+}
+#performance {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 11px 22px;
+  flex: 1;
+}
+#performance div {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+}
+#performance span {
+  font-size: 13px;
+  color: #d2d9e8;
+  font-weight: 600;
+}
+#performance i {
+  position: relative;
+  background: #353d4e;
+  flex: 1;
+  height: 6px;
+  transform: skewX(-14deg);
+}
+#performance b {
+  background: var(--yellow);
+  display: block;
+  height: 100%;
+}
+
+@media (max-width: 1200px) {
+  .identity {
+    gap: 16px;
+  }
+  .modes button {
+    padding: 0 10px;
+    gap: 5px;
+    font-size: 13px;
+    height: 29px;
+  }
+  .car-pick {
+    gap: 0.54em;
+    font-size: 0.92em;
+  }
+}
+@media (max-width: 1040px) {
+  body[data-status="grid"] .brand {
+    font-size: 19px;
+  }
+  :where(.modes button) svg {
+    display: none;
+  }
+  .modes button {
+    padding: 0 8px;
+  }
+  .change-car {
+    display: none;
+  }
+  .car-pick {
+    font-size: 1em;
+  }
+}
+@media (max-width: 940px) {
+  .identity {
+    gap: 9px;
+  }
+  body[data-status="grid"] .brand {
+    font-size: 0;
+  }
+  body[data-status="grid"] .brand img {
+    display: block;
+    width: 33px;
+  }
+  .car-name {
+    max-width: 32vw;
+  }
+  body[data-mode="duel"][data-status="grid"] .clock {
+    display: none;
+  }
+  .workshop {
+    grid-template-columns: 155px 1fr;
+  }
+  dialog[data-mode="garage"] {
+    padding: 20px;
+  }
+  #order {
+    width: 140px;
+  }
+}
+@media (max-width: 660px) {
+  .modes {
+    padding: 2px;
+  }
+  .modes button {
+    font-size: 11px;
+    padding: 0 6px;
+    height: 25px;
+  }
+  body[data-status="grid"] .brand img {
+    width: 25px;
+  }
+  .topbar .identity {
+    gap: 5px;
+  }
+  .car-pick {
+    gap: 0.42em;
+    padding-right: 0.4em;
+  }
+  .car-name {
+    max-width: 30vw;
+  }
+  body[data-mode="solo"] .car-name {
+    max-width: 47vw;
+  }
+  .result-car {
+    display: none;
+  }
+  :where(body[data-ai="true"]) .results strong {
+    font-size: 13px;
+  }
+  .place {
+    font-size: 14px;
+  }
+  body[data-ai="true"] .results td,
+  body[data-ai="true"] .results th {
+    padding-block: 7px;
+  }
+}
+@media (max-width: 495px) {
+  .identity .modes {
+    gap: 0;
+  }
+  body[data-status="grid"] .brand {
+    display: none;
+  }
+  .modes button {
+    font-size: 10.5px;
+    padding: 0 5px;
+  }
+  body[data-status="grid"] #setup {
+    font-size: 11px;
+    gap: 3px;
+    padding-inline: 2px;
+  }
+  body[data-status="grid"] #setup .more {
+    width: 11px;
+    margin-left: -3px;
+  }
+  body[data-status="grid"] .car-pick {
+    font-size: 10.5px;
+    height: 30px;
+  }
+  .car-name {
+    max-width: 31vw;
+  }
+  #order {
+    display: none;
+  }
+  .place {
+    width: 1.31em;
+  }
+  .results td small {
+    font-size: 12px;
+  }
+}
+@media (max-width: 370px) {
+  body[data-status="grid"] #setup i,
+  body[data-status="grid"] #setup span:nth-of-type(2) {
+    display: none;
+  }
+  .car-name {
+    max-width: 29vw;
+  }
+}
+@media (any-pointer: coarse), (max-width: 740px) {
+  body[data-mode="solo"] .player .keys {
+    width: calc(100% - var(--space) * 2);
+  }
+  body[data-mode="solo"] #map {
+    top: auto;
+    bottom: calc(var(--bottom) + min(11.2vh, 65px) + 12px);
+    width: clamp(82px, 14vw, 162px);
+  }
+}
+@media (orientation: portrait) and (max-width: 860px), (orientation: portrait) and (any-pointer: coarse) {
+  body[data-mode="solo"] .top-info {
+    flex-direction: row;
+    align-items: center;
+  }
+  body[data-mode="solo"] .position {
+    top: calc(var(--info-top) + var(--info-height) + 7px);
+  }
+  body[data-mode="solo"] #map {
+    width: 24vw;
+    bottom: 23%;
+  }
+  body[data-mode="solo"] .turn {
+    top: 18%;
+  }
+  body[data-mode="solo"] #ai-settings {
+    font-size: 11px;
+  }
+  body[data-mode="duel"][data-status="grid"] .clock {
+    display: none;
+  }
+}
+@media (max-height: 620px) {
+  .modes button {
+    height: 24px;
+    font-size: 12px;
+  }
+  #order {
+    top: calc(var(--info-top) + var(--info-height) + 36px);
+    font-size: 11px;
+    width: 119px;
+    gap: 2px;
+  }
+  #order div {
+    height: 2em;
+    gap: 4px;
+  }
+  dialog[data-mode="garage"] {
+    padding: 13px 18px;
+  }
+  .garage-title {
+    margin-bottom: 8px;
+  }
+  .garage-title h2 {
+    font-size: 19px;
+  }
+  .garage-title strong {
+    font-size: 16px;
+  }
+  dialog[data-mode="garage"] .close {
+    right: 13px;
+    top: 9px;
+  }
+  .workshop {
+    grid-template-columns: 143px 1fr;
+    gap: 12px;
+  }
+  .exhibition {
+    height: clamp(199px, 100dvh - 135px, 340px);
+  }
+  .models {
+    gap: 4px;
+  }
+  .models label {
+    min-height: 35px;
+    gap: 1px;
+    padding: 2px 8px;
+  }
+  .models label small {
+    font-size: 10px;
+  }
+  .models label strong {
+    font-size: 13px;
+  }
+  :where(.models label) svg {
+    height: 14px;
+    right: 6px;
+    top: 6px;
+  }
+  #vehicle-info {
+    left: 12px;
+    top: 8px;
+  }
+  #vehicle-info h3 {
+    font-size: 17px;
+  }
+  #vehicle-info p:first-of-type {
+    margin-top: 2px;
+    font-size: 11px;
+  }
+  #studio {
+    inset: 27px 0 7px;
+  }
+  .drag-hint {
+    font-size: 10px;
+    right: 9px;
+    bottom: 6px;
+  }
+  #garage-options footer {
+    margin-top: 11px;
+    gap: 16px;
+  }
+  #performance {
+    gap: 5px 13px;
+  }
+  #performance span {
+    font-size: 11px;
+  }
+  #performance i {
+    height: 5px;
+  }
+  dialog[data-mode="setup"] {
+    padding-block: 16px;
+  }
+  dialog[data-mode="setup"] fieldset {
+    margin-top: 9px;
+  }
+  dialog[data-mode="setup"] legend {
+    margin-bottom: 5px;
+  }
+}
+@media (max-width: 660px) and (orientation: portrait) {
+  dialog[data-mode="garage"] {
+    padding: 18px 13px;
+  }
+  .garage-title {
+    margin-bottom: 15px;
+  }
+  .garage-title h2 {
+    font-size: 20px;
+  }
+  .garage-title strong {
+    font-size: 16px;
+  }
+  dialog[data-mode="garage"] .close {
+    top: 12px;
+    right: 10px;
+  }
+  .workshop {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 14px;
+  }
+  .exhibition {
+    height: clamp(199px, 63vw, 310px);
+  }
+  #vehicle-info {
+    left: 13px;
+    top: 11px;
+  }
+  #vehicle-info h3 {
+    font-size: clamp(16px, 4.45vw, 22px);
+  }
+  #vehicle-info p:first-of-type {
+    font-size: 11px;
+    margin-top: 2px;
+  }
+  #studio {
+    inset: 36px 0 11px;
+  }
+  .drag-hint {
+    right: 11px;
+    bottom: 5px;
+    font-size: 10px;
+  }
+  .models {
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 6px;
+  }
+  .models label {
+    min-height: 53px;
+    gap: 4px;
+    padding: 4px 0;
+    align-items: center;
+  }
+  .models label strong {
+    font-size: 12px;
+  }
+  .models label small {
+    font-size: 10px;
+    letter-spacing: -0.02em;
+  }
+  :where(.models label:has(:checked)) svg {
+    display: none;
+  }
+  #performance {
+    width: 100%;
+    gap: 7px 16px;
+  }
+  #performance div {
+    gap: 7px;
+  }
+  #performance span {
+    font-size: 12px;
+  }
+  #garage-options footer {
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 14px;
+  }
+  #garage-options .action {
+    width: 90%;
+    height: 40px;
+  }
+}
+@media (max-height: 446px) {
+  #order {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 554px) and (min-width: 510px) {
+  dialog[data-mode="setup"] {
+    padding: 12px 17px;
+    width: min(739px, 96vw);
+  }
+  dialog[data-mode="setup"] h2 {
+    font-size: 19px;
+  }
+  dialog[data-mode="setup"] .close {
+    right: 10px;
+    top: 7px;
+  }
+  #options {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 18px;
+  }
+  dialog[data-mode="setup"] fieldset {
+    margin-top: 7px;
+  }
+  dialog[data-mode="setup"] legend {
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+  #options fieldset:first-child {
+    grid-row: 1 / 4;
+  }
+  .layouts {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 36% 1fr;
+    gap: 2px 7px;
+    padding: 4px 8px;
+    height: clamp(46px, 15vh, 67px);
+  }
+  .layout svg {
+    grid-row: 1 / 3;
+    width: 100%;
+    height: clamp(30px, 12vh, 52px);
+  }
+  .layout strong {
+    font-size: 12px;
+    align-self: end;
+  }
+  .layout span {
+    font-size: 11px;
+    align-self: start;
+  }
+  .choices {
+    gap: 6px;
+  }
+  .choices label {
+    font-size: 13px;
+    height: clamp(31px, 9.5vh, 45px);
+  }
+  #options footer {
+    grid-column: 1 / -1;
+    margin-top: 12px;
+  }
+}
+@media (orientation: landscape) and (max-height: 355px) {
+  .exhibition {
+    height: 180px;
+  }
+  #studio {
+    inset: 33px 0 12px;
+  }
+  .models label {
+    min-height: 31px;
+  }
+  #garage-options footer {
+    margin-top: 9px;
+  }
+  .drag-hint {
+    display: none;
+  }
+}
+body[data-mode="duel"] .car-pick {
+  max-width: 100%;
+}
+@media (max-width: 355px) {
+  body[data-status="grid"] .car-pick {
+    font-size: 9.5px;
+  }
+}
+@media (orientation: landscape) and (max-width: 545px) {
+  body[data-mode="duel"] .turn {
+    top: calc(var(--info-top) + var(--info-height) + 43px);
+  }
+}
+
+#options fieldset:disabled {
+  opacity: 0.46;
+  pointer-events: none;
+}
+.duel-field {
+  color: var(--yellow);
+}
+@media (max-width: 1199px) {
+  .duel-field {
+    display: none;
+  }
+}

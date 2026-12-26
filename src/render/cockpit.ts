@@ -1,0 +1,143 @@
+import * as THREE from 'three'
+import { clamp } from '../game/circuit.ts'
+import type { Car, Race } from '../game/race.ts'
+import type { Model } from '../game/vehicles.ts'
+import { closedCabin } from './dashboard.ts'
+import { castCarShadows } from './finish.ts'
+import { openCabin } from './formula-seat.ts'
+import { disposeGroup, type XYZ } from './graphics.ts'
+import { instruments } from './instruments.ts'
+import { steering } from './steering.ts'
+import { trim } from './trim.ts'
+
+// Driver eye points in metres in each car's coordinate system, +Z to the rear.
+const eye: Record<Model, XYZ> = {
+  m4: [-0.34, 1.114, 0.394],
+  amg: [-0.343, 1.041, 0.522],
+  huracan: [-0.33, 0.963, 0.217],
+  gt3r: [-0.32, 1.067, 0.213],
+  formula: [0, 0.858, 0.368],
+}
+const horizon = 0.406
+function project(camera: THREE.PerspectiveCamera, aspect: number, focal: number) {
+  camera.aspect = aspect
+  camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.5 / focal))
+  camera.updateProjectionMatrix()
+  camera.projectionMatrix.elements[9] = 2 * horizon - 1
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+}
+
+export function cockpit(id: number, model: Model, environment: THREE.Texture) {
+  const seat = eye[model]
+  const gt = model !== 'formula'
+  // A separate depth buffer keeps the steering wheel close and sharp without
+  // sacrificing depth precision at the far end of the circuit.
+  const room = new THREE.Scene()
+  const lens = new THREE.PerspectiveCamera(60, 1, 0.018, 5)
+  const sun = new THREE.DirectionalLight(0xfff6e7, gt ? 2.5 : 2.55)
+  const fill = new THREE.DirectionalLight(0xddefff, 0.72)
+  fill.position.set(-2, 3, 1)
+  room.add(new THREE.HemisphereLight(0xe1edff, 0x786353, gt ? 0.63 : 1.12), sun, fill)
+  room.environment = environment
+  const hands = new THREE.Group()
+  const cabin = new THREE.Group()
+  room.add(cabin)
+  const materials = trim(id, model)
+  const mirror = new THREE.WebGLRenderTarget(512, 144, { depthBuffer: true, generateMipmaps: false })
+  const rear = new THREE.PerspectiveCamera(31, 512 / 144, 0.08, 260)
+  const frame = gt
+    ? closedCabin(cabin, materials, model, seat, mirror.texture)
+    : openCabin(cabin, materials, id, mirror.texture)
+  cabin.add(hands)
+  const steer = steering(hands, materials, model)
+  const display = instruments(hands, materials, model)
+  castCarShadows(cabin)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(768, 768)
+  sun.shadow.bias = -0.000065
+  sun.shadow.normalBias = 0.0024
+  sun.shadow.radius = 2.8
+  Object.assign(sun.shadow.camera, {
+    left: -1.38,
+    right: 1.38,
+    bottom: -1.69,
+    top: 1.39,
+    near: 6,
+    far: 14,
+  })
+  sun.shadow.camera.updateProjectionMatrix()
+
+  const placement = { x: 0, y: 0.12, width: 0.31 }
+  function align(anchor: HTMLElement) {
+    last = -Infinity
+    const container = anchor.offsetParent as HTMLElement | null
+    if (!container?.offsetHeight) return
+    // Resolve the available gap only on a layout change, not every frame.
+    const h = container.offsetHeight
+    placement.x = (anchor.offsetLeft + 0.5 * (anchor.offsetWidth - container.offsetWidth)) / h
+    placement.y = (anchor.offsetTop + 0.5 * anchor.offsetHeight) / h
+    placement.width = anchor.offsetWidth / h
+  }
+
+  function update(
+    cam: THREE.PerspectiveCamera,
+    car: Car,
+    race: Race,
+    root: THREE.Group,
+    aspect: number,
+    motion: number,
+    shake: number,
+  ) {
+    const speed = clamp(Math.abs(car.speed) / 82, 0, 1)
+    const lateral = clamp(car.lateral * 0.00097, -0.021, 0.021) * motion
+    const tilt = clamp(car.accel * 0.00073, -0.012, 0.008) * motion
+    const yaw = root.rotation.y
+    const glance = clamp(car.yawRate * 0.079, -0.069, 0.069) * speed * motion
+    const bob = shake * 0.006
+    const f = clamp(aspect * 0.84, Math.min(aspect * 1.37, 0.485), 0.864) * (1 - speed * 0.056 * motion)
+    project(cam, aspect, f)
+    cam.position
+      .set(seat[0] - lateral, seat[1] + bob, seat[2] + tilt)
+      .applyQuaternion(root.quaternion)
+      .add(root.position)
+    cam.rotation.set(tilt * 0.86, yaw - glance, lateral * 0.48 + bob * 0.56, 'YXZ')
+    // The rear feed is a second actual track render from the tail of this car.
+    rear.position
+      .set(0, gt ? 1.08 : 0.88, car.spec.length * 0.48)
+      .applyQuaternion(root.quaternion)
+      .add(root.position)
+    rear.rotation.set(-0.07, yaw + Math.PI, 0, 'YXZ')
+
+    project(lens, aspect, 0.86)
+    lens.rotation.set(-tilt * 0.54, -glance, -0.54 * lateral, 'YXZ')
+    lens.position.set(-lateral * 0.5, -bob, tilt * 0.55)
+    sun.position.set(-5, 8, 3).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -yaw)
+    room.environmentRotation.y = -yaw
+    const scale = Math.min(1, aspect / 0.85)
+    hands.scale.set(scale, scale, 1)
+    hands.position.y = -0.174 * (1 - scale)
+    steer(car.rack)
+    display.update(car, race)
+    frame(aspect, car, placement)
+  }
+  let last = -Infinity
+  function reflect(renderer: THREE.WebGLRenderer, scene: THREE.Scene, elapsed: number) {
+    if (elapsed >= last && elapsed - last < 1 / 30 - 0.0001) return
+    renderer.setRenderTarget(mirror)
+    renderer.render(scene, rear)
+    renderer.setRenderTarget(null)
+    last = elapsed
+  }
+  function draw(renderer: THREE.WebGLRenderer) {
+    renderer.autoClear = false
+    renderer.clearDepth()
+    renderer.render(room, lens)
+    renderer.autoClear = true
+  }
+  function dispose() {
+    sun.shadow.dispose()
+    mirror.dispose()
+    disposeGroup(cabin)
+  }
+  return { model, update, reflect, draw, dispose, align }
+}

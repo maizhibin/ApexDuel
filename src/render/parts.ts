@@ -1,0 +1,378 @@
+import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { teams, type Vehicle } from '../game/vehicles.ts'
+import { paintTexture, seeded, type XYZ } from './graphics.ts'
+
+type Standard = THREE.MeshStandardMaterialParameters
+export type Material = THREE.Material
+type Section = [z: number, center: number, halfWidth: number, bottom: number, top: number]
+const tau = 2 * Math.PI
+export const standard = (color: string, params: Standard = {}) =>
+  new THREE.MeshStandardMaterial({ color, ...params })
+
+export function attach<G extends THREE.BufferGeometry>(
+  group: THREE.Group,
+  geometry: G,
+  material: Material,
+  p: XYZ,
+) {
+  const mesh = new THREE.Mesh(geometry, material)
+  mesh.position.set(...p)
+  group.add(mesh)
+  return mesh
+}
+
+export function box(group: THREE.Group, m: Material, center: XYZ, size: XYZ, rounding = 0) {
+  const g = rounding > 0 ? new RoundedBoxGeometry(...size, 2, rounding) : new THREE.BoxGeometry(...size)
+  return attach(group, g, m, center)
+}
+
+export function body(group: THREE.Group, m: Material, sections: Section[], round = 0.67) {
+  const pos: number[] = [],
+    uv: number[] = [],
+    idx: number[] = []
+  const steps = 28
+  const power = (x: number) => Math.sign(x) * Math.abs(x) ** round
+  for (let i = 0; i < sections.length; i++) {
+    const [z, x, r, y, h] = sections[i]
+    for (let j = 0; j < steps; j++) {
+      const a = (tau * j) / steps
+      pos.push(x + power(Math.cos(a)) * r, y + ((power(Math.sin(a)) + 1) * (h - y)) / 2, z)
+      uv.push(j / steps, i / (sections.length - 1))
+      if (i > 0) {
+        const a = (i - 1) * steps + j,
+          b = (i - 1) * steps + ((j + 1) % steps)
+        idx.push(a, b, a + steps, b, b + steps, a + steps)
+      }
+    }
+  }
+  const last = (sections.length - 1) * steps
+  for (let i = 1; i < steps - 1; i++) idx.push(0, i + 1, i, last, last + i, last + i + 1)
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return attach(group, g, m, [0, 0, 0])
+}
+
+export function rod(parent: THREE.Group, m: Material, a: XYZ, b: XYZ, width: number, endWidth = width) {
+  const start = new THREE.Vector3(...a)
+  const end = new THREE.Vector3(...b)
+  const d = end.clone().sub(start)
+  const center = start.lerp(end, 0.5)
+  const part = attach(
+    parent,
+    new THREE.CylinderGeometry(endWidth, width, d.length(), 20),
+    m,
+    center.toArray(),
+  )
+  part.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())
+  return part
+}
+
+export function combine(group: THREE.Group) {
+  const parts = new Map<THREE.Material, THREE.BufferGeometry[]>()
+  for (const m of [...group.children]) {
+    if (!(m instanceof THREE.Mesh)) continue
+    m.updateMatrix()
+    const items = parts.get(m.material) ?? []
+    const g: THREE.BufferGeometry = m.geometry
+    g.applyMatrix4(m.matrix)
+    items.push(g)
+    parts.set(m.material, items)
+    group.remove(m)
+  }
+  for (const [material, geometries] of parts) {
+    // Keep shared vertices on the body panels, tyres and instruments. Only
+    // mixed batches need indices added to the unindexed (flat-shaded) parts.
+    if (geometries.length === 1) {
+      group.add(new THREE.Mesh(geometries[0], material))
+      continue
+    }
+    if (geometries.some((g) => g.index)) {
+      for (const g of geometries) {
+        if (!g.index) g.setIndex(Array.from({ length: g.getAttribute('position').count }, (_, i) => i))
+      }
+    }
+    group.add(new THREE.Mesh(mergeGeometries(geometries), material))
+    for (const g of geometries) g.dispose()
+  }
+}
+
+function rubberGrain() {
+  const rand = seeded(426)
+  return paintTexture(256, 1024, (ctx) => {
+    const g = ctx.createLinearGradient(0, 0, 256, 0)
+    for (const [x, color] of [
+      [0, '#191a1f'],
+      [0.135, '#25252a'],
+      [0.18, '#414249'],
+      [0.23, '#282a30'],
+      [0.33, '#303339'],
+      [0.53, '#313238'],
+      [0.76, '#2a2b30'],
+      [0.82, '#404248'],
+      [0.87, '#27292d'],
+      [1, '#15161c'],
+    ] as const)
+      g.addColorStop(x, color)
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 256, 1024)
+    for (let i = 0; i < 1250; i++) {
+      ctx.fillStyle = rand() < 0.6 ? '#05030b0c' : '#edecf208'
+      ctx.fillRect(256 * rand(), 1024 * rand(), rand() * 1.3, rand() * 184)
+    }
+    for (const x of [53, 65, 91, 168, 195, 209]) {
+      ctx.fillStyle = '#0003'
+      ctx.fillRect(x, 0, 1.5, 1024)
+    }
+    const px = ctx.getImageData(0, 0, 256, 1024)
+    for (let i = 0; i < px.data.length; i += 4) {
+      const v = (rand() + rand() - 1) * 11
+      px.data[i] += v
+      px.data[i + 1] += v
+      px.data[i + 2] += v
+    }
+    ctx.putImageData(px, 0, 0)
+  })
+}
+
+// All cars use the same slicks. Cloning the texture shares the immutable
+// canvas source but still lets each car release its own texture on removal.
+let grain: THREE.CanvasTexture | undefined
+function tyreRubber() {
+  grain ??= rubberGrain()
+  return standard('#fff', {
+    map: grain.clone(),
+    roughness: 0.68,
+    metalness: 0.03,
+    envMapIntensity: 0.28,
+  })
+}
+
+function makeTyre(r: number, w: number) {
+  const rings = [
+    [-0.48, 0.58, 0],
+    [-0.5, 0.73, 0.06],
+    [-0.497, 0.88, 0.13],
+    [-0.47, 0.957, 0.16],
+    [-0.428, 0.985, 0.19],
+    [-0.365, 0.996, 0.219],
+    [0, 1, 0.5],
+    [0.365, 0.996, 0.781],
+    [0.428, 0.985, 0.81],
+    [0.47, 0.957, 0.84],
+    [0.497, 0.88, 0.87],
+    [0.5, 0.73, 0.94],
+    [0.48, 0.58, 1],
+  ]
+  const positions: number[] = [],
+    uv: number[] = [],
+    indices: number[] = []
+  const n = 56
+  for (let i = 0; i <= n; i++) {
+    const a = (tau * i) / n
+    for (const [j, [x, h, u]] of rings.entries()) {
+      positions.push(w * x, r * h * Math.cos(a), r * h * Math.sin(a))
+      uv.push(u, i / n)
+      const k = i * rings.length + j
+      if (i > 0 && j > 0)
+        indices.push(k - rings.length - 1, k - 1, k, k - rings.length - 1, k, k - rings.length)
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setIndex(indices)
+  g.computeVertexNormals()
+  return g
+}
+
+export function wheel(side: number, front: boolean, mat: ReturnType<typeof paints>, spec?: Vehicle) {
+  const w = spec ? (front ? 0.319 : 0.335) : front ? 0.353 : 0.46,
+    r = spec ? 0.341 : front ? 0.356 : 0.382
+  const group = new THREE.Group()
+  group.position.set(
+    side * (spec ? spec.width * 0.5 - w * 0.5 - 0.02 : front ? 0.863 : 0.833),
+    r,
+    spec ? (front ? -spec.front : spec.rear) : front ? -1.55 : 1.64,
+  )
+  attach(group, makeTyre(r, w), mat.rubber, [0, 0, 0])
+  rod(group, mat.wheel, [-w * 0.32, 0, 0], [w * 0.32, 0, 0], 0.615 * r)
+  const hub = side * w * 0.5
+  const discRadius = r * 0.535
+  rod(group, mat.rotor, [side * w * 0.34, 0, 0], [side * w * 0.413, 0, 0], discRadius)
+  rod(group, mat.wheel, [0, 0, 0], [hub + side * 0.018, 0, 0], 0.076)
+  rod(group, mat.metal, [hub, 0, 0], [hub + side * 0.03, 0, 0], 0.048)
+  rod(group, mat.gilt, [hub, 0, 0], [hub + side * 0.035, 0, 0], 0.035)
+  for (let n = 0; n < 10; n++) {
+    const a = (n * tau) / 10
+    const spoke = box(
+      group,
+      mat.wheel,
+      [hub, Math.cos(a) * 0.131, Math.sin(a) * 0.131],
+      [0.023, 0.181, 0.02],
+    )
+    spoke.rotation.x = a + 0.093
+    if (spec) {
+      const fork = box(
+        group,
+        mat.metal,
+        [hub + side * 0.012, Math.cos(a - 0.13) * 0.139, Math.sin(a - 0.13) * 0.139],
+        [0.012, 0.162, 0.014],
+      )
+      fork.rotation.x = a - 0.255
+      const spokeEdge = box(
+        group,
+        mat.metal,
+        [hub + side * 0.012, Math.cos(a) * 0.145, Math.sin(a) * 0.145],
+        [0.011, 0.16, 0.01],
+      )
+      spokeEdge.rotation.x = spoke.rotation.x
+      for (const phase of [0, 0.22, 0.435]) {
+        const hole = box(
+          group,
+          mat.black,
+          [side * w * 0.42, Math.cos(a + phase) * 0.158, Math.sin(a + phase) * 0.158],
+          [0.007, 0.011, 0.011],
+        )
+        hole.rotation.x = a + phase
+      }
+    }
+  }
+  for (const s of [-1, 1]) {
+    const ring = (radius: number, thickness: number, position: number, m: Material) => {
+      const part = attach(group, new THREE.TorusGeometry(r * radius, thickness, 6, 56), m, [
+        w * s * position,
+        0,
+        0,
+      ])
+      part.rotation.y = Math.PI / 2
+    }
+    ring(0.61, spec ? 0.022 : 0.013, 0.497, mat.wheel)
+    ring(0.68, 0.005, 0.5, spec ? mat.metal : mat.gilt)
+    ring(0.898, 0.004, 0.493, spec ? mat.black : mat.gilt)
+  }
+  const label = attach(group, new THREE.RingGeometry(r * 0.683, r * 0.952, 64), mat.tyreLetter, [
+    side * w * 0.504,
+    0,
+    0,
+  ])
+  label.rotation.y = (side * Math.PI) / 2
+  combine(group)
+  return group
+}
+
+export function paints(id: number) {
+  const { paint: base, accent: bright, name: team, shade } = teams[id]
+  const lacquer = (color: string) =>
+    new THREE.MeshPhysicalMaterial({
+      color,
+      roughness: 0.265,
+      metalness: 0.51,
+      envMapIntensity: 0.7,
+      clearcoat: 0.93,
+      clearcoatRoughness: 0.096,
+    })
+  const wing = paintTexture(1024, 142, (ctx) => {
+    ctx.fillStyle = base
+    ctx.fillRect(0, 0, 1024, 142)
+    ctx.save()
+    ctx.transform(1, 0, -0.46, 1, 0, 0)
+    ctx.fillStyle = '#101421'
+    ctx.fillRect(0, 0, 172, 142)
+    ctx.fillRect(918, 0, 172, 142)
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i === 1 ? '#ffffff' : bright
+      ctx.fillRect(143 + i * 36, 0, 20, 142)
+      ctx.fillRect(842 + i * 36, 0, 20, 142)
+    }
+    ctx.restore()
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#ffffff'
+    ctx.font = 'italic 900 125px Barlow, sans-serif'
+    ctx.letterSpacing = '16px'
+    ctx.fillText(team, 516, 109, 576)
+  })
+  const tyreLetter = paintTexture(512, 512, (ctx) => {
+    ctx.translate(256, 256)
+    ctx.fillStyle = '#ffd526'
+    ctx.textAlign = 'center'
+    ctx.font = 'italic 900 35px Barlow, sans-serif'
+    for (let i = 0; i < 2; i++) {
+      for (const [index, char] of [...'VECTOR'].entries()) {
+        ctx.save()
+        ctx.rotate((index - 2.5) * 0.135)
+        ctx.fillText(char, 0, -188)
+        ctx.restore()
+      }
+      ctx.rotate(Math.PI)
+    }
+  })
+  const number = paintTexture(256, 256, (ctx) => {
+    ctx.font = 'italic 900 165px Barlow, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#fff'
+    ctx.fillText(String(id + 1).padStart(2, '0'), 128, 185, 244)
+  })
+  return {
+    paint: lacquer(base),
+    accent: lacquer(bright),
+    shade: lacquer(shade),
+    white: standard('#ffffff', { roughness: 0.24, metalness: 0.14 }),
+    carbon: standard('#161820', { roughness: 0.33, metalness: 0.49, envMapIntensity: 0.53 }),
+    black: standard('#05070a', { roughness: 0.76, envMapIntensity: 0.065 }),
+    metal: standard('#949ba4', { roughness: 0.25, metalness: 0.83 }),
+    wheel: standard('#43454c', { roughness: 0.3, metalness: 0.81 }),
+    rotor: standard('#929299', { roughness: 0.57, metalness: 0.68 }),
+    rubber: tyreRubber(),
+    gilt: standard('#ffd229', { roughness: 0.42, metalness: 0.23 }),
+    glass: standard('#203447', { roughness: 0.14, metalness: 0.88, envMapIntensity: 1.64 }),
+    wing: new THREE.MeshBasicMaterial({ map: wing }),
+    number: new THREE.MeshBasicMaterial({ map: number, transparent: true, depthWrite: false }),
+    tyreLetter: new THREE.MeshBasicMaterial({ map: tyreLetter, transparent: true, depthWrite: false }),
+  }
+}
+export type Paints = ReturnType<typeof paints>
+
+export function carShadow(spec?: Vehicle) {
+  const map = paintTexture(512, 768, (ctx) => {
+    ctx.scale(512 / 5, 768 / 7.5)
+    ctx.translate(2.5, 3.75)
+    function shape(
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      blur: number,
+      opacity: number,
+      round: number,
+    ) {
+      ctx.fillStyle = `rgba(8,11,20,${opacity})`
+      ctx.filter = `blur(${blur}px)`
+      ctx.beginPath()
+      ctx.roundRect(x - w / 2, y - h / 2, w, h, round)
+      ctx.fill()
+    }
+    shape(0.13, -0.11, 2.04, spec?.length ?? 5.02, 7, 0.29, 0.28)
+    shape(0.14, 1.91, 1.575, 0.73, 5, 0.27, 0.035)
+    shape(-0.015, 0, 1.945, (spec?.length ?? 5.02) * 0.988, 12, 0.75, 0.39)
+    shape(0, 0.63, 1.14, 3.39, 5, 0.78, 0.13)
+    for (const side of [-1, 1]) {
+      for (const z of spec ? [-spec.front, spec.rear] : [-1.55, 1.64]) {
+        shape(side * 0.848, z, 0.52, 0.86, 4, 0.83, 0.15)
+        shape(side * 0.848, z, 0.448, 0.43, 4, 0.965, 0.12)
+      }
+    }
+  })
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(5, 7.5),
+    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+  )
+  shadow.rotation.x = -Math.PI / 2
+  shadow.position.y = 0.042
+  shadow.renderOrder = 1
+  return shadow
+}

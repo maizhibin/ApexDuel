@@ -1,0 +1,169 @@
+import { asphaltEdge, type Circuit, clamp, mix, wrap } from './circuit.ts'
+import type { Car } from './race.ts'
+import { brakeForce, speedInBend, tyreGrip, type Vehicle } from './vehicles.ts'
+
+// Fit the entire lap at once. A turn's exit is also the next turn's approach.
+// Vary lateral offsets at 7 m knots, leaving room for the body and a correction.
+function fitLine(circuit: Circuit) {
+  const n = Math.round(circuit.length / 7)
+  const h = circuit.length / n
+  const edge = asphaltEdge - 3.15
+  const knots = Array.from({ length: n }, (_, i) => circuit.at(h * i))
+  const bend = knots.map(({ x, z, tx, tz }, i) => {
+    const a = knots[wrap(i - 1, n)]
+    const b = knots[(i + 1) % n]
+    return (a.z - 2 * z + b.z) * tx - (a.x - 2 * x + b.x) * tz
+  })
+  // Minimise squared curvature using a linearised normal displacement:
+  // k + offset'' + k² * offset. Dampen the radius term to favour a shorter
+  // line through long corners. A weak centre bias keeps long straights tidy.
+  const center = bend.map((b) => -2 + 0.55 * (b / h) ** 2)
+  const penalty = 1.4e-9 * h ** 4
+  const offsets = new Float64Array(n)
+  const guess = new Float64Array(n)
+  const residual = new Float64Array(n)
+  function difference(v: Float64Array, i: number) {
+    return v[i ? i - 1 : n - 1] + center[i] * v[i] + v[i + 1 === n ? 0 : i + 1]
+  }
+  // Projected gradient with momentum. The squared second difference has
+  // spectral norm at most 16. Only run this solve once per circuit.
+  for (let pass = 0; pass < 520; pass++) {
+    for (let i = 0; i < n; i++) residual[i] = bend[i] + difference(guess, i)
+    for (let i = 0; i < n; i++) {
+      const delta = (difference(residual, i) + penalty * guess[i]) / (16 + penalty)
+      const value = clamp(guess[i] - delta, -edge, edge)
+      guess[i] = value + (pass / (pass + 3)) * (value - offsets[i])
+      offsets[i] = value
+    }
+  }
+  // Periodic cubic B-spline. Its positive weights preserve the track bounds.
+  return circuit.samples.map((_, index) => {
+    const u = (index * circuit.step) / h
+    const i = Math.floor(u)
+    const t = u - i
+    const offset =
+      ((1 - t) ** 3 * offsets[wrap(i - 1, n)] +
+        (4 - 6 * t ** 2 + 3 * t ** 3) * offsets[i] +
+        (4 - 6 * (1 - t) ** 2 + 3 * (1 - t) ** 3) * offsets[(i + 1) % n] +
+        t ** 3 * offsets[(i + 2) % n]) /
+      6
+    const { x, z } = circuit.at(index * circuit.step, offset)
+    return { x, z, offset }
+  })
+}
+
+function describeLine(circuit: Circuit) {
+  const path = fitLine(circuit)
+  const n = path.length
+  return path.map(({ x, z, offset }, i) => {
+    // Signed circumcircle curvature of the actual line, across a 24 m chord.
+    const a = path[wrap(i - 12, n)]
+    const b = path[(i + 12) % n]
+    const dx = b.x - a.x
+    const dz = b.z - a.z
+    const chord = Math.hypot(dx, dz)
+    const bend =
+      (2 * ((x - a.x) * (b.z - z) - (z - a.z) * (b.x - x))) /
+      (chord * Math.hypot(x - a.x, z - a.z) * Math.hypot(b.x - x, b.z - z))
+    const next = path[(i + 1) % n]
+    // Allow for steering corrections or a slightly different lane through
+    // the bend. Average over the entry and exit to avoid a step in grip.
+    let road = 0
+    for (let j = -10; j <= 10; j++) road += circuit.samples[wrap(i + j, n)].bend
+    const k = Math.max(Math.abs(bend), Math.abs(road / 21))
+    return { x, z, offset, bend: k, ds: Math.hypot(next.x - x, next.z - z) }
+  })
+}
+type Line = ReturnType<typeof describeLine>
+
+// Reaction in seconds. A lift cue leaves more time and grip in reserve than
+// a brake cue. Neither changes the car's actual grip or steering.
+const margins = {
+  lift: { grip: 0.68, braking: 0.44, reaction: 0.68 },
+  brake: { grip: 0.85, braking: 0.78, reaction: 0.29 },
+}
+
+// Work backwards from each corner's sustainable speed. Split braking and
+// cornering across the same friction circle as the game's tyre model.
+function speedProfile(line: Line, step: number, spec: Vehicle, margin: typeof margins.lift) {
+  const n = line.length
+  // Leave headroom for slipstreaming. Reaching top speed on the straight
+  // alone is never a reason to brake.
+  const free = spec.top * 1.3
+  const limits = line.map(({ bend }) => speedInBend(spec, bend, margin.grip, free))
+  // Two passes carry the next braking zone over the lap seam.
+  for (let j = 2 * n - 1; j >= 0; j--) {
+    const i = j % n
+    const v2 = limits[(i + 1) % n] ** 2
+    const load = tyreGrip(spec, v2)
+    const side = v2 * line[i].bend
+    const available = Math.sqrt(Math.max(0, load * load - side * side))
+    const decel = margin.braking * Math.min(brakeForce(spec, v2), available)
+    limits[i] = Math.min(limits[i], Math.sqrt(v2 + 2 * decel * line[i].ds))
+  }
+  // Compare at the latest point reached during the driver's reaction.
+  // Propagate warnings earlier, without ever clearing one before corner exit.
+  return limits.map((speed, i) => {
+    const look = (margin.reaction * speed) / step
+    const ahead = Math.floor(look)
+    const later = mix(limits[(i + ahead) % n], limits[(i + ahead + 1) % n], look - ahead)
+    return Math.min(speed, later)
+  })
+}
+
+function build(circuit: Circuit) {
+  const path = describeLine(circuit)
+  const lastBend = circuit.samples.findLastIndex((p) => Math.abs(p.bend) > 0.001)
+  const profiles = new Map<Vehicle, { lift: number[]; brake: number[] }>()
+  function forCar(car: Pick<Car, 'distance' | 'speed' | 'spec'>, remaining = Infinity) {
+    let plan = profiles.get(car.spec)
+    if (!plan) {
+      plan = {
+        lift: speedProfile(path, circuit.step, car.spec, margins.lift),
+        brake: speedProfile(path, circuit.step, car.spec, margins.brake),
+      }
+      profiles.set(car.spec, plan)
+    }
+    const { lift, brake } = plan
+    const speed = Math.max(0, car.speed)
+    const cursor = wrap(car.distance, circuit.length) / circuit.step
+    const n = path.length
+    const finalLap = remaining <= circuit.length
+    // Blend over two arrow lengths, especially where a bend opens onto
+    // a straight. Don't warn about the next lap after the chequered flag.
+    function risk(index: number) {
+      let sum = 0
+      for (let j = index - 4; j <= index + 4; j++) {
+        if (finalLap && j > lastBend) continue
+        const i = wrap(j, n)
+        sum += clamp((speed - lift[i]) / Math.max(0.5, brake[i] - lift[i]), 0, 1)
+      }
+      return sum / 9
+    }
+    // The turn prompt reads the first visible arrows beyond the bonnet.
+    const near = cursor + 6 / circuit.step
+    const start = Math.floor(near)
+    const urgency = mix(risk(start), risk(start + 1), near - start)
+    return { cursor, risk, urgency }
+  }
+  return { path, forCar }
+}
+
+export type Cue = 'clear' | 'lift' | 'brake'
+
+// Hysteresis keeps the text steady when the driver feathers the throttle.
+export function turnCue(urgency: number, previous: Cue): Cue {
+  if (urgency >= (previous === 'brake' ? 0.65 : 0.78)) return 'brake'
+  if (urgency >= (previous === 'clear' ? 0.29 : 0.17)) return 'lift'
+  return 'clear'
+}
+
+const cache = new WeakMap<Circuit, ReturnType<typeof build>>()
+export function racingLine(circuit: Circuit) {
+  let line = cache.get(circuit)
+  if (!line) {
+    line = build(circuit)
+    cache.set(circuit, line)
+  }
+  return line
+}

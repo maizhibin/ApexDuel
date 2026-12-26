@@ -1,0 +1,326 @@
+import * as THREE from 'three'
+import {
+  asphaltEdge,
+  barrier,
+  type Circuit,
+  grid as gridDistance,
+  type Sample,
+} from '../game/circuit.ts'
+import { type Batch, batch, lit, paintTexture, solid, type XYZ } from './graphics.ts'
+import type { Surfaces } from './surfaces.ts'
+
+export function trackPoint(circuit: Circuit, distance: number, side: number, height = 0): XYZ {
+  const p = circuit.at(distance, side)
+  return [p.x, height, p.z]
+}
+export function place(pt: Sample, d: number, height = 0, forward = 0): XYZ {
+  return [pt.x - pt.tz * d + pt.tx * forward, height, pt.z + pt.tx * d + pt.tz * forward]
+}
+
+function gridPaint(b: Batch, mat: Surfaces) {
+  function line(x: number, s: number, w: number, depth: number, color = '#f7f7f4') {
+    b.quad(
+      [x, 0.019, -s],
+      [x + w, 0.019, -s],
+      [x + w, 0.019, -s - depth],
+      [x, 0.019, -s - depth],
+      color,
+      mat.paint,
+      0,
+      0,
+      w * 0.5,
+      depth * 0.5,
+    )
+  }
+  const half = asphaltEdge
+  b.quad(
+    [-half, 0.018, 0.85],
+    [half, 0.018, 0.85],
+    [half, 0.018, -0.85],
+    [-half, 0.018, -0.85],
+    '#ffffff',
+    mat.finish,
+    0,
+    0,
+    18,
+    2,
+  )
+  for (const s of [-1, 0.87]) line(-half, s, 2 * half, 0.12)
+  for (const side of [-1, 1]) {
+    const cx = side * 2.8
+    for (let i = 0; i < 11; i++) {
+      const s = gridDistance + 2.4 + (4 - i) * 10.8
+      line(cx - 1.54, s, 3.08, 0.14)
+      for (const x of [cx - 1.54, cx + 1.4]) {
+        line(x, s - 1.34, 0.14, 1.35)
+        line(x, s - 5.6, 0.14, 1.04)
+      }
+      if (i !== 4) line(cx - 0.83, s - 5.6, 1.66, 0.115, '#ffc426')
+    }
+    for (let i = 0; i < 6; i++) {
+      const s = 6.5 + i * 10.8
+      line(cx - 1.38, s, 2.76, 0.12)
+      for (const x of [cx - 1.38, cx + 1.26]) line(x, s - 1.12, 0.12, 1.12)
+    }
+  }
+  // The canopy shades the outside of the straight. Small gaps in the truss
+  // break the shadow along its edge and give a stationary reference at speed.
+  b.quad(
+    [-barrier, 0.078, 56],
+    [-5.12, 0.078, 56],
+    [-5.12, 0.078, -68],
+    [-barrier, 0.078, -68],
+    '#0d1730',
+    mat.shadow,
+  )
+  for (let s = -56; s < 67; s += 9) {
+    b.quad(
+      [-5.12, 0.078, -s],
+      [-4.65, 0.078, -s - 0.16],
+      [-4.65, 0.078, -s - 0.34],
+      [-5.12, 0.078, -s - 0.18],
+      '#0d1730',
+      mat.shadow,
+    )
+    b.quad(
+      [-4.73, 0.078, -s],
+      [-4.59, 0.078, -s],
+      [-4.59, 0.078, -s - 9],
+      [-4.73, 0.078, -s - 9],
+      '#0d1730',
+      mat.shadow,
+    )
+  }
+}
+
+function sideSigns() {
+  const chevron = solid(
+    paintTexture(128, 128, (ctx) => {
+      ctx.fillStyle = '#141921'
+      ctx.fillRect(0, 0, 128, 128)
+      ctx.fillStyle = '#ffcd16'
+      ctx.beginPath()
+      ctx.moveTo(13, 5)
+      ctx.lineTo(67, 5)
+      ctx.lineTo(115, 64)
+      ctx.lineTo(67, 123)
+      ctx.lineTo(13, 123)
+      ctx.lineTo(62, 64)
+      ctx.fill()
+    }),
+  )
+  const distances = [100, 50].map((n) =>
+    solid(
+      paintTexture(256, 160, (ctx) => {
+        ctx.fillStyle = '#141b26'
+        ctx.fillRect(0, 0, 256, 160)
+        ctx.fillStyle = '#fff'
+        ctx.fillRect(7, 7, 242, 146)
+        ctx.font = 'italic 900 121px Barlow, sans-serif'
+        ctx.fillStyle = '#151a23'
+        ctx.textAlign = 'center'
+        ctx.fillText(String(n), 126, 122, 222)
+      }),
+    ),
+  )
+  return { chevron, distances }
+}
+
+function sign(
+  b: Batch,
+  pt: Sample,
+  side: number,
+  width: number,
+  height: number,
+  mat: THREE.Material,
+  flip = false,
+) {
+  // Mount the board beyond the fence so it cannot clip a camera on the verge.
+  const x = (-pt.tz * width) / 2,
+    z = (pt.tx * width) / 2
+  const xOffset = side * (barrier + width / 2 + 0.23)
+  const pole = place(pt, xOffset, 1.13)
+  b.box(pole, 0.1, 1.55, 0.1, '#7a8699')
+  const start = place(pt, xOffset, 1.42, -0.08)
+  b.quad(
+    [start[0] - x, start[1], start[2] - z],
+    [start[0] + x, start[1], start[2] + z],
+    [start[0] + x, start[1] + height, start[2] + z],
+    [start[0] - x, start[1] + height, start[2] - z],
+    '#ffffff',
+    mat,
+    flip ? 1 : 0,
+    0,
+    flip ? 0 : 1,
+    1,
+  )
+}
+
+export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
+  const { chevron, distances } = sideSigns()
+  const grid = batch(mat.base)
+  gridPaint(grid, mat)
+  grid.addTo(parent)
+  const b = batch(mat.base)
+  const pieces = Math.round(circuit.length / 2.55)
+  const ds = circuit.length / pieces
+  const { length, at } = circuit
+  for (let i = 0; i < pieces; i++) {
+    const s = i * ds
+    const straight = s < 76 || s > length - 123
+    const start = at(s),
+      end = at(s + ds)
+    const v0 = s / 31.2
+    const v1 = (s + ds) / 31.2
+    b.quad(
+      place(start, -asphaltEdge),
+      place(start, asphaltEdge),
+      place(end, asphaltEdge),
+      place(end, -asphaltEdge),
+      '#ffffff',
+      mat.road,
+      0,
+      v0,
+      1,
+      v1,
+    )
+    for (const side of [-1, 1]) {
+      const p = (d: number, y = 0) => place(start, d * side, y)
+      const q = (d: number, y = 0) => place(end, d * side, y)
+      const edge = asphaltEdge
+      const w = barrier
+      const terrace = straight ? '#b6bbbf' : '#e1e5f1'
+      const stripe = i % 2 === 0 ? '#f22a32' : '#ffffff'
+      b.quad(
+        p(edge - 0.19, 0.011),
+        p(edge, 0.011),
+        q(edge, 0.011),
+        q(edge - 0.19, 0.011),
+        '#ffffff',
+        mat.paint,
+      )
+      b.quad(
+        p(edge, 0.009),
+        p(edge + 0.82, 0.072),
+        q(edge + 0.82, 0.072),
+        q(edge, 0.009),
+        stripe,
+        mat.paint,
+      )
+      b.quad(
+        p(edge + 0.82, 0.072),
+        p(edge + 0.93),
+        q(edge + 0.93),
+        q(edge + 0.82, 0.072),
+        lit(stripe, 0.65),
+      )
+      b.quad(p(edge + 0.93), p(edge + 1.23), q(edge + 1.23), q(edge + 0.93), '#058964', mat.paint)
+      b.quad(
+        p(edge + 1.23),
+        p(w + 0.1),
+        q(w + 0.1),
+        q(edge + 1.23),
+        terrace,
+        straight ? mat.gravel : mat.grass,
+        0,
+        s / 12,
+        0.28,
+        (s + ds) / 12,
+      )
+      const color = straight ? '#d9dce1' : i % 6 < 3 ? '#f4f4f5' : '#e9333e'
+      b.quad(
+        p(w),
+        q(w),
+        q(w, 1.05),
+        p(w, 1.05),
+        lit(color, 0.58),
+        mat.base,
+        0,
+        0,
+        1,
+        1,
+        lit(color, side < 0 ? 0.75 : 0.98),
+      )
+      b.quad(p(w, 1.05), q(w, 1.05), q(w + 0.38, 1.05), p(w + 0.38, 1.05), '#eaedf1')
+      b.quad(p(w), q(w), q(w + 0.38, 0), p(w + 0.38, 0), '#b3bfcd')
+      b.quad(p(w - 0.014, 1.03), q(w - 0.014, 1.03), q(w - 0.014, 1.1), p(w - 0.014, 1.1), '#717982')
+      b.quad(p(w - 0.014, 0.03), q(w - 0.014, 0.03), q(w - 0.014, 0.17), p(w - 0.014, 0.17), '#414450')
+      const highFence = straight || (Math.abs(start.bend) > 0.004 && Math.sign(start.bend) !== side)
+      const height = highFence ? 4.45 : 2.65
+      b.quad(
+        p(w + 0.16, 1.06),
+        q(w + 0.16, 1.06),
+        q(w + 0.16, height),
+        p(w + 0.16, height),
+        '#ffffff',
+        mat.fence,
+        i * 0.5,
+        0,
+        i * 0.5 + 0.5,
+        highFence ? 0.7 : 0.35,
+      )
+      b.quad(
+        p(w + 0.16, height),
+        q(w + 0.16, height),
+        q(w + 0.16, height + 0.064),
+        p(w + 0.16, height + 0.064),
+        '#495364',
+      )
+      if (i % 2 === 0) {
+        b.box(p(w + 0.2, (height + 1.03) * 0.5), 0.095, height - 1, 0.095, '#454e5a')
+        if (highFence) {
+          b.beam(p(w + 0.2, height), p(w - 0.41, height + 0.49), 0.075, '#484e5a')
+        }
+      }
+      if (highFence) {
+        b.quad(
+          p(w + 0.16, height),
+          q(w + 0.16, height),
+          q(w - 0.41, height + 0.49),
+          p(w - 0.41, height + 0.49),
+          '#ffffff',
+          mat.fence,
+          i * 0.5,
+          0,
+          i * 0.5 + 0.5,
+          0.16,
+        )
+        b.quad(
+          p(w - 0.41, height + 0.49),
+          q(w - 0.41, height + 0.49),
+          q(w - 0.41, height + 0.53),
+          p(w - 0.41, height + 0.53),
+          '#3a424b',
+        )
+      }
+      if (side < 0) {
+        b.quad(p(w, 0.009), q(w, 0.009), q(w - 1.02, 0.009), p(w - 1.02, 0.009), '#1a2236', mat.shadow)
+      }
+      if (!straight && side * start.bend < -0.005 && i % 4 === 0) {
+        sign(b, start, side, 1.58, 1.58, chevron, side === 1)
+      }
+    }
+    if (i % 28 === 27 || i === pieces - 1) b.addTo(parent)
+  }
+
+  for (let i = 1; i < circuit.samples.length; i++) {
+    const sample = circuit.samples[i]
+    if (Math.abs(sample.bend) > 0.004 && Math.abs(circuit.samples[i - 1].bend) <= 0.004) {
+      for (const [index, n] of [100, 50].entries()) {
+        if (Math.abs(at(i * circuit.step - n).bend) > 0.004) continue
+        const pt = at(i * circuit.step - n)
+        sign(b, pt, -Math.sign(sample.bend), 2.16, 1.35, distances[index])
+      }
+    }
+  }
+  b.addTo(parent)
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(2000, 2000),
+    new THREE.MeshBasicMaterial({ map: mat.grass.map }),
+  )
+  ground.rotation.x = -Math.PI / 2
+  ground.position.set(240, -0.06, 10)
+  const uv = ground.geometry.attributes.uv
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 70, uv.getY(i) * 70)
+  parent.add(ground)
+}

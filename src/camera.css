@@ -1,0 +1,296 @@
+.camera-switch {
+  pointer-events: auto;
+  margin-left: auto;
+  min-height: var(--info-height);
+  padding: 0 0.76em;
+  flex-shrink: 0;
+  gap: 0.53em;
+  border-radius: 4px;
+  background: #0c1121eb;
+  box-shadow: 0 0 0 1px #ffffff35 inset;
+  transform: skewX(-10deg);
+}
+.camera-switch > * {
+  transform: skewX(10deg);
+}
+.camera-switch svg {
+  width: 1.17em;
+  height: 1.17em;
+  color: var(--yellow);
+}
+.camera-switch span {
+  font-size: 0.8em;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.camera-switch b {
+  font-weight: inherit;
+}
+.camera-switch kbd {
+  font: 700 0.74em / 1 var(--display);
+  padding: 0.2em 0.36em;
+  color: #d7dfea;
+  border: 1px solid #ffffff60;
+  border-radius: 3px;
+}
+.camera-switch:hover {
+  box-shadow: 0 0 0 1.5px var(--yellow) inset;
+  background: #141d32;
+}
+body:not([data-status="grid"]) .camera-switch {
+  order: 3;
+  margin-left: 0.55em;
+}
+body:not([data-status="grid"]) .clock {
+  margin-left: auto;
+}
+body[data-status="grid"] .top-info .clock {
+  display: none;
+}
+body[data-mode="solo"][data-status="grid"] .camera-switch {
+  margin-right: 0.62em;
+}
+body:not([data-status="grid"]) .camera-switch b,
+body:not([data-status="grid"]) .camera-switch kbd {
+  display: none;
+}
+
+.player[data-view="cockpit"] {
+  background: linear-gradient(180deg, #05081155, transparent 18%);
+}
+.player[data-view="cockpit"] .speedo {
+  display: none;
+}
+.player[data-view="cockpit"] .feedback {
+  bottom: 2%;
+  padding: 0.32em 0.86em;
+}
+@media (max-width: 1200px) {
+  body[data-mode="duel"] .camera-switch span b {
+    display: none;
+  }
+}
+@media (max-width: 1010px), (any-pointer: coarse) {
+  .camera-switch kbd {
+    display: none;
+  }
+}
+@media (max-width: 860px), (any-pointer: coarse) {
+  .camera-switch {
+    padding: 0 0.57em;
+    gap: 0.34em;
+  }
+  .camera-switch b,
+  body[data-mode="duel"]:not([data-status="grid"]) .camera-switch span {
+    display: none;
+  }
+}
+@media (orientation: portrait) and (max-width: 860px), (orientation: portrait) and (any-pointer: coarse) {
+  body[data-mode="duel"] .top-info {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    column-gap: 0;
+  }
+  body[data-mode="duel"][data-status="grid"] .top-info {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  body[data-mode="duel"] .camera-switch {
+    margin-left: 0;
+  }
+  body[data-mode="duel"]:not([data-status="grid"]) .camera-switch {
+    position: absolute;
+    top: 0;
+    right: 0;
+    font-size: 0.95em;
+  }
+  body[data-mode="duel"] .clock {
+    margin-left: 0;
+    margin-right: 20%;
+  }
+  body[data-mode="solo"][data-status="grid"] .camera-switch {
+    margin-right: 0;
+  }
+}
+@media (max-width: 640px) {
+  body[data-mode="solo"] .camera-switch span,
+  body[data-mode="duel"][data-status="grid"] .camera-switch span {
+    display: none;
+  }
+}
+@media (orientation: portrait), (any-pointer: coarse), (max-width: 740px) {
+  .player[data-view="cockpit"] .feedback {
+    bottom: 34%;
+  }
+}
+
+/* Give the 3D rear camera and the HUD separate space in each viewport. */
+.player {
+  container-type: size;
+  --row-two: calc(var(--info-top) + var(--info-height) + 9px);
+}
+.mirror-space {
+  visibility: hidden;
+  position: absolute;
+  --rear-width: min(33cqw, 31cqh);
+  width: var(--rear-width);
+  aspect-ratio: 3.16;
+  top: var(--row-two);
+  left: calc(50% - var(--rear-width) / 2);
+}
+.player[data-view="cockpit"]:not([data-vehicle="formula"]) .turn {
+  top: max(18%, calc(var(--row-two) + min(10.5cqw, 10cqh) + 10px));
+}
+body[data-status="racing"] .player[data-view="cockpit"] .speedo {
+  transform: skewX(-8deg);
+  left: auto;
+  right: var(--space);
+  top: var(--row-two);
+  bottom: auto;
+  display: block;
+  width: fit-content;
+  padding: 0.34em 0.66em;
+  background: #0c1121d9;
+  font-size: clamp(10px, min(1.95cqw, 1.85cqh), 18px);
+  border-radius: 4px;
+  opacity: 0;
+  transition: opacity 0.125s;
+}
+body[data-status="racing"] .player[data-view="cockpit"].cornering .speedo {
+  opacity: 1;
+}
+.player[data-view="cockpit"] .readout {
+  padding: 0;
+  gap: 0.35em;
+  transform: skewX(8deg);
+}
+.player[data-view="cockpit"] .speed {
+  font-size: 1.77em;
+}
+.player[data-view="cockpit"] .unit {
+  font-size: 0.79em;
+}
+.player[data-view="cockpit"] .gear {
+  font-size: 1.38em;
+  border: 0;
+  margin-left: 0.36em;
+  background: none;
+  color: var(--yellow);
+  padding: 0;
+  width: fit-content;
+  height: auto;
+}
+.player[data-view="cockpit"] .revs {
+  display: none;
+}
+
+@container (min-width: 1160px) {
+  body[data-mode="solo"] .mirror-space {
+    --rear-width: min(28cqw, 36cqh);
+    top: max(2.5cqh, 12px);
+    left: calc(59% - var(--rear-width) / 2);
+  }
+  body[data-mode="solo"] .player[data-view="cockpit"]:not([data-vehicle="formula"]) .turn {
+    top: 18%;
+  }
+}
+@container (max-width: 630px) {
+  body[data-status="racing"] .player[data-view="cockpit"] .speedo {
+    opacity: 1;
+  }
+  .mirror-space {
+    --rear-width: min(27cqw, 27cqh);
+  }
+  .top-info .camera-switch {
+    margin-left: auto;
+  }
+  .car-pick {
+    min-width: 0;
+  }
+  .car-pick .car-name {
+    flex-shrink: 1;
+  }
+  .car-pick .tag,
+  .car-pick svg {
+    flex-shrink: 0;
+  }
+}
+@container (max-width: 500px) {
+  .camera-switch kbd {
+    display: none;
+  }
+  .top-info .camera-switch span b {
+    display: none;
+  }
+  .player[data-view="cockpit"] .position {
+    font-size: clamp(10px, 2.9cqw, 14px);
+    padding: 0.35em 0.54em;
+  }
+}
+@container (max-width: 380px) {
+  .camera-switch span {
+    display: none;
+  }
+  .top-info .lap-label {
+    display: none;
+  }
+  .player[data-view="cockpit"] .unit {
+    display: none;
+  }
+}
+@media (min-width: 741px) and (pointer: fine) and (orientation: landscape) {
+  body[data-mode="duel"] .player[data-view="cockpit"] .keys {
+    left: var(--space);
+    transform: none;
+  }
+  body[data-mode="duel"] .p2[data-view="cockpit"] .keys {
+    left: auto;
+    right: var(--space);
+  }
+}
+@media (max-width: 860px) and (orientation: portrait), (any-pointer: coarse) and (orientation: portrait) {
+  body[data-mode="duel"] .mirror-space {
+    --rear-width: min(33cqw, calc(var(--info-height) * 3.05));
+    left: auto;
+    right: var(--space);
+    top: calc(var(--info-top) + var(--info-height) + 8px);
+  }
+  body[data-mode="duel"] .player[data-view="cockpit"]:not([data-vehicle="formula"]) .turn {
+    top: 26%;
+  }
+  body[data-status="racing"][data-mode="duel"] .player[data-view="cockpit"] .speedo {
+    top: calc(var(--info-top) + 2 * var(--info-height) + 17px);
+    opacity: 1;
+    font-size: clamp(9px, 3.3cqw, 14px);
+    padding: 0.31em 0.44em;
+  }
+  body[data-mode="duel"] .clock {
+    margin-right: 40%;
+  }
+}
+@media (max-width: 740px) and (orientation: portrait) {
+  body[data-mode="duel"] .clock svg {
+    display: none;
+  }
+  body[data-mode="duel"] .clock {
+    padding: 0 0.46em;
+  }
+  body[data-mode="duel"] .camera-switch span {
+    display: inline;
+  }
+  body[data-mode="duel"]:not([data-status="grid"]) .camera-switch span {
+    display: none;
+  }
+}
+@media (any-pointer: coarse), (max-width: 740px) {
+  body[data-status="racing"] .player[data-view="cockpit"] .speedo {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-status="racing"] .player[data-view="cockpit"] .speedo {
+    transition: none;
+  }
+}

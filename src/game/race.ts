@@ -1,0 +1,280 @@
+import { makeAI } from './ai.ts'
+import { type Circuit, clamp, grid, type Point, smooth, wrap } from './circuit.ts'
+import { drive, wallLimit, yawInertia } from './dynamics.ts'
+import {
+  defaults,
+  gearIndex,
+  idleRevs,
+  launchRevs,
+  type Model,
+  type Rules,
+  revs,
+  startingField,
+  vehicles,
+} from './vehicles.ts'
+
+export type Controls = {
+  gas: boolean
+  brake: boolean
+  left: boolean
+  right: boolean
+  axis?: number
+  pedal?: number
+}
+export type Player = 0 | 1
+export const idleControls = (): Controls => ({ gas: false, brake: false, left: false, right: false })
+export const timeStep = 1 / 120
+export const grace = 15
+
+function driver(id: number, model: Model) {
+  return {
+    id,
+    model,
+    spec: vehicles[model],
+    distance: grid + 10.8 * Math.floor(id / 2),
+    coast: 0,
+    offset: id % 2 === 0 ? -2.8 : 2.8,
+    speed: 0,
+    yaw: 0,
+    steer: 0,
+    spin: 0,
+    braking: false,
+    jolt: 0,
+    skid: 0,
+    slip: 0,
+    draft: 0,
+    rack: 0,
+    yawRate: 0,
+    accel: 0,
+    lateral: 0,
+    dirt: 0,
+    shift: 0,
+    gearIndex: 0,
+    rpm: idleRevs,
+    throttle: 0,
+    lapTimes: [] as number[],
+    lastCrossing: 0,
+    finish: null as number | null,
+  }
+}
+export type Car = ReturnType<typeof driver>
+export type Phase = 'grid' | 'countdown' | 'racing' | 'finished'
+
+// Keep the original two-argument call available for a matched Formula duel.
+export function makeRace(
+  circuit: Circuit,
+  laps: number,
+  rules: Rules = { ...defaults, vehicles: ['formula', 'formula'] },
+) {
+  const humans = rules.mode === 'solo' ? 1 : 2
+  const cars = startingField(rules).map((model, i) => driver(i, model))
+  const brains = cars.map((car) =>
+    car.id < humans ? null : makeAI(circuit, car.spec, rules.difficulty, car.id - humans, car.offset),
+  )
+  return {
+    circuit,
+    rules,
+    humans,
+    brains,
+    laps,
+    phase: 'grid' as Phase,
+    cars,
+    elapsed: 0,
+    countdown: 3,
+    firstFinish: null as number | null,
+  }
+}
+export type Race = ReturnType<typeof makeRace>
+
+// A narrow wake along the track reduces drag for a following car. Use the
+// strongest wake only, and wrap gaps at the finish line even when lapping.
+function slipstream(car: Car, cars: Car[], length: number) {
+  if (car.speed < 22 || car.finish !== null) return 0
+  let draft = 0
+  for (const leader of cars) {
+    if (leader === car || leader.finish !== null || leader.speed < 22) continue
+    const gap = wrap(leader.distance - car.distance, length)
+    if (gap < 4 || gap > 43) continue
+    const lane = clamp(1 - Math.abs(leader.offset - car.offset) / (1.7 + gap * 0.022), 0, 1)
+    const speed = clamp((Math.min(leader.speed, car.speed) - 22) / 21, 0, 1)
+    draft = Math.max(draft, (speed * lane * (43 - gap)) / 39)
+  }
+  return draft
+}
+
+export function gear(speed: number, spec = vehicles.formula) {
+  if (speed < -0.15) return 'R'
+  if (speed < 0.15) return 'N'
+  return String(gearIndex(spec, speed) + 1)
+}
+
+export function driverName(race: Race, car: Car) {
+  return car.id < race.humans ? `P${car.id + 1}` : `AI ${car.id - race.humans + 1}`
+}
+
+// AI can win the race but can never end a player's run early.
+export function finishDeadline(race: Race) {
+  if (race.humans === 1) return Infinity
+  return Math.min(race.cars[0].finish ?? Infinity, race.cars[1].finish ?? Infinity) + grace
+}
+
+const dot = (a: Point, b: Point) => a.x * b.x + a.z * b.z
+
+function hull(car: Car, circuit: Circuit) {
+  const p = circuit.at(car.distance, car.offset)
+  const heading = Math.atan2(p.tx, -p.tz) + car.yaw
+  const forward = { x: Math.sin(heading), z: -Math.cos(heading) }
+  const right = { x: -forward.z, z: forward.x }
+  const extent = (axis: Point) =>
+    (car.spec.width * Math.abs(dot(right, axis)) + car.spec.length * Math.abs(dot(forward, axis))) / 2
+  const velocity = {
+    x: car.speed * forward.x + car.slip * right.x,
+    z: car.speed * forward.z + car.slip * right.z,
+  }
+  return { p, forward, right, extent, velocity }
+}
+
+// Separating-axis test in world space. Project the contact normal back into
+// each driver's own track frame, including the shorter radius of an inside lane.
+function contact(a: Car, b: Car, circuit: Circuit) {
+  const length = circuit.length
+  const delta = wrap(b.distance - a.distance + length / 2, length) - length / 2
+  if (Math.abs(delta) > 8 || Math.abs(b.offset - a.offset) > 6) return
+  const A = hull(a, circuit)
+  const B = hull(b, circuit)
+  const span = { x: B.p.x - A.p.x, z: B.p.z - A.p.z }
+  let penetration = Infinity
+  let normal = A.right
+  for (const axis of [A.right, B.right, A.forward, B.forward]) {
+    const dist = dot(span, axis)
+    const depth = A.extent(axis) + B.extent(axis) - Math.abs(dist)
+    if (depth <= 0) return
+    if (depth < penetration) {
+      penetration = depth
+      normal = dist >= 0 ? axis : { x: -axis.x, z: -axis.z }
+    }
+  }
+  // In a symmetric nose-to-nose squeeze both side axes are equally valid.
+  // Use their bisector so the array order doesn't give either driver a push.
+  if (Math.abs(delta) < 0.01 && Math.abs(a.yaw + b.yaw) < 0.01) {
+    const side = Math.sign(b.offset - a.offset) || 1
+    const angle = (a.yaw - b.yaw) / 2
+    normal = { x: -A.p.tz * side, z: A.p.tx * side }
+    penetration /= Math.cos(angle)
+  }
+  // Approximate the point of contact by the midpoint. An offset hit uses
+  // some of the impulse to rotate the cars, unlike a square nose-to-tail hit.
+  const lever = (span.x * normal.z - span.z * normal.x) * 0.5
+  const separating = dot(B.velocity, normal) - dot(A.velocity, normal) - lever * (a.yawRate + b.yawRate)
+  const inverseMass = (car: Car) => (1 + lever ** 2 / yawInertia(car)) / car.spec.mass
+  const impulse = (1.2 * Math.max(-separating, 0)) / (inverseMass(a) + inverseMass(b))
+  for (const car of [a, b]) {
+    const weight = (car === a ? b.spec.mass : a.spec.mass) / (a.spec.mass + b.spec.mass)
+    const sign = car === a ? -1 : 1
+    const hull = car === a ? A : B
+    const p = hull.p
+    const nx = -p.tz * normal.x + p.tx * normal.z
+    const nz = p.tx * normal.x + p.tz * normal.z
+    const bound = wallLimit(car)
+    const correction = sign * (penetration + 0.004) * weight
+    car.distance += (correction * nz) / (1 - car.offset * p.bend)
+    car.offset = clamp(car.offset + correction * nx, -bound, bound)
+    const kick = impulse / car.spec.mass
+    car.speed = clamp(car.speed + sign * dot(hull.forward, normal) * kick, -12, car.spec.top * 1.05)
+    car.slip = clamp(car.slip + sign * dot(hull.right, normal) * kick, -12, 12)
+    car.yawRate = clamp(car.yawRate - (lever * kick) / yawInertia(car), -1.6, 1.6)
+    car.jolt = Math.max(car.jolt, Math.min(1, kick / 11))
+  }
+}
+
+export function standings(race: Race): Car[] {
+  return [...race.cars].sort((a, b) => {
+    if (a.finish !== null && b.finish !== null) return a.finish - b.finish
+    if (a.finish !== null) return -1
+    if (b.finish !== null) return 1
+    return b.distance - a.distance
+  })
+}
+
+export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
+  if (race.phase === 'countdown') {
+    // The clutch stays open on the grid. A held pedal brings the engine up
+    // to launch revs without advancing either the clock or the wheels.
+    for (const car of race.cars) {
+      const input = inputs[car.id]
+      car.throttle =
+        car.id >= race.humans ? 1 : clamp(input.pedal ?? Number(input.gas && !input.brake), 0, 1)
+      car.rpm = launchRevs(car.rpm, car.throttle, timeStep)
+    }
+    race.countdown = Math.max(0, race.countdown - timeStep)
+    if (race.countdown < 1e-8) {
+      race.phase = 'racing'
+      race.countdown = 0
+    }
+    return
+  }
+  if (race.phase !== 'racing') return
+  // The interpolated first finish can put the deadline partway through a tick.
+  const deadline = finishDeadline(race)
+  const dt = Math.min(timeStep, deadline - race.elapsed)
+  const { cars, circuit } = race
+  const before = cars.map((car) => car.distance)
+  const commands = cars.map((car) =>
+    car.finish !== null ? null : (race.brains[car.id]?.(car, cars, race.elapsed, dt) ?? inputs[car.id]),
+  )
+  for (const car of cars) car.draft = smooth(car.draft, slipstream(car, cars, circuit.length), 6, dt)
+  for (const car of cars) {
+    const control = commands[car.id]
+    if (control) drive(circuit, car, control, dt)
+    else {
+      // The winner coasts clear of the line without changing the scored distance.
+      car.speed = Math.max(0, car.speed - 22 * dt)
+      car.coast += car.speed * dt
+      car.spin += car.speed * dt
+      car.yaw = smooth(car.yaw, 0, 5, dt)
+      car.steer = smooth(car.steer, 0, 6, dt)
+      car.rack = smooth(car.rack, 0, 6, dt)
+      car.throttle = 0
+      car.gearIndex = gearIndex(car.spec, car.speed)
+      car.rpm = revs(car.spec, car.speed, car.gearIndex)
+      car.braking = car.speed > 0
+    }
+  }
+  for (let i = 0; i < cars.length; i++) {
+    if (cars[i].finish !== null) continue
+    for (let j = i + 1; j < cars.length; j++) {
+      if (cars[j].finish === null) contact(cars[i], cars[j], circuit)
+    }
+  }
+  for (const car of cars) {
+    if (car.finish !== null) continue
+    const next = (car.lapTimes.length + 1) * circuit.length
+    if (car.distance < next) continue
+    // The first crossing from the starting grid is only the start. Each subsequent
+    // crossing must complete another full forward lap, even after reversing.
+    const prev = before[car.id]
+    const split = race.elapsed + dt * clamp((next - prev) / (car.distance - prev), 0, 1)
+    car.lapTimes.push(split - car.lastCrossing)
+    car.lastCrossing = split
+    if (car.lapTimes.length === race.laps) {
+      car.finish = split
+      race.firstFinish = Math.min(split, race.firstFinish ?? Infinity)
+      car.distance = next
+      car.jolt = 0
+      car.skid = 0
+      car.braking = true
+    }
+  }
+  race.elapsed += dt
+  const playersFinished = cars[0].finish !== null && (race.humans === 1 || cars[1].finish !== null)
+  if (playersFinished || race.elapsed >= deadline) {
+    race.phase = 'finished'
+  }
+}
+
+export function formatTime(time: number) {
+  const ms = Math.round(time * 1000)
+  const minutes = String(Math.floor(ms / 60000)).padStart(2, '0')
+  const seconds = String(Math.floor(ms / 1000) % 60).padStart(2, '0')
+  return `${minutes}:${seconds}.${String(ms % 1000).padStart(3, '0')}`
+}

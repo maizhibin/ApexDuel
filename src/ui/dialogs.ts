@@ -1,0 +1,192 @@
+import { circuits, clamp } from '../game/circuit.ts'
+import { driverName, formatTime, grace, type Player, type Race, standings } from '../game/race.ts'
+import { difficulties, garage, type Model, teams, vehicles } from '../game/vehicles.ts'
+import { keySet, mapPath } from './hud.ts'
+import { icon } from './icons.ts'
+
+export type Modal = 'help' | 'setup' | 'pause' | 'result' | 'garage'
+const closeBtn = `<button type="button" data-cmd="close" class="close" aria-label="关闭">${icon('close')}</button>`
+const menuBtn = '<button class="secondary" type="button" data-cmd="grid">返回发车区</button>'
+const title = (label: string) => `<h2 id="modal-title">${label}</h2>`
+
+function guideSetting(enabled: boolean) {
+  return `<div class="guide-setting">
+    <label for="guide-option">最佳路线引导线</label>
+    <div class="guide-key" id="guide-key"><span>正常</span><span>收油</span><span>刹车</span></div>
+    <input type="checkbox" role="switch" id="guide-option" name="guide" aria-describedby="guide-key" ${enabled ? 'checked' : ''}>
+  </div>`
+}
+
+function settings(race: Race, enabled: boolean) {
+  const { rules, circuit, laps } = race
+  const solo = rules.mode === 'solo'
+  const opponents = solo ? rules.opponents : rules.duelOpponents
+  const field = (
+    name: 'laps' | 'opponents' | 'difficulty',
+    label: string,
+    options: Record<string, string>,
+    selected: string | number,
+  ) =>
+    `<fieldset id="${name}-field" ${name === 'difficulty' && !opponents ? 'disabled' : ''}><legend>${label}</legend><div class="choices ${name}">${Object.entries(
+      options,
+    )
+      .map(
+        ([value, text]) =>
+          `<label><input type="radio" name="${name}" value="${value}" ${value === String(selected) ? 'checked' : ''}>${text}</label>`,
+      )
+      .join('')}</div></fieldset>`
+  return `${closeBtn}${title('比赛设置')}
+    <form id="options">
+      <fieldset><legend>选择赛道</legend>
+        <div class="layouts">
+          ${circuits
+            .map(
+              (c, i) => `<label class="layout">
+            <input type="radio" name="layout" value="${i}" ${circuit === c ? 'checked' : ''}>
+            ${mapPath(c).svg}
+            <strong>${c.name}</strong>
+            <span>${c.difficulty} · ${(c.length / 1000).toFixed(2)} km</span>
+          </label>`,
+            )
+            .join('')}
+        </div>
+      </fieldset>
+      ${field('laps', '比赛圈数', { 1: '1 圈', 3: '3 圈', 5: '5 圈' }, laps)}
+      ${field('opponents', 'AI 对手', solo ? { 1: '1 名', 3: '3 名', 5: '5 名' } : { 0: '关闭', 2: '2 名', 4: '4 名' }, opponents)}
+      ${field('difficulty', 'AI 难度', difficulties, rules.difficulty)}
+      ${guideSetting(enabled)}
+      <footer><button type="submit" class="action">${icon('check')}<span>确认设置</span></button></footer>
+    </form>`
+}
+
+const marques = {
+  m4: 'BMW 宝马',
+  amg: '奔驰 AMG',
+  huracan: '兰博基尼',
+  gt3r: '保时捷',
+  formula: '方程式',
+}
+const editions = {
+  m4: 'M4 GT3 EVO',
+  amg: 'GT3',
+  huracan: 'Huracán GT3 EVO2',
+  gt3r: '911 GT3 R',
+  formula: 'Formula 01',
+}
+function garageMenu(race: Race, slot: Player) {
+  const selected = race.cars[slot].model
+  return `${closeBtn}
+    <div class="garage-title p${slot + 1}"><strong>P${slot + 1}</strong>${title('选择赛车')}</div>
+    <form id="garage-options">
+      <div class="workshop">
+        <fieldset class="models" aria-label="车型">
+          ${garage
+            .map(
+              (model) => `<label>
+            <input type="radio" name="vehicle" value="${model}" ${model === selected ? 'checked' : ''} aria-label="${vehicles[model].name}">
+            <strong>${marques[model]}</strong><small>${editions[model]}</small>
+            ${icon('check')}
+          </label>`,
+            )
+            .join('')}
+        </fieldset>
+        <div class="exhibition">
+          <div id="vehicle-info" aria-live="polite"></div>
+          <div id="studio"></div>
+          <div class="drag-hint">${icon('rotate')} 拖动旋转</div>
+        </div>
+      </div>
+      <footer><div id="performance"></div><button class="action" type="submit">${icon('check')}<span>确认选车</span></button></footer>
+    </form>`
+}
+
+export function vehicleInfo(model: Model) {
+  const spec = vehicles[model]
+  const stats: [string, number][] = [
+    ['极速', (spec.top - 65) / 22.5],
+    ['起步', (spec.launch - 5) / 9.3],
+    ['过弯', (spec.grip + spec.aero * 2025 - 12) / 20.5],
+    ['制动', (spec.brake - 11) / 15.7],
+  ]
+  const info = `<h3>${spec.name}</h3><p>${spec.engine}<i></i>${spec.character}</p>`
+  const bars = stats
+    .map(
+      ([label, value]) =>
+        `<div><span>${label}</span><i><b style="width:${clamp(value * 100, 0, 100).toFixed(1)}%"></b></i></div>`,
+    )
+    .join('')
+  return { info, bars }
+}
+
+function guide(race: Race) {
+  const solo = race.rules.mode === 'solo'
+  return `${closeBtn}${title('操作说明')}
+   <div class="help-players">
+    <div class="p1"><strong>P1</strong>${keySet(0, false)}</div>
+    <div class="${solo ? 'p1' : 'p2'}"><strong>${solo ? '或' : 'P2'}</strong>${keySet(1, false)}</div>
+   </div>
+   <p>${solo ? '单人可任选一组按键。' : ''}按住 W 或 ↑ 加速，用 A / D 或 ← / → 转向。按 S 或 ↓ 刹车，停车后继续按住可倒车。</p>
+   <p>点视角按钮或按 ${solo ? 'C' : 'C（P1）或 M（P2）'}，随时切换车内和跟车视角。触屏可同时按住方向和油门。</p>
+   <p>按 L 或点顶部「引导线」开关最佳路线。看车前的箭头，绿色表示速度合适，黄色提示收油，红色提示刹车。双人分屏按各自车速变色。</p>
+   <p>直道跟在前车后方可借尾流提速。入弯前先减速，松开刹车再转向，回正后加速出弯。</p>
+   <p>${solo ? '在发车区选择赛车，点右上角调整 AI 人数与难度。跑完全部圈数后按冲线顺序结算。' : `点车型名称分别换车，点赛道名称可加入 AI 对手。首位玩家冲线后，另一位还有 ${grace} 秒完赛。AI 先冲线不会触发倒计时。`}</p>
+   <div class="shortcuts"><span><kbd>SPACE</kbd> 开始 / 暂停</span><span><kbd>ESC</kbd> 暂停 / 返回</span></div>
+   <footer><button type="button" class="action" data-cmd="close"><span>知道了</span></button></footer>`
+}
+
+function paused(enabled: boolean) {
+  return `${closeBtn}${title('比赛暂停')}
+    <div class="pause-list">
+      <button class="action" type="button" data-cmd="close">${icon('play')}<span>继续比赛</span></button>
+      <button class="secondary" type="button" data-cmd="start">${icon('restart')}重新开始</button>
+      ${guideSetting(enabled)}
+      <button class="secondary" type="button" data-cmd="help">${icon('keyboard')}操作说明</button>
+      ${menuBtn}
+    </div>`
+}
+
+function result(race: Race) {
+  const ranked = standings(race)
+  const solo = race.rules.mode === 'solo'
+  const hasAI = ranked.length > race.humans
+  const first = ranked[0].finish
+  const tie =
+    first !== null &&
+    ranked[1].finish !== null &&
+    formatTime(first) === formatTime(ranked[1].finish) &&
+    (!solo || (race.cars[0].finish !== null && formatTime(first) === formatTime(race.cars[0].finish)))
+  const position = ranked.indexOf(race.cars[0]) + 1
+  const headline = solo
+    ? position === 1
+      ? '你赢了！'
+      : `你获得第 ${position} 名`
+    : `${driverName(race, ranked[0])} 获胜`
+  return `<div class="winner">${icon('trophy')}${title(tie ? (hasAI ? '并列冠军' : '双方平局') : headline)}</div>
+    <p class="summary">${race.circuit.name} · ${race.laps} 圈${hasAI ? ` · ${difficulties[race.rules.difficulty]} AI` : ''}</p>
+    <table><thead><tr><th>车手</th><th>完赛时间</th><th>最快单圈</th></tr></thead><tbody class="results">
+    ${ranked
+      .map(
+        (car, i) => `<tr style="--team:${teams[car.id].color}">
+      <th>${hasAI ? `<span class="place">${i + 1}</span>` : ''}<strong>${driverName(race, car)}</strong>${hasAI ? `<span class="result-car">${car.spec.short}</span>` : ''}</th>
+      <td>${car.finish !== null ? formatTime(car.finish) : hasAI ? `<small>还差 ${Math.max(1, Math.round(race.circuit.length * race.laps - car.distance))} m</small>` : '<small>未完赛</small>'}</td>
+      <td>${car.lapTimes.length ? formatTime(Math.min(...car.lapTimes)) : '—'}</td></tr>`,
+      )
+      .join('')}
+    </tbody></table>
+    <footer>${menuBtn}<button class="action" type="button" data-cmd="start">${icon('restart')}<span>再来一局</span></button></footer>`
+}
+
+export function renderDialog(modal: Modal, race: Race, slot: Player, enabled: boolean) {
+  switch (modal) {
+    case 'help':
+      return guide(race)
+    case 'setup':
+      return settings(race, enabled)
+    case 'garage':
+      return garageMenu(race, slot)
+    case 'pause':
+      return paused(enabled)
+    case 'result':
+      return result(race)
+  }
+}

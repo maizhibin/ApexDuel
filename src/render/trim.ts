@@ -1,0 +1,149 @@
+import * as THREE from 'three'
+import { type Model, teams } from '../game/vehicles.ts'
+import { paintTexture, seeded, tile, type XYZ } from './graphics.ts'
+import { attach, type Material, standard } from './parts.ts'
+
+export const dialAccent: Record<Model, string> = {
+  m4: '#51bfff',
+  amg: '#19f4d0',
+  huracan: '#d3ff46',
+  gt3r: '#ffcd36',
+  formula: '#ffac39',
+}
+export const marque: Record<Model, string> = {
+  m4: 'BMW M4 GT3',
+  amg: 'AMG GT3',
+  huracan: 'HURACÁN GT3',
+  gt3r: '911 GT3 R',
+  formula: 'APEX F01',
+}
+
+export function weave() {
+  const map = tile(
+    paintTexture(256, 256, (ctx) => {
+      // Staggered twill, with alternating warp and weft highlights.
+      const rand = seeded(9)
+      const pixels = ctx.createImageData(256, 256)
+      for (let x = 0; x < 256; x++)
+        for (let y = 0; y < 256; y++) {
+          const i = (x + 256 * y) * 4
+          const a = x + y,
+            b = x - y + 256
+          const warp = (Math.floor(a / 8) + Math.floor(b / 8)) % 4 < 2
+          const t = (warp ? a : b) % 8
+          const light =
+            19 + (warp ? 13 : 4) + Math.sin((Math.PI * t) / 8) * 12 + rand() * 7 + (t % 2) * 3
+          pixels.data[i] = light
+          pixels.data[i + 1] = light + 2
+          pixels.data[i + 2] = light + 6
+          pixels.data[i + 3] = 255
+        }
+      ctx.putImageData(pixels, 0, 0)
+    }),
+  )
+  map.repeat.set(3, 2)
+  return map
+}
+
+export function trim(id: number, model: Model) {
+  const cloth = tile(
+    paintTexture(256, 256, (ctx) => {
+      const pixels = ctx.createImageData(256, 256)
+      const rand = seeded(14)
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        const v = 193 + Math.round((rand() + rand() - 1) * 58)
+        pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = v
+        pixels.data[i + 3] = 255
+      }
+      ctx.putImageData(pixels, 0, 0)
+    }),
+  )
+  cloth.repeat.set(2, 2)
+  const soft = (color: string) => standard(color, { map: cloth, roughness: 0.89, envMapIntensity: 0.21 })
+  const brushed = (color: string) =>
+    standard(color, { roughness: 0.34, metalness: 0.76, envMapIntensity: 0.66 })
+  const ink = (color: string) => standard(color, { roughness: 0.45, envMapIntensity: 0.32 })
+  const accent = teams[id]
+  return {
+    paint: new THREE.MeshPhysicalMaterial({
+      color: accent.paint,
+      roughness: 0.265,
+      metalness: 0.51,
+      envMapIntensity: 0.68,
+      clearcoat: 0.82,
+      clearcoatRoughness: 0.095,
+    }),
+    carbon: standard('#f4f5fb', {
+      map: weave(),
+      roughness: 0.39,
+      metalness: 0.48,
+      envMapIntensity: 0.41,
+    }),
+    suede: soft('#3c404a'),
+    cloth: soft('#22242b'),
+    leather: soft('#4b4c53'),
+    raceSuit: soft(id === 0 ? '#d6192c' : '#104ff5'),
+    palm: soft('#dedfdc'),
+    rubber: standard('#090b10', { roughness: 0.76, envMapIntensity: 0.08 }),
+    gunmetal: brushed('#30353d'),
+    rim: brushed('#797d86'),
+    alloy: brushed('#bbc1c6'),
+    trim: ink(dialAccent[model]),
+    accent: ink(accent.accent),
+    red: ink('#ff2018'),
+    blue: ink('#008eff'),
+    green: ink('#1adc91'),
+    yellow: ink('#ffbf05'),
+    white: ink('#f2f3f5'),
+    black: ink('#060709'),
+    deep: new THREE.MeshBasicMaterial({ color: 0x030407 }),
+  }
+}
+export type Trim = ReturnType<typeof trim>
+
+export function tube(
+  g: THREE.Group,
+  mat: Material,
+  path: XYZ[],
+  r: number,
+  segments = 10,
+  divisions = path.length * 3,
+) {
+  const curve = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p)))
+  return attach(g, new THREE.TubeGeometry(curve, divisions, r, segments), mat, [0, 0, 0])
+}
+
+export function disc(
+  g: THREE.Group,
+  mat: Material,
+  [x, y, z]: XYZ,
+  r: number,
+  depth: number,
+  segments = 22,
+) {
+  const geometry = new THREE.CylinderGeometry(r, r, depth, segments)
+  geometry.rotateX(Math.PI / 2)
+  return attach(g, geometry, mat, [x, y, z])
+}
+
+export function screw(g: THREE.Group, m: Trim, [x, y, z]: XYZ, r = 0.0036) {
+  disc(g, m.deep, [x, y, z], r * 1.21, r * 0.3, 10)
+  disc(g, m.rim, [x, y, z + r * 0.18], r, r * 0.4, 10)
+  disc(g, m.rubber, [x, y, z + r * 0.41], r * 0.54, r * 0.13, 6)
+}
+
+export function plane(g: THREE.Group, m: Material, p: XYZ, w: number, h: number) {
+  return attach(g, new THREE.PlaneGeometry(w, h), m, p)
+}
+
+export function inscription(
+  g: THREE.Group,
+  p: XYZ,
+  w: number,
+  h: number,
+  draw: (ctx: CanvasRenderingContext2D) => void,
+) {
+  const map = paintTexture(768, 192, draw)
+  const mat = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false })
+  return plane(g, mat, p, w, h)
+}

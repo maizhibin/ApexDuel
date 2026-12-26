@@ -1,0 +1,331 @@
+import { type Circuit, clamp } from '../game/circuit.ts'
+import {
+  type Car,
+  type Controls,
+  driverName,
+  finishDeadline,
+  formatTime,
+  gear,
+  type Player,
+  type Race,
+  standings,
+} from '../game/race.ts'
+import { type Cue, racingLine, turnCue } from '../game/racing-line.ts'
+import { difficulties, teams } from '../game/vehicles.ts'
+import { type Icon, icon } from './icons.ts'
+
+export function el<T extends HTMLElement = HTMLElement>(id: string) {
+  const node = document.getElementById(id)
+  if (!node) throw new Error(`Missing element ${id}`)
+  return node as T
+}
+
+function text(node: Element, value: string) {
+  if (node.textContent !== value) node.textContent = value
+}
+
+export function setIcon(button: HTMLElement, name: Icon, label: string) {
+  button.innerHTML = icon(name)
+  button.title = label
+  button.setAttribute('aria-label', label)
+}
+
+export function mapPath(c: Circuit, count = 0) {
+  const points = c.samples.filter((_, index) => index % 5 === 0)
+  const minX = Math.min(...points.map((p) => p.x)),
+    maxX = Math.max(...points.map((p) => p.x))
+  const minZ = Math.min(...points.map((p) => p.z)),
+    maxZ = Math.max(...points.map((p) => p.z))
+  const w = maxZ - minZ,
+    h = maxX - minX
+  const scale = Math.min(154 / w, 102 / h)
+  function pos(distance: number, offset = 0) {
+    const { x, z } = c.at(distance, offset)
+    return [88 + ((minZ + maxZ) / 2 - z) * scale, 62 + (x - (minX + maxX) / 2) * scale]
+  }
+  const path = points
+    .map((_, i) =>
+      pos(i * c.step * 5)
+        .map((v) => v.toFixed(1))
+        .join(' '),
+    )
+    .join('L')
+  const [x, y] = pos(0)
+  const svg = `<svg class="circuit" viewBox="0 0 176 124" aria-hidden="true">
+    <path d="M${path}Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="${count ? 5.5 : 8}"/>
+    ${
+      count
+        ? `<path d="M${x} ${y - 7}v14" stroke="var(--yellow)" stroke-width="4"/>
+    ${Array.from({ length: count }, (_, i) => count - 1 - i)
+      .map(
+        (i) =>
+          `<circle id="dot-${i}" style="fill:${teams[i].color}" r="${i === 0 || count === 2 ? 7 : 5.4}"/>`,
+      )
+      .join('')}`
+        : ''
+    }</svg>`
+  return { svg, pos }
+}
+
+const actions = ['left', 'right', 'brake', 'gas'] as const
+const labels = ['向左', '向右', '刹车或倒车', '加速']
+
+export function keySet(id: Player, clickable = true) {
+  const keyboard = ['A', 'D', 'S', 'W']
+  return `<div class="keys">${actions
+    .map((action, i) => {
+      const symbol = id === 0 ? keyboard[i] : icon(action)
+      return clickable
+        ? `<button type="button" tabindex="-1" class="key ${action}" data-action="${action}" data-id="${id}" aria-label="P${id + 1} ${labels[i]}">
+    <span class="kbd">${symbol}</span><span class="touch">${icon(action)}</span></button>`
+        : `<kbd class="key ${action}">${symbol}</kbd>`
+    })
+    .join('')}</div>`
+}
+function playerPanel(id: Player) {
+  return `<section class="player p${id + 1}" id="panel-${id}" aria-label="玩家 ${id + 1}">
+    <div class="top-info">
+      <button type="button" class="car-pick" id="garage-${id}" aria-haspopup="dialog">
+        <strong class="tag">P${id + 1}</strong>
+        <span class="car-name"></span><span class="change-car">换车</span>${icon('more')}
+      </button>
+      <div class="lap-box">
+        <strong class="tag">P${id + 1}</strong>
+        <div class="lap"><span class="lap-label">LAP</span><b class="current">1</b><span class="slash">/</span><b class="total">3</b></div>
+      </div>
+      <button type="button" class="camera-switch" id="camera-${id}"></button>
+      <div class="clock">${icon('timer')}<time>00:00.000</time></div>
+      ${id === 0 ? `<button type="button" id="ai-settings" aria-haspopup="dialog">${icon('tune')}<span></span>${icon('more')}</button>` : ''}
+    </div>
+    <div class="mirror-space" id="mirror-${id}" aria-hidden="true"></div>
+    <div class="position" hidden></div>
+    ${id === 0 ? '<div id="order" hidden></div>' : ''}
+    <div class="turn" hidden></div>
+    <div class="speedo">
+      <div class="readout"><b class="speed">0</b><span class="unit">KM/H</span><strong class="gear">N</strong></div>
+      <div class="revs">${'<i></i>'.repeat(20)}</div>
+    </div>
+    ${keySet(id)}
+    <div class="feedback" hidden></div>
+  </section>`
+}
+
+export function setCamera(id: Player, onboard: boolean) {
+  const button = el(`camera-${id}`)
+  const key = id === 0 ? 'C' : 'M'
+  const to = onboard ? '跟车' : '车内'
+  el(`panel-${id}`).dataset.view = onboard ? 'cockpit' : 'chase'
+  button.innerHTML = `${icon(onboard ? 'chase' : 'wheel')}<span>${to}<b>视角</b></span><kbd>${key}</kbd>`
+  button.title = `P${id + 1} 切换至${to}视角 (${key})`
+  button.setAttribute('aria-keyshortcuts', key)
+  button.setAttribute('aria-label', button.title)
+}
+
+function playerNodes(id: Player) {
+  const panel = el(`panel-${id}`)
+  const find = (selector: string) => panel.querySelector(selector) as HTMLElement
+  return {
+    panel,
+    current: find('.current'),
+    total: find('.total'),
+    time: find('time'),
+    position: find('.position'),
+    speed: find('.speed'),
+    gear: find('.gear'),
+    feedback: find('.feedback'),
+    turn: find('.turn'),
+    cue: 'clear' as Cue,
+    bars: [...panel.querySelectorAll('.revs i')],
+    keys: actions.map((action) => find(`.key.${action}`)),
+  }
+}
+type Panel = ReturnType<typeof playerNodes>
+
+function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[]) {
+  const placeIndex = ranked.indexOf(car)
+  const opponent = ranked[placeIndex === 0 ? 1 : placeIndex - 1]
+  const s = Math.abs(car.speed)
+  const kmh = Math.round(s * 3.6)
+  const racing = race.phase === 'racing'
+  const selected = gear(car.speed, car.spec)
+  // Repeat the readout while a rotated wheel can obscure the fixed dash.
+  panel.panel.classList.toggle('cornering', Math.abs(car.rack) > 0.014)
+  text(panel.speed, String(kmh))
+  text(panel.gear, selected)
+  text(panel.current, String(Math.min(car.lapTimes.length + 1, race.laps)))
+  text(panel.total, String(race.laps))
+  text(panel.time, formatTime(car.finish ?? race.elapsed))
+  const n = Math.round(2 + car.rpm * 18)
+  for (const [i, bar] of panel.bars.entries()) bar.classList.toggle('lit', i < n)
+  for (const [i, k] of panel.keys.entries()) k.classList.toggle('down', keys[actions[i]])
+  panel.position.hidden = !racing
+  const gap = car.distance - opponent.distance
+  const delta = Math.abs(gap)
+  const place =
+    race.cars.length > race.humans
+      ? `第 ${placeIndex + 1} / ${ranked.length} 名`
+      : delta < 0.08
+        ? '并列'
+        : `第 ${gap > 0 ? 1 : 2} 名${delta > 1 ? ` · ${Math.round(delta)} m` : ''}`
+  text(panel.position, place)
+  let notice = ''
+  if (racing) {
+    const deadline = finishDeadline(race)
+    if (car.finish !== null) notice = placeIndex === 0 ? '率先冲线！' : `第 ${placeIndex + 1} 名冲线`
+    else if (Number.isFinite(deadline)) notice = `冲线倒计时  ${Math.ceil(deadline - race.elapsed)} s`
+    else if (car.speed < -0.45) notice = '正在倒车'
+    else if (car.lastCrossing > 0 && race.elapsed - car.lastCrossing < 2.7) {
+      notice = `第 ${car.lapTimes.length} 圈  ${formatTime(car.lapTimes.at(-1) ?? 0)}`
+    } else if (car.draft > 0.36 && keys.gas) notice = '尾流跟车'
+  }
+  panel.feedback.hidden = !notice
+  text(panel.feedback, notice)
+  let direction = ''
+  if (racing && car.finish === null && car.speed > 6) {
+    const remaining = race.laps * race.circuit.length - car.distance
+    const look = Math.min(remaining, clamp(s * 0.68 + (s * s) / (1.56 * car.spec.brake), 28, 230))
+    for (let d = 5; d <= look; d += 6) {
+      const curve = race.circuit.at(car.distance + d).bend
+      if (Math.abs(curve) < 0.004) continue
+      const { urgency } = racingLine(race.circuit).forCar(car, remaining)
+      panel.cue = turnCue(urgency, panel.cue)
+      const brake = panel.cue === 'brake'
+      const lift = panel.cue === 'lift'
+      direction = `${curve > 0 ? '右弯' : '左弯'}${brake ? ' · 刹车' : lift ? ' · 收油' : ''}`
+      panel.turn.classList.toggle('slow', lift)
+      panel.turn.classList.toggle('brake', brake)
+      panel.turn.classList.toggle('right', curve > 0)
+      break
+    }
+  }
+  if (!direction) panel.cue = 'clear'
+  panel.turn.hidden = direction === ''
+  text(panel.turn, direction)
+}
+
+export function makeHUD() {
+  const setup = el<HTMLButtonElement>('setup')
+  const start = el<HTMLButtonElement>('start')
+  const pause = el('pause')
+  const count = el('count')
+  const map = el('map')
+  el('drivers').innerHTML = playerPanel(0) + playerPanel(1)
+  const ai = el('ai-settings')
+  const order = el('order')
+  const solo = el('solo'),
+    duel = el('duel')
+  solo.innerHTML = `${icon('solo')}<span>单人 AI</span>`
+  duel.innerHTML = `${icon('duel')}<span>双人分屏</span>`
+  el('help').innerHTML = `${icon('keyboard')}<span>操作说明</span>`
+  const panels = [playerNodes(0), playerNodes(1)]
+  start.innerHTML = `${icon('race')}<span>开始比赛</span><kbd>SPACE</kbd>`
+  pause.innerHTML = icon('pause')
+  let last: Race | undefined
+  let previous = ''
+  let lineup = ''
+  let outline: ReturnType<typeof mapPath>
+  let dots: SVGCircleElement[] = []
+  return (race: Race, keys: readonly [Controls, Controls]) => {
+    const racing = race.phase === 'racing'
+    if (last !== race) {
+      const c = race.circuit
+      const single = race.rules.mode === 'solo'
+      const rivals = race.cars.length - race.humans
+      const extra = !single && rivals ? `<span class="duel-field">AI × ${rivals}</span>` : ''
+      setup.title = '设置赛道、圈数和 AI 对手'
+      setup.setAttribute('aria-label', `比赛设置，${c.name}，${race.laps} 圈，${rivals} 名 AI`)
+      setup.innerHTML = `${mapPath(c).svg}<span>${c.name}</span><i></i><span>${race.laps} 圈</span>${extra}<span class="more">${icon('more')}</span>`
+      document.body.dataset.mode = race.rules.mode
+      document.body.dataset.ai = String(rivals > 0)
+      panels[1].panel.hidden = single
+      solo.setAttribute('aria-pressed', String(single))
+      duel.setAttribute('aria-pressed', String(!single))
+      el('track').setAttribute(
+        'aria-label',
+        single
+          ? `单人赛车，对战 ${race.rules.opponents} 名 AI`
+          : `双人分屏赛车，左侧 P1 红色赛车，右侧 P2 蓝色赛车${rivals ? `，对战 ${rivals} 名 AI` : ''}`,
+      )
+      for (const [id, panel] of panels.entries()) {
+        const car = race.cars[id]
+        const button = el(`garage-${id}`)
+        const label = button.querySelector('.car-name')
+        if (label) text(label, car.model === 'huracan' ? 'Huracán GT3 EVO2' : car.spec.name)
+        button.setAttribute('aria-label', `P${id + 1} 换车，当前 ${car.spec.name}`)
+        button.title = `${car.spec.name} · 选择赛车`
+        panel.panel.dataset.vehicle = car.model
+      }
+      const desc = ai.querySelector('span')
+      if (desc) text(desc, `AI × ${race.rules.opponents} · ${difficulties[race.rules.difficulty]}`)
+      ai.setAttribute(
+        'aria-label',
+        `设置 AI 对手，${race.rules.opponents} 名，${difficulties[race.rules.difficulty]}`,
+      )
+      outline = mapPath(c, race.cars.length)
+      map.innerHTML = outline.svg
+      dots = [...map.querySelectorAll('circle')].reverse()
+      if (!single) dots[1].setAttribute('r', '7')
+      lineup = ''
+      last = race
+    }
+    if (document.body.dataset.status !== race.phase) {
+      document.body.dataset.status = race.phase
+      start.hidden = race.phase !== 'grid'
+      setup.disabled = race.phase !== 'grid'
+      pause.hidden = race.phase !== 'countdown' && !racing
+      map.hidden = !racing
+    }
+    const countdown =
+      race.phase === 'countdown'
+        ? String(Math.ceil(race.countdown))
+        : racing && race.elapsed < 0.85
+          ? 'GO!'
+          : ''
+    if (previous !== countdown) {
+      previous = countdown
+      count.innerHTML = countdown ? `<span class="countdown-digit">${countdown}</span>` : ''
+    }
+    const ranked = standings(race)
+    for (let i = 0; i < race.humans; i++) info(panels[i], race.cars[i], race, keys[i], ranked)
+    order.hidden = !racing || race.humans !== 1
+    if (!order.hidden) {
+      const nextOrder = ranked.map((car) => car.id).join('')
+      if (nextOrder !== lineup) {
+        lineup = nextOrder
+        order.innerHTML = ranked
+          .map(
+            (car, i) =>
+              `<div data-driver="${car.id}" style="--team:${teams[car.id].color}"><b>${i + 1}</b><span>${driverName(race, car)}</span><strong>${car.spec.short}</strong></div>`,
+          )
+          .join('')
+      }
+    }
+    if (racing) {
+      const points = race.cars.map((car) => outline.pos(car.distance, car.offset))
+      const spacing = points.length === 2 ? 14 : 10.5
+      // Give bunched-up drivers room on the map without changing their progress.
+      for (let pass = 0; pass < 4; pass++)
+        for (const [i, a] of points.entries()) {
+          if (race.cars[i].finish !== null) continue
+          for (let j = i + 1; j < points.length; j++) {
+            if (race.cars[j].finish !== null) continue
+            const b = points[j],
+              dx = b[0] - a[0],
+              dy = b[1] - a[1]
+            const gap = Math.max(0.001, Math.hypot(dx, dy))
+            if (gap >= spacing) continue
+            const amount = (spacing - gap) / (2 * gap)
+            a[0] -= amount * dx
+            a[1] -= amount * dy
+            b[0] += amount * dx
+            b[1] += amount * dy
+          }
+        }
+      for (const [i, p] of points.entries()) {
+        dots[i].setAttribute('cx', String(p[0]))
+        dots[i].setAttribute('cy', String(p[1]))
+        dots[i].style.opacity = race.cars[i].finish === null ? '1' : '.35'
+      }
+    }
+  }
+}

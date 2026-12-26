@@ -1,0 +1,30 @@
+{
+  "name": "apex-duel",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build && node scripts/standalone.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test:field": "node --experimental-strip-types tests/field-matrix.ts",
+    "test:browser": "pnpm build && playwright test",
+    "check": "biome check src tests scripts *.ts index.html && tsc --noEmit",
+    "format": "biome check --write src tests scripts *.ts index.html"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "5.3.1",
+    "@fontsource/barlow-condensed": "5.3.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "@types/three": "0.187.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.4"
+  },
+  "packageManager": "pnpm@12.18.0"
+}

@@ -1,0 +1,37 @@
+const shapes = {
+  guide:
+    '<path d="M2 21 7 3m15 18L17 3" stroke-width="1.6"/><g stroke-width="2.5"><path d="m8 19 4-3 4 3"/><path d="m9 13 3-2.5 3 2.5"/><path d="m10 7 2-2 2 2"/></g>',
+  wheel:
+    '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.4"/><path d="m2.7 10 7 .8M21.3 10l-7 .8M12 14.4v7M3 13q6 .2 6 8m12-8q-6 .2-6 8"/>',
+  chase: '<path d="M3 18v-6l2-2 2-5h10l2 5 2 2v6zM5 10h14M5 18v2m14-2v2M2 9h3m14 0h3M6 14h2m8 0h2"/>',
+  solo: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/>',
+  duel: '<circle cx="9" cy="7" r="3.6"/><path d="M2 21v-2a7 6 0 0 1 14 0v2M16 4a3.5 3.5 0 0 1 0 6.6m2 3.4a5 4 0 0 1 4 5v2"/>',
+  tune: '<path d="M4 6h8m5 0h3M4 18h3m5 0h8"/><circle cx="14.5" cy="6" r="2.5"/><circle cx="9.5" cy="18" r="2.5"/>',
+  rotate: '<path d="M15 7c4 .5 7 2.2 7 5s-5 5-10 5S2 15 2 12c0-2 2-4 6-5M5 4l3 3-3 4"/>',
+  volume: '<path d="M11 4 5.8 8H3v8h2.8l5.2 4zM15 8.5a5 5 0 0 1 0 7M18.3 5a9.4 9.4 0 0 1 0 14"/>',
+  mute: '<path d="M11 4 5.8 8H3v8h2.8l5.2 4zM16 9l6 6m0-6-6 6"/>',
+  keyboard:
+    '<rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5.5 9h.1m3.1 0h.1m3.1 0h.1m3.1 0h.1m3.1 0h.1M5.5 12h.1m3.1 0h.1m3.1 0h.1m3.1 0h.1m3.1 0h.1M8.3 15.4h7.4" />',
+  expand:
+    '<path d="M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5M3 15v5a1 1 0 0 0 1 1h5m6 0h5a1 1 0 0 0 1-1v-5"/>',
+  shrink: '<path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/>',
+  pause: '<path d="M7 5v14M17 5v14" stroke-width="4.5" stroke-linecap="square"/>',
+  play: '<path fill="currentColor" d="M6 4l13 8-13 8z"/>',
+  restart: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-6v6h6"/>',
+  close: '<path d="M5 5l14 14M19 5 5 19"/>',
+  more: '<path d="m6 9 6 6 6-6"/>',
+  timer:
+    '<path d="M9 2h6M12 9v4l2 1M19.2 5.8l1 1M18.3 7.7l1.5-1.4"/><circle cx="12" cy="13.5" r="8.4"/>',
+  right: '<path d="M4 12h16m-7-7 7 7-7 7" stroke-width="2.5"/>',
+  left: '<path d="M20 12H4m7-7-7 7 7 7" stroke-width="2.5"/>',
+  gas: '<path d="M12 20V4m-7 7 7-7 7 7" stroke-width="2.5"/>',
+  brake: '<path d="M12 4v16m7-7-7 7-7-7" stroke-width="2.5"/>',
+  race: '<g fill="currentColor" stroke="none" transform="skewX(-12) translate(3 0)"><path d="M1 2h2v21H1zM4 2h18v13H4zm1 1v3.7h4V3zm8 0v3.7h4V3zm-4 3.7v3.6h4V6.7zm8 0v3.6h4V6.7zM5 10.3V14h4v-3.7zm8 0V14h4v-3.7z" fill-rule="evenodd"/></g>',
+  check: '<path d="m4 13 5 5L20 6" stroke-width="2.7"/>',
+  trophy:
+    '<path d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2v2a5 5 0 0 0 5 5m11-7h4v2a5 5 0 0 1-5 5m-5 3v6m-5 0h10"/>',
+}
+export type Icon = keyof typeof shapes
+export function icon(name: Icon) {
+  return `<svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round" focusable="false" aria-hidden="true">${shapes[name]}</svg>`
+}

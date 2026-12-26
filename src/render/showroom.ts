@@ -1,0 +1,134 @@
+import * as THREE from 'three'
+import { clamp } from '../game/circuit.ts'
+import { type Model, vehicles } from '../game/vehicles.ts'
+import { studioLights } from './finish.ts'
+
+// Keep the racing view intact behind the modal. The small studio renderer only
+// draws on selection, drag and resize, never continuously while the car is idle.
+export function makeStudio() {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  const canvas = renderer.domElement
+  const scene = new THREE.Scene()
+  scene.environment = studioLights()
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
+  const camera = new THREE.PerspectiveCamera(23, 1, 0.08, 46)
+  const key = new THREE.DirectionalLight(0xfff6ec, 2.46)
+  key.position.set(-4, 7, 2)
+  key.castShadow = true
+  key.shadow.mapSize.set(1024, 1024)
+  Object.assign(key.shadow.camera, {
+    left: -3.3,
+    right: 3.3,
+    bottom: -3.3,
+    top: 3.3,
+    near: 0.3,
+    far: 18,
+  })
+  key.shadow.camera.updateProjectionMatrix()
+  key.shadow.bias = -0.0002
+  key.shadow.normalBias = 0.012
+  key.shadow.radius = 3
+  const fill = new THREE.DirectionalLight(0xe6f4ff, 1.38)
+  fill.position.set(4, 4, -6)
+  scene.add(new THREE.HemisphereLight(0xeaf6ff, 0x5b5b66, 0.9), key, fill)
+  let current: THREE.Group | undefined
+  let source: THREE.Group | undefined
+  let yaw = 2.31
+  let elevation = 0.261
+  let limits: THREE.Vector3[] = []
+  let drag: { x: number; y: number; angle: number; elevation: number; id: number } | null = null
+
+  function draw() {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight
+    if (!w || !h) return
+    const aspect = w / h
+    const scale = Math.min(2, Math.max(1.5, window.devicePixelRatio))
+    const width = Math.round(w * scale),
+      height = Math.round(h * scale)
+    if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false)
+    camera.aspect = aspect
+    camera.updateProjectionMatrix()
+    // Fit the rotating car, including the wing and splitter, within the
+    // available stage in both phone landscape and a tall desktop window.
+    const facing = new THREE.Vector3(
+      Math.sin(yaw) * Math.cos(elevation),
+      Math.sin(elevation),
+      Math.cos(yaw) * Math.cos(elevation),
+    )
+    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw))
+    const up = facing.clone().cross(right)
+    const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5)
+    let radius = 7.42
+    for (const p of limits) {
+      const extent = Math.max(Math.abs(p.dot(up)) / 0.92, Math.abs(p.dot(right)) / (aspect * 0.91))
+      radius = Math.max(radius, p.dot(facing) + extent / tangent)
+    }
+    const flat = radius * Math.cos(elevation)
+    camera.position.set(Math.sin(yaw) * flat, 0.49 + Math.sin(elevation) * radius, Math.cos(yaw) * flat)
+    camera.lookAt(0, 0.49, 0)
+    renderer.render(scene, camera)
+  }
+  canvas.tabIndex = 0
+  canvas.setAttribute('role', 'img')
+  canvas.onpointerdown = (event) => {
+    if (event.button !== 0 || drag) return
+    canvas.setPointerCapture(event.pointerId)
+    drag = { x: event.clientX, y: event.clientY, angle: yaw, elevation, id: event.pointerId }
+  }
+  canvas.onpointermove = (event) => {
+    if (!drag || drag.id !== event.pointerId) return
+    yaw = drag.angle - (5.7 * (event.clientX - drag.x)) / canvas.clientWidth
+    elevation = clamp(drag.elevation + (event.clientY - drag.y) / canvas.clientHeight, 0.067, 0.77)
+    draw()
+  }
+  canvas.onlostpointercapture = () => {
+    drag = null
+  }
+  canvas.onkeydown = (e) => {
+    if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') return
+    e.preventDefault()
+    yaw += ((e.code === 'ArrowLeft' ? 1 : -1) * Math.PI) / 9
+    draw()
+  }
+  const resize = new ResizeObserver(draw)
+  resize.observe(canvas)
+  canvas.addEventListener('webglcontextrestored', draw)
+  function show(host: HTMLElement, model: Model, car: THREE.Group) {
+    if (canvas.parentNode !== host) {
+      yaw = 2.31
+      elevation = 0.261
+      host.append(canvas)
+    }
+    if (source !== car) {
+      current?.removeFromParent()
+      source = car
+      // The race view owns the buffers and materials, even on cancellation.
+      // Clone only the transforms so neither camera moves the other's car.
+      current = car.clone()
+      current.position.set(0, 0, 0)
+      current.rotation.set(0, 0, 0)
+      current.visible = true
+      scene.add(current)
+      const { length, width } = vehicles[model]
+      limits = []
+      for (const sign of [-1, 1]) {
+        const x = width * 0.5 * sign
+        for (const side of [-1, 1]) {
+          limits.push(new THREE.Vector3(x, -0.445, length * 0.5 * side))
+        }
+        limits.push(
+          new THREE.Vector3(x, model === 'formula' ? 0.6 : 0.947, length * 0.5),
+          new THREE.Vector3(x, 0.847, 0.71),
+        )
+      }
+    }
+    canvas.setAttribute('aria-label', `${vehicles[model].name}，可拖动或按左右方向键旋转`)
+    draw()
+  }
+  function warm(car: THREE.Group) {
+    return renderer.compileAsync(car, camera, scene)
+  }
+  return { show, warm }
+}

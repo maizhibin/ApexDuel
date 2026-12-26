@@ -121,8 +121,8 @@ export const steps = [
   ['camera', '按下切换视角键'],
   ['lights', '按下头灯键'],
   ['guide', '按下引导线键'],
-  ['confirm', '按下确认键'],
-  ['back', '按下返回键'],
+  ['confirm', '按下确认键（手动升挡）'],
+  ['back', '按下返回键（手动降挡）'],
 ] as const
 export function calibration(pad: Hardware) {
   const rest = Array.from(pad.axes)

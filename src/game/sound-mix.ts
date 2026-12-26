@@ -69,7 +69,12 @@ export function engineMix(car: Car, view: Perspective, time: number, blip: numbe
   const launch = unit(1 - Math.abs(car.speed) / (car.spec.shifts[0] * 0.61)) * throttle
   const limiter = unit((rpm - 0.985) * 67) * throttle
   const torque = Math.max(throttle, 0.78 * blip) * (1 - car.tc * (0.18 + 0.12 * pulse))
-  const cut = car.shift > 0 ? 0.32 : 1 - (launch + limiter) * (0.11 + 0.1 * pulse)
+  const cut =
+    car.shift > 0
+      ? 0.32
+      : car.revCut
+        ? 1 - 0.46 * throttle
+        : 1 - (launch + limiter) * (0.11 + 0.1 * pulse)
   const flutter =
     (0.005 + 0.037 * launch + 0.029 * (1 - rpm) ** 3) * (pulse + 0.46 * Math.sin(31 * time))
   const exhaust = (0.048 + rpm * 0.112 + (0.126 + rpm * 0.079) * torque) * cut

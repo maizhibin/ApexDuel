@@ -115,7 +115,8 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
         before?.motor.stop()
         if (inputs.active[p] === 'pad') inputs.release(p)
         slots[p] = next[p]
-        inputs.connected(p, !!next[p]?.layout)
+        const layout = next[p]?.layout
+        inputs.connected(p, !!layout, !!layout && layout !== standard)
         const hint = document.querySelector(`#panel-${p} .pad-hint span`)
         if (hint) hint.textContent = next[p] ? `${(next[p]?.raw.index ?? 0) + 1}` : ''
       }
@@ -199,7 +200,7 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
         } catch {
           // In-memory bindings still work on the standalone page.
         }
-        for (const p of players) if (slots[p] === pad) inputs.connected(p, true)
+        for (const p of players) if (slots[p] === pad) inputs.connected(p, true, true)
         revision++
       }
       return
@@ -228,6 +229,12 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
       if (!edge || (connecting && !driving)) continue
       for (const key of commands) {
         if (!(edge & (1 << buttons[key]))) continue
+        if (driving && hooks.race().phase === 'racing' && (key === 'confirm' || key === 'back')) {
+          const pair = (1 << buttons.confirm) | (1 << buttons.back)
+          if (!connecting && !pad.blocked && (state.held & pair) !== pair)
+            inputs.change(id, key === 'confirm' ? 1 : -1, 'pad')
+          continue
+        }
         // Independent buttons are never dropped if both players press in the
         // same frame. Shared toggles and menu navigation fire just once.
         if (driving && (key === 'camera' || key === 'previous' || key === 'lights'))

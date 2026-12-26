@@ -1,6 +1,7 @@
 import { type CameraMode, cameraNames, nextCamera } from '../game/camera.ts'
 import { type Circuit, clamp } from '../game/circuit.ts'
 import { type Championship, calendar } from '../game/cup.ts'
+import { shiftCue } from '../game/gearbox.ts'
 import { numberText, patterns } from '../game/livery.ts'
 import {
   type Car,
@@ -98,6 +99,10 @@ export function keySet(id: Player, clickable = true) {
       <span>${icon('wheel')}</span>
     </div>
     ${buttons[0]}${buttons[1]}
+    <div class="paddles">
+      <button type="button" tabindex="-1" data-shift="down" aria-label="P${id + 1} 降挡">−</button>
+      <button type="button" tabindex="-1" data-shift="up" aria-label="P${id + 1} 升挡">+</button>
+    </div>
     <div class="pedals">${buttons[2]}${buttons[3]}</div>
   </div>`
 }
@@ -182,13 +187,26 @@ function playerNodes(id: Player) {
 }
 type Panel = ReturnType<typeof playerNodes>
 
+function shiftMessage(panel: HTMLElement, cue: ReturnType<typeof shiftCue>, id: number) {
+  if (!cue) return ''
+  if (cue === 'blocked') return '降挡保护'
+  const pad = panel.dataset.input === 'pad'
+  const mapped = pad && panel.hasAttribute('data-calibrated')
+  const touch = panel.hasAttribute('data-virtual')
+  if (cue === 'down') return `↓ ${touch ? '−' : mapped ? '返回' : pad ? 'B' : id ? 'O' : 'Q'} 降挡`
+  const up = touch ? '+' : mapped ? '确认' : pad ? 'A' : id ? 'P' : 'E'
+  return cue === 'cut' ? `限转 · ${up} 升挡` : `↑ ${up} 升挡`
+}
+
 function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[]) {
   const placeIndex = ranked.indexOf(car)
   const opponent = ranked[placeIndex === 0 ? 1 : placeIndex - 1]
   const s = Math.abs(car.speed)
   const kmh = Math.round(s * 3.6)
   const racing = race.phase === 'racing'
-  const selected = gear(car.speed, car.spec, car.gearIndex)
+  const selected = gear(car.speed, car.spec, car.gearIndex, car.kit.manual)
+  const cue = car.kit.manual && racing && car.finish === null ? shiftCue(car) : ''
+  if (panel.gear.dataset.advice !== cue) panel.gear.dataset.advice = cue
   // Repeat the readout while a rotated wheel can obscure the fixed dash.
   panel.panel.classList.toggle('cornering', Math.abs(car.rack) > 0.014)
   text(panel.speed, String(kmh))
@@ -211,6 +229,7 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
   panel.tag.hidden =
     race.phase !== 'grid' ||
     (!car.lights &&
+      !car.kit.manual &&
       car.kit.abs &&
       car.kit.tcs &&
       car.kit.tyre === 'slick' &&
@@ -234,13 +253,14 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
         : `第 ${gap > 0 ? 1 : 2} 名${delta > 1 ? ` · ${Math.round(delta)} m` : ''}`
   text(panel.position, place)
   let notice = ''
+  const change = shiftMessage(panel.panel, cue, car.id)
   if (!racing) panel.assistUntil = 0
   else {
     // A short intervention, especially on launch, can last less than one
     // visible shift light. Hold it on the same clock as the simulation.
     const lock = Math.max(car.frontLock, car.rearLock) > 0.24
     const spin = car.wheelspin > 0.17 || (car.wheelspin > 0.08 && Math.abs(car.slip) > 1.5)
-    const cue = lock
+    const intervention = lock
       ? '抱死 · 松刹车'
       : spin
         ? '空转 · 收油'
@@ -249,8 +269,8 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
           : car.tc > 0.12
             ? 'TCS 介入'
             : ''
-    if (cue) {
-      panel.assist = cue
+    if (intervention) {
+      panel.assist = intervention
       panel.assistUntil = race.elapsed + 0.4
       panel.warning = lock || spin
     }
@@ -258,14 +278,18 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
     if (car.finish !== null) notice = placeIndex === 0 ? '率先冲线！' : `第 ${placeIndex + 1} 名冲线`
     else if (Number.isFinite(deadline)) notice = `冲线倒计时  ${Math.ceil(deadline - race.elapsed)} s`
     else if (car.speed < -0.45) notice = '正在倒车'
+    else if (cue === 'blocked' || cue === 'cut') notice = change
     else if (car.lastCrossing > 0 && race.elapsed - car.lastCrossing < 2.7) {
       notice = `第 ${car.lapTimes.length} 圈  ${formatTime(car.lapTimes.at(-1) ?? 0)}`
-    } else if (race.elapsed < panel.assistUntil) notice = panel.assist
+    } else if (change && !(panel.warning && race.elapsed < panel.assistUntil)) notice = change
+    else if (race.elapsed < panel.assistUntil) notice = panel.assist
     else if (car.draft > 0.36 && keys.gas) notice = '尾流跟车'
     else if (car.cruising && !keys.gas && car.speed < car.kit.cruise + 0.4)
       notice = `巡航  ${Math.round(car.kit.cruise * 3.6)} km/h`
   }
   const assist = !!notice && notice === panel.assist
+  const advice = change && notice === change ? cue : ''
+  if (panel.feedback.dataset.advice !== advice) panel.feedback.dataset.advice = advice
   panel.feedback.classList.toggle('assist', assist)
   panel.feedback.classList.toggle('warning', assist && panel.warning)
   panel.feedback.hidden = !notice
@@ -371,6 +395,7 @@ export function makeHUD() {
         const rubber = compounds[car.kit.tyre].name
         panel.tyre.textContent = rubber
         panel.aids.textContent = assistLabel(car.kit)
+        panel.panel.toggleAttribute('data-manual', car.kit.manual)
         panel.tyre.dataset.code = compounds[car.kit.tyre].code
         panel.tyre.style.setProperty('--rubber', compounds[car.kit.tyre].color)
         const finish = `${car.palette.name} · ${patterns[car.pattern].name} · #${numberText(car.raceNumber)}`

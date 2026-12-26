@@ -4,6 +4,7 @@ import './camera.css'
 import './guide.css'
 import './conditions.css'
 import './touch.css'
+import './gears.css'
 import './trailer.css'
 import './garage.css'
 import './livery.css'
@@ -138,7 +139,11 @@ async function run() {
   const replay = replayPlayer(view, () => view.draw(race, views, guide))
   let recording: Recording | undefined
   const driving = () => !modal && race.phase !== 'finished'
-  const inputs = controls(driving, () => race.humans === 1)
+  const inputs = controls(
+    driving,
+    () => race.humans === 1,
+    (id) => race.phase === 'racing' && !!race.cars[id]?.kit.manual && race.cars[id].finish === null,
+  )
   const { keys } = inputs
   const navigate = padNavigation(dialog, el('start'))
   const pads = gamepads(inputs, {
@@ -165,7 +170,7 @@ async function run() {
 
   function preview(measure = true) {
     const model = el<HTMLFormElement>('garage-options').vehicle.value as Model
-    updateTuning(model, race.rules.weather, draft)
+    updateTuning(model, race.rules.weather, draft, slot)
     const livery = liveryFor(slot, draft)
     updateFinish(livery)
     const kit = equipment(vehicles[model], draft, race.rules.weather)
@@ -500,6 +505,7 @@ async function run() {
         break
       case 'abs':
       case 'tcs':
+      case 'manual':
         draft[target.name] = target.checked
         break
       case 'maximum':
@@ -508,7 +514,7 @@ async function run() {
         draft[target.name] = target.valueAsNumber
         break
     }
-    preview(['vehicle', 'tyre', 'maximum', 'abs', 'tcs'].includes(target.name))
+    preview(['vehicle', 'tyre', 'maximum', 'abs', 'tcs', 'manual'].includes(target.name))
   })
   dialog.addEventListener('change', (event) => {
     const target = event.target
@@ -636,6 +642,7 @@ async function run() {
     while (accumulator >= timeStep) {
       stepRace(race, keys)
       recording?.capture()
+      keys[0].change = keys[1].change = undefined
       accumulator -= timeStep
     }
     pads.road(now)

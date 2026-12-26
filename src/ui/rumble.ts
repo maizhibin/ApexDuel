@@ -11,7 +11,7 @@ export function roadFeel(car: Car, level: number) {
   const bump = car.jolt
   const loose = car.dirt * speed
   const skid = unit((car.skid - 0.12) / 0.88) * speed
-  const shift = car.shift > 0 && car.throttle > 0.45 ? 0.23 : 0
+  const shift = car.shift > 0 && (car.kit.manual || car.throttle > 0.45) ? 0.23 : 0
   const brake = Math.max(car.abs, car.frontLock, car.rearLock) * speed
   const drive = unit(Math.max(car.wheelspin, (car.tc - 0.06) * 1.6 + car.throttle * skid * 0.42)) * speed
   const strength = unit(level / 100)

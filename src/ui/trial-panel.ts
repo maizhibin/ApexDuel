@@ -63,7 +63,7 @@ export function trialPanel(race: Race, map: string) {
     }
     ${
       !result
-        ? `<p>纪录按赛道、方向、车型、天气、时段和 ABS / TCS 组合区分。更换轮胎后仍能挑战同一圈。</p>
+        ? `<p>纪录按赛道、方向、车型、天气、时段、换挡方式和 ABS / TCS 组合区分。</p>
     ${ghostOption(trial)}
     ${best && !trial.reference ? '<small>本地只保留了分段时间。刷新纪录后可重新生成影子车。</small>' : ''}`
         : record && !trial.persisted

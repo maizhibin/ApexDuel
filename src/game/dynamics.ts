@@ -1,4 +1,5 @@
 import { asphaltEdge, barrier, type Circuit, clamp, slopeAcceleration, smooth } from './circuit.ts'
+import { manualDrive, selectGear } from './gearbox.ts'
 import type { Car, Controls } from './race.ts'
 import {
   brakeForce,
@@ -99,7 +100,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const squared = v * v
   const specFormula = car.model === 'formula'
   const prototype = isPrototype(car.model)
-  const { cruise, tyre: compound, lock } = car.kit
+  const { cruise, tyre: compound, lock, manual } = car.kit
   if (brake || v < 0 || dirt > 0.45) car.cruising = false
   else if (pedal > 0 && cruise > 0) car.cruising = true
   const maintain = pedal === 0 && car.cruising && v > 0 && v < cruise + 0.35
@@ -109,13 +110,22 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   car.braking = brake && v > 0.1
   car.jolt = Math.max(0, car.jolt - 3.3 * dt)
   car.shift = Math.max(0, car.shift - dt)
-  const index = gearIndex(s, speed, car.gearIndex)
-  if (index > car.gearIndex && v > 0) car.shift = specFormula ? 0.048 : prototype ? 0.062 : 0.084
-  car.gearIndex = index
-  const coupled = revs(s, speed, index)
+  const duration = specFormula ? 0.048 : prototype ? 0.062 : 0.084
+  let coupled: number
+  if (manual) {
+    coupled = selectGear(car, input.change, duration, dt)
+    if (v < 0) coupled = revs(s, speed, 0)
+  } else {
+    const next = gearIndex(s, speed, car.gearIndex)
+    if (next > car.gearIndex && v > 0) car.shift = duration
+    car.gearIndex = next
+    coupled = revs(s, speed, next)
+  }
+  const index = car.gearIndex
   // The clutch slips during launch until the first-gear road speed catches
   // up with the engine. Wheel torque remains limited by the launch curve.
   car.rpm = index === 0 && v >= 0 ? Math.max(coupled, launchRevs(car.rpm, throttle, dt)) : coupled
+  if (car.blip > 0) car.rpm = Math.max(car.rpm, Math.min(1, coupled + 0.48 * car.blip))
 
   const wheelbase = s.front + s.rear
   const a = wheelbase * (1 - s.frontWeight)
@@ -140,7 +150,10 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
       : 1
   const powerPerKg = (1000 * s.power) / s.mass
   const engine =
-    Math.min(s.launch, powerPerKg / Math.max(speed, 1)) * (car.shift > 0 ? 0.32 : 0.96 + 0.04 * coupled)
+    manual && v >= 0
+      ? manualDrive(car, powerPerKg, coupled)
+      : Math.min(s.launch, powerPerKg / Math.max(speed, 1)) *
+        (car.shift > 0 ? 0.32 : 0.96 + 0.04 * coupled)
   // A lower electronic limiter must not add drag or change the gear ratios.
   const aeroTop = Math.max(vehicles[car.model].top, s.top)
   const airDrag = ((powerPerKg / aeroTop - 0.34) * squared) / (aeroTop * aeroTop)
@@ -211,7 +224,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
       rearLimit * (0.96 - (0.36 - 0.29 * drift) * tc) * traction,
     )
     if (car.kit.tcs) car.tc = clamp((requested - fxRear) / Math.max(1, rearLimit), 0, 1)
-    if (maintain) car.throttle = fxRear / engine
+    if (maintain) car.throttle = engine ? fxRear / engine : 0
   }
   const scale = 1 / (1 - car.offset * section.bend)
   const roadTurn = (v * cos - car.slip * sin) * section.bend * scale
@@ -256,7 +269,12 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   }
   car.yaw = clamp(car.yaw + (car.yawRate - roadTurn) * dt, -0.5, 0.5)
   // Lift-off engine braking must not disappear the instant a trigger moves.
-  const overrun = maintain ? 0 : 2.4 * clamp(speed / 5, 0, 1) * (1 - Math.abs(pedal))
+  const motorDrag = manual && v > 0 ? (1.15 + 2.35 * coupled) * (car.shift > 0 ? 0.2 : 1) : 2.4
+  const overrun = car.revCut
+    ? 2.4
+    : maintain
+      ? 0
+      : motorDrag * clamp(speed / 5, 0, 1) * (1 - Math.abs(pedal))
   const drag = resistance + overrun
   const scrub =
     Math.abs(fyFront * Math.sin(car.rack)) * clamp(squared / 196, 0, 1) + 0.13 * Math.abs(car.slip)

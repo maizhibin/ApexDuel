@@ -1,0 +1,355 @@
+.joystick,
+.pedal-label {
+  display: none;
+}
+.pedals {
+  display: contents;
+}
+[data-touch] #start kbd,
+[data-touch] .player .key:where(.left, .right),
+[data-touch] .player .key .kbd {
+  display: none;
+}
+[data-touch] {
+  --footroom: max(14px, 4.5dvh, env(safe-area-inset-bottom));
+  --start-width: clamp(114px, 17vw, 210px);
+  --centre-gap: calc(var(--start-width) / 2 + 12px);
+  padding-top: env(safe-area-inset-top);
+}
+[data-touch] .player {
+  --edge: clamp(10px, min(4.5cqw, 7cqh), 56px);
+  --stick: clamp(74px, min(28cqw, 31cqh), 158px);
+  --pedal: clamp(46px, min(16cqw, 18cqh), 94px);
+  --pad-bottom: var(--footroom);
+}
+body[data-touch][data-status]:not([data-status="finished"]) .player .keys {
+  position: absolute;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  left: max(var(--edge), env(safe-area-inset-left));
+  right: max(var(--edge), env(safe-area-inset-right));
+  bottom: var(--pad-bottom);
+  transform: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+[data-touch] .joystick,
+[data-touch] .pedals {
+  pointer-events: auto;
+  touch-action: none;
+  flex: none;
+}
+[data-touch] .joystick {
+  --axis: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--stick);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    linear-gradient(var(--yellow) 0 0) center top 2% / 4% 9% no-repeat,
+    radial-gradient(circle, #03091170 45%, #121d2cca 65%, #080e19d1 67%);
+  box-shadow:
+    0 0 0 1.5px #edf5ff99 inset,
+    0 3px 9px #0004;
+}
+.joystick::before,
+.joystick::after {
+  content: "";
+  position: absolute;
+  width: 7%;
+  height: 7%;
+  border: solid #fff;
+  border-width: 0 0 2.5px 2.5px;
+  transform: rotate(45deg);
+  left: 12%;
+}
+.joystick::after {
+  left: auto;
+  right: 12%;
+  transform: rotate(225deg);
+}
+.joystick span {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 48%;
+  aspect-ratio: 1;
+  background: linear-gradient(#43526b, #16202e);
+  border-radius: 50%;
+  border: 2px solid #ebf3ff;
+  box-shadow: 0 3px 9px #000a;
+  transform: translateX(calc(var(--axis) * 55%)) rotate(calc(var(--axis) * 95deg));
+  transition: transform 0.12s ease-out;
+  pointer-events: none;
+}
+.joystick svg {
+  width: 62%;
+  height: auto;
+}
+.joystick.down span {
+  background: var(--yellow);
+  color: var(--ink);
+  transition: none;
+}
+[data-touch] .pedals {
+  display: flex;
+  align-items: end;
+  gap: clamp(6px, 2cqw, 14px);
+}
+[data-touch] .pedals .key {
+  --accent: var(--yellow);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 0;
+  width: var(--pedal);
+  height: calc(var(--stick) * 0.94);
+  color: var(--accent);
+  background: linear-gradient(#202c40e8, #080f1ee8);
+  box-shadow:
+    0 3px 9px #0006,
+    inset 0 2px #ffffff20;
+  border: 1.5px solid;
+  border-bottom-width: 4px;
+  border-radius: clamp(9px, 2.5cqw, 16px);
+  font:
+    800 clamp(13px, calc(var(--pedal) * 0.24), 20px) / 1 system-ui,
+    sans-serif;
+  transform: none;
+  transition: none;
+}
+[data-touch] .pedals .brake {
+  --accent: #ff7477;
+  height: calc(var(--stick) * 0.79);
+}
+[data-touch] .pedals .key::before {
+  content: "";
+  width: 52%;
+  height: 29%;
+  background: repeating-linear-gradient(0deg, currentColor 0 3px, transparent 3px 7px);
+  opacity: 0.78;
+}
+[data-touch] .pedal-label {
+  display: block;
+  color: white;
+}
+[data-touch] .pedals .key.down {
+  background: var(--accent);
+  border-color: white;
+  color: var(--ink);
+  box-shadow: inset 0 3px 7px #0004;
+}
+[data-touch] .key.down .pedal-label {
+  color: inherit;
+}
+
+/* Reserve a fixed gap at the seam so held controls never move at lights out. */
+[data-touch] #start {
+  bottom: var(--footroom);
+  width: var(--start-width);
+  padding: 0 8px;
+  font-size: clamp(14px, 2vw, 22px);
+}
+[data-touch] #map {
+  pointer-events: none;
+}
+[data-touch][data-mode="solo"] #map {
+  bottom: calc(var(--footroom) + clamp(74px, min(28vw, (100dvh - var(--bar)) * 0.31), 158px) + 10px);
+  right: max(var(--space), env(safe-area-inset-right));
+  width: clamp(78px, min(14vw, 21dvh), 162px);
+}
+[data-touch] .player .feedback {
+  bottom: calc(var(--pad-bottom) + var(--stick) + 10px);
+  font-size: clamp(11px, 3.1cqw, 18px);
+}
+@media (orientation: landscape) {
+  /* Only the outer edges of the two views border the display cutout. */
+  [data-touch] .p1 :is(.top-info, .position, #order) {
+    left: max(var(--space), env(safe-area-inset-left) + 4px);
+  }
+  body[data-touch] :is(.p2, [data-mode="solo"] .p1) :is(.top-info, .speedo) {
+    right: max(var(--space), env(safe-area-inset-right) + 4px);
+  }
+  body[data-touch][data-mode="duel"][data-status] .p1 .keys {
+    right: var(--centre-gap);
+  }
+  body[data-touch][data-mode="duel"][data-status] .p2 .keys {
+    left: var(--centre-gap);
+  }
+  [data-touch][data-mode="duel"] #map {
+    width: min(var(--start-width), 22dvh);
+    bottom: var(--footroom);
+  }
+}
+@media (orientation: portrait) {
+  [data-touch] {
+    --start-width: min(68vw, 264px);
+  }
+  [data-touch][data-mode="duel"] .player {
+    --pad-bottom: calc(var(--footroom) + max(55px, min(17vw, 9dvh)));
+  }
+  [data-touch][data-mode="duel"] #map {
+    bottom: var(--footroom);
+    width: min(20vw, 11dvh);
+  }
+  [data-touch] .player[data-view="chase"] .speedo {
+    bottom: calc(var(--pad-bottom) + var(--stick) + 8px);
+  }
+  [data-touch] .player[data-view="chase"] .feedback {
+    bottom: calc(var(--pad-bottom) + var(--stick) + 9cqh);
+  }
+  [data-touch][data-mode="solo"] #start {
+    bottom: calc(var(--footroom) + clamp(74px, 28vw, 158px) + 14px);
+  }
+  [data-touch][data-status="grid"][data-mode="solo"] .player .speedo {
+    bottom: calc(var(--pad-bottom) + var(--stick) + max(75px, 11dvh));
+  }
+}
+@container (max-width: 249px) {
+  [data-touch] .player .keys {
+    --stick: clamp(66px, min(44cqw, 28cqh), 102px);
+  }
+  [data-touch] .pedals {
+    flex-direction: column-reverse;
+  }
+  [data-touch] .pedals .key {
+    width: clamp(50px, min(31cqw, 20cqh), 70px);
+    height: clamp(44px, 7cqh, 60px);
+  }
+  [data-touch] .pedals .key::before {
+    height: 10px;
+  }
+  [data-touch] .player .speedo,
+  [data-touch] .player .feedback {
+    --stick: clamp(96px, calc(14cqh + 8px), 128px);
+  }
+}
+@media (orientation: landscape) and (max-width: 520px) {
+  [data-touch] .player[data-view="chase"] .speedo {
+    top: var(--row-two);
+  }
+  [data-touch] .player[data-view="cockpit"] .position {
+    font-size: 9px;
+    padding-inline: 3px;
+  }
+}
+
+.pause-tools {
+  display: none;
+}
+.screen-tips {
+  display: grid;
+  gap: 20px;
+  margin-top: 20px;
+}
+.screen-tips h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+.screen-tips svg {
+  color: var(--yellow);
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.screen-tips section p {
+  margin-top: 5px;
+  line-height: 1.55;
+}
+
+/* During a phone race the canvas fills the viewport. Keep only pause at the seam. */
+@media (orientation: landscape) and (max-height: 540px) {
+  [data-touch]:is([data-status="countdown"], [data-status="racing"]) {
+    --bar: 0px;
+    --pause-width: 44px;
+  }
+  [data-touch]:is([data-status="countdown"], [data-status="racing"]) .topbar {
+    position: absolute;
+    left: 50%;
+    translate: -50%;
+    top: env(safe-area-inset-top);
+    padding: 0;
+    display: block;
+    background: none;
+    box-shadow: none;
+  }
+  [data-touch]:is([data-status="countdown"], [data-status="racing"]) .topbar :is(.identity, #setup),
+  [data-touch]:is([data-status="countdown"], [data-status="racing"]) nav > :not(#pause) {
+    display: none;
+  }
+  [data-touch] nav:has(#pause:not([hidden])) {
+    margin: 0;
+  }
+  [data-touch] #pause {
+    width: var(--pause-width);
+    height: min(44px, calc(var(--info-top) + var(--info-height) + 7px));
+    background: #0c1121e0;
+    border-radius: 0 0 10px 10px;
+    border: 1px solid #ffffff38;
+    border-top: 0;
+  }
+  [data-touch][data-mode="duel"]:is([data-status="countdown"], [data-status="racing"]) .p1 .top-info {
+    right: calc(var(--pause-width) / 2 + 8px);
+  }
+  [data-touch][data-mode="duel"]:is([data-status="countdown"], [data-status="racing"]) .p2 .top-info {
+    left: calc(var(--pause-width) / 2 + 8px);
+  }
+  [data-touch] .p2 .position {
+    top: var(--row-two);
+  }
+  [data-touch] dialog:is([data-mode="pause"], [data-mode="fullscreen"]) {
+    width: min(540px, 94vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+    padding: clamp(8px, 6dvh - 5px, 16px) 20px;
+    text-align: left;
+  }
+  [data-touch] dialog:is([data-mode="pause"], [data-mode="fullscreen"]) .close {
+    top: 8px;
+    right: 10px;
+  }
+  [data-touch] .pause-tools {
+    position: absolute;
+    top: 8px;
+    right: 52px;
+    display: flex;
+    gap: 6px;
+  }
+  .pause-tools button {
+    width: 42px;
+    height: 36px;
+    background: #ffffff10;
+    border-radius: 6px;
+  }
+  .pause-tools svg {
+    width: 20px;
+  }
+  [data-touch] .pause-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 14px;
+  }
+  [data-touch] .pause-list .lamp-settings {
+    justify-content: flex-end;
+    margin: 0;
+  }
+  [data-touch] dialog[data-mode="fullscreen"] {
+    width: min(680px, 94vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+    max-height: calc(100dvh - 8px);
+  }
+  [data-touch] .screen-tips {
+    grid-template-columns: 1.1fr 1fr;
+    margin-top: clamp(8px, 7dvh - 7px, 20px);
+  }
+  [data-touch] .screen-tips p {
+    font-size: 13px;
+    margin-top: 3px;
+    line-height: 1.4;
+  }
+  [data-touch] dialog[data-mode="fullscreen"] footer {
+    margin-top: clamp(7px, 6dvh - 6px, 20px);
+  }
+}

@@ -3,6 +3,7 @@ import './paddock.css'
 import './camera.css'
 import './guide.css'
 import './conditions.css'
+import './touch.css'
 import { type Circuit, circuits } from './game/circuit.ts'
 import { measureSetup } from './game/garage.ts'
 import { makeRace, type Player, stepRace, timeStep } from './game/race.ts'
@@ -21,8 +22,6 @@ async function run() {
   const canvas = el<HTMLCanvasElement>('track')
   const dialog = el<HTMLDialogElement>('dialog')
   const setup = el<HTMLButtonElement>('setup')
-  const fullscreen = el<HTMLButtonElement>('fullscreen')
-  const soundButton = el<HTMLButtonElement>('sound')
   const guideButton = el<HTMLButtonElement>('guide')
   const audio = makeSound()
   let race = makeRace(circuits[0], 3, loadSettings())
@@ -53,18 +52,51 @@ async function run() {
     guideButton.title = `${guide ? '关闭' : '开启'}最佳路线引导线 (L)`
   }
   guideState()
-  setIcon(soundButton, 'volume', '关闭声音')
-  setIcon(fullscreen, 'expand', '进入全屏')
-  fullscreen.hidden = !document.fullscreenEnabled
+  const homeScreen = matchMedia('(display-mode: standalone), (display-mode: fullscreen)')
+  const appleMobile = 'standalone' in navigator || /iPhone|iPad|iPod/.test(navigator.userAgent)
+  let soundEnabled = true
+  function syncTools() {
+    const full = !!document.fullscreenElement
+    const installed = homeScreen.matches || ('standalone' in navigator && navigator.standalone === true)
+    const native = document.fullscreenEnabled && !!document.documentElement.requestFullscreen
+    for (const button of document.querySelectorAll<HTMLElement>('#fullscreen, #pause-screen')) {
+      button.hidden = !full && (installed || (!native && !appleMobile))
+      setIcon(
+        button,
+        full ? 'shrink' : 'expand',
+        full ? '退出全屏' : native ? '进入全屏' : '全屏驾驶指南',
+      )
+      // The pause menu shows the instructions inside its existing dialog.
+      if (!native && button.id === 'fullscreen') button.setAttribute('aria-haspopup', 'dialog')
+      button.onclick = async () => {
+        if (!native && !full) return openMenu('fullscreen')
+        try {
+          if (full) await document.exitFullscreen()
+          else await document.documentElement.requestFullscreen()
+        } catch {
+          if (appleMobile && !full) openMenu('fullscreen')
+          else button.title = '浏览器未允许切换全屏'
+        }
+      }
+    }
+    for (const button of document.querySelectorAll<HTMLElement>('#sound, #pause-sound')) {
+      setIcon(button, soundEnabled ? 'volume' : 'mute', soundEnabled ? '关闭声音' : '开启声音')
+      button.onclick = () => {
+        soundEnabled = audio.toggle()
+        syncTools()
+        audio.update(race, !!modal, onboard)
+      }
+    }
+  }
   await document.fonts.load('italic 900 24px Barlow')
   const view = await makeView(canvas, race.circuit, [el('mirror-0'), el('mirror-1')])
   const { keys, release } = controls(
     () => !modal && race.phase !== 'finished',
-    () => {
-      if (race.phase === 'grid') hud(race, keys)
-    },
     () => race.rules.mode === 'solo',
   )
+  document.addEventListener('fullscreenchange', syncTools)
+  homeScreen.addEventListener('change', syncTools)
+  syncTools()
 
   function preview(measure = true) {
     const model = el<HTMLFormElement>('garage-options').vehicle.value as Model
@@ -93,12 +125,13 @@ async function run() {
   }
   function openMenu(name: Modal) {
     cancelAnimationFrame(frame)
-    returnToPause = name === 'help' && modal === 'pause'
+    returnToPause = (name === 'help' || name === 'fullscreen') && modal === 'pause'
     modal = name
     release()
     audio.update(race, true, onboard)
     dialog.dataset.mode = name
     dialog.innerHTML = renderDialog(name, race, slot, guide)
+    if (name === 'pause') syncTools()
     if (!dialog.open) dialog.showModal()
     if (name === 'garage') {
       draft = { ...race.rules.setup[slot] }
@@ -224,23 +257,6 @@ async function run() {
   el('help').onclick = () => openMenu('help')
   el('pause').onclick = toggle
   el('start').onclick = toggle
-  soundButton.onclick = () => {
-    const active = audio.toggle()
-    setIcon(soundButton, active ? 'volume' : 'mute', active ? '关闭声音' : '开启声音')
-    audio.update(race, !!modal, onboard)
-  }
-  fullscreen.onclick = async () => {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen()
-      else await document.documentElement.requestFullscreen()
-    } catch {
-      fullscreen.title = '浏览器未允许全屏'
-    }
-  }
-  document.addEventListener('fullscreenchange', () => {
-    const full = !!document.fullscreenElement
-    setIcon(fullscreen, full ? 'shrink' : 'expand', full ? '退出全屏' : '进入全屏')
-  })
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault()
     closeMenu()

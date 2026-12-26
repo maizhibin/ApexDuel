@@ -37,6 +37,9 @@ const notices = ['three', '@fontsource/barlow', '@fontsource/barlow-condensed']
   .map((pkg) => `${pkg}\n${read(`node_modules/${pkg}/LICENSE`).toString('utf8')}`)
   .join('\n\n')
 const portable = html
+  // A portable file must not try to launch the website at its parent directory.
+  .replace(/<link rel="manifest"[^>]*>/, '')
+  .replaceAll('./apple-touch-icon.png', () => data('image/png', 'apple-touch-icon.png'))
   .replaceAll('./mark.svg', () => data('image/svg+xml', 'mark.svg'))
   .replace(style[0], () => `<style>${css}</style>`)
   .replace(js[0], () => `<script type="module">${source.replace(/<\/script/gi, '<\\/script')}</script>`)

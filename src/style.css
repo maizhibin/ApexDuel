@@ -173,6 +173,9 @@ nav .divider {
   margin: 0 3px;
   background: #ffffff30;
 }
+nav .divider:has(+ #fullscreen[hidden]) {
+  display: none;
+}
 @media (hover: hover) {
   nav button:hover,
   #setup:enabled:hover {
@@ -409,9 +412,6 @@ time {
 }
 .key .kbd {
   display: grid;
-}
-.key .touch {
-  display: none;
 }
 .key.gas {
   grid-area: gas;
@@ -1311,43 +1311,8 @@ tbody tr:last-child {
   }
 }
 
-/* One thumb steers, the other uses the pedals. The two players never share a hit target. */
 @media (any-pointer: coarse), (max-width: 740px) {
   :where(#start) kbd {
-    display: none;
-  }
-  body[data-status] .player .keys {
-    display: flex;
-    justify-content: space-between;
-    width: calc(100% - 2 * var(--space));
-    gap: clamp(4px, 0.8vw, 12px);
-  }
-  .player .key {
-    width: clamp(34px, 10vw, 68px);
-    height: clamp(38px, 6.3vh, 62px);
-    font-size: clamp(16px, 4.5vw, 22px);
-    background: #101827b8;
-    border: 1px solid #ffffff66;
-    border-bottom-width: 2px;
-    border-radius: 10px;
-  }
-  .player .key.brake {
-    margin-left: auto;
-  }
-  .player .key.gas {
-    background: color-mix(in srgb, var(--team) 76%, #0d1428);
-  }
-  .player .key.down {
-    background: #fff;
-    color: var(--ink);
-  }
-  .key .kbd {
-    display: none;
-  }
-  .key .touch {
-    display: grid;
-  }
-  body[data-status="finished"] .player .keys {
     display: none;
   }
   .topbar {
@@ -1384,19 +1349,6 @@ tbody tr:last-child {
   }
   .revs {
     height: 0.32em;
-  }
-  .player .key {
-    width: clamp(36px, 6.65vw, 82px);
-    height: clamp(33px, 11.2vh, 65px);
-  }
-  body[data-status] .player .keys {
-    width: calc(40vw - 2 * var(--space));
-    left: var(--space);
-    transform: none;
-  }
-  body[data-status] .p2 .keys {
-    right: var(--space);
-    left: auto;
   }
   #start {
     bottom: var(--bottom);

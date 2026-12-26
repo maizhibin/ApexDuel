@@ -15,6 +15,8 @@ async function load(page: Page, url = '/') {
 
 test('grid controls, help, lap changes and keyboard focus after closing a dialog', async ({ page }) => {
   await load(page)
+  await expect(page.locator('.joystick:visible')).toHaveCount(0)
+  await expect(page.locator('.p1 .gas .kbd')).toBeVisible()
   await page.locator('#sound').click()
   await expect(page.locator('#sound')).toHaveAccessibleName('开启声音')
   await page.locator('#sound').click()
@@ -387,6 +389,8 @@ test('standalone file loads without a network or sibling resources', async ({
     await context.route(/^https?:/, (route) => route.abort())
   } else await context.setOffline(true)
   await load(page, offline)
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(0)
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', /^data:image\/png/)
   await page.keyboard.press('l')
   await expect(page.locator('#guide')).toHaveAttribute('aria-pressed', 'false')
   await page.locator('#guide').click()
@@ -806,8 +810,204 @@ test('cruise holds the selected speed, a brake input releases it and the other l
   expect(await speed(page, 1)).toBe(0)
 })
 
+test('native fullscreen can be entered and exited from the grid', async ({ page }) => {
+  await load(page)
+  test.skip(!(await page.evaluate(() => document.fullscreenEnabled)), 'Fullscreen is unavailable')
+  const button = page.locator('#fullscreen')
+  await expect(button).toHaveAccessibleName('进入全屏')
+  await button.click()
+  await expect(button).toHaveAccessibleName('退出全屏')
+  expect(await page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true)
+  await button.click()
+  await expect(button).toHaveAccessibleName('进入全屏')
+  expect(await page.evaluate(() => document.fullscreenElement === null)).toBe(true)
+})
+
 test.describe('touchscreen', () => {
   test.use({ hasTouch: true })
+
+  test('iPhone offers home screen guidance and preserves pause, audio and steering in landscape', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 874, height: 292 })
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'standalone', { value: false })
+      Object.defineProperty(document, 'fullscreenEnabled', { value: false })
+    })
+    await load(page)
+    await page.locator('#solo').tap()
+    await expect(page.locator('#fullscreen')).toHaveAttribute('aria-haspopup', 'dialog')
+    await page.locator('#fullscreen').tap()
+    await expect(page.locator('dialog')).toContainText('添加到主屏幕')
+    await expect(page.locator('dialog')).toContainText('隐藏工具栏')
+    for (const [width, height] of [
+      [568, 212],
+      [667, 265],
+      [874, 292],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await expect
+        .poll(() => page.locator('dialog').evaluate((d) => d.scrollHeight - d.clientHeight))
+        .toBe(0)
+    }
+    await page.getByRole('button', { name: '知道了' }).tap()
+    await page.locator('#start').tap()
+    const height = () => page.locator('#track').evaluate((el) => el.getBoundingClientRect().height)
+    await expect.poll(height).toBe(292)
+    await expect(page.locator('.topbar .identity')).toBeHidden()
+    await expect(page.locator('.p1 .joystick')).toBeVisible()
+    await page.locator('#pause').tap()
+    await page.locator('#pause-sound').tap()
+    await expect(page.locator('#pause-sound')).toHaveAccessibleName('开启声音')
+    await expect(page.locator('#pause-screen')).not.toHaveAttribute('aria-haspopup', 'dialog')
+    await page.getByRole('dialog').getByRole('button', { name: '全屏驾驶指南' }).tap()
+    await expect(page.locator('#dialog')).toHaveAttribute('data-mode', 'fullscreen')
+    await page.getByRole('button', { name: '知道了' }).tap()
+    await expect(page.locator('#dialog')).toHaveAttribute('data-mode', 'pause')
+    await page.getByRole('button', { name: '继续比赛' }).tap()
+    await status(page, 'racing')
+    await page.setViewportSize({ width: 874, height: 402 })
+    await expect.poll(height).toBe(402)
+    await page.setViewportSize({ width: 402, height: 874 })
+    await expect(page.locator('.topbar .identity')).toBeVisible()
+    await expect(page.locator('#sound')).toHaveAccessibleName('开启声音')
+    await page.locator('#pause').tap()
+    await page.getByRole('button', { name: '返回发车区' }).tap()
+    await expect(page.locator('#setup')).toBeVisible()
+  })
+
+  test('a Home Screen launch uses local assets and omits the redundant fullscreen control', async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width: 874, height: 402 })
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+    await load(page)
+    const manifest = await page
+      .locator('link[rel="manifest"]')
+      .evaluate((el: HTMLLinkElement) => el.href)
+    const config = await (await request.get(manifest)).json()
+    expect(config).toMatchObject({ start_url: './', scope: './', display: 'standalone' })
+    for (const { src } of config.icons) {
+      const file = await request.get(new URL(src, manifest).href)
+      expect(file.headers()['content-type']).toContain('image/png')
+    }
+    await expect(page.locator('#fullscreen')).toBeHidden()
+    await expect(page.locator('nav .divider')).toBeHidden()
+    await page.locator('#start').tap()
+    await expect(page.locator('#track')).toHaveCSS('height', '402px')
+    await page.locator('#pause').tap()
+    await expect(page.locator('#pause-screen')).toBeHidden()
+    await expect(page.locator('#pause-sound')).toBeVisible()
+  })
+
+  async function point(page: Page, selector: string, id: number, fraction = 0.5) {
+    const box = await page.locator(selector).boundingBox()
+    if (!box) throw new Error(`Missing touch target ${selector}`)
+    return { id, x: box.x + box.width * fraction, y: box.y + box.height / 2 }
+  }
+
+  test('touch steering is progressive, captures drags and releases on rotation', async ({ page }) => {
+    await page.setViewportSize({ width: 1194, height: 834 })
+    await load(page)
+    await page.locator('#solo').tap()
+    await page.locator('#help').tap()
+    await expect(page.locator('dialog')).toContainText('摇杆')
+    await page.getByRole('button', { name: '知道了' }).tap()
+    const stick = page.locator('.p1 .joystick')
+    const value = () => stick.getAttribute('aria-valuenow').then(Number)
+    const centre = await point(page, '.p1 .joystick', 1)
+    const right = await point(page, '.p1 .joystick', 1, 0.7)
+    await page.mouse.move(centre.x, centre.y)
+    await page.mouse.down()
+    await expect(stick).toHaveClass(/down/)
+    expect(await value()).toBe(0)
+    await page.mouse.move(right.x, right.y)
+    await expect.poll(value).toBeGreaterThan(10)
+    expect(await value()).toBeLessThan(70)
+    await page.mouse.move(right.x + 180, right.y - 50)
+    await expect.poll(value).toBe(100)
+    await page.locator('.p1 .pedals .brake').tap()
+    await expect.poll(value).toBe(100)
+    await page.mouse.up()
+    await expect.poll(value).toBe(0)
+    await page.keyboard.down('ArrowLeft')
+    await expect.poll(value).toBe(-100)
+    await page.keyboard.up('ArrowLeft')
+    const gas = await point(page, '.p1 .pedals .gas', 2)
+    const brake = await point(page, '.p1 .pedals .brake', 2)
+    await page.mouse.move(gas.x, gas.y)
+    await page.mouse.down()
+    await expect(page.locator('.p1 .gas.down')).toBeVisible()
+    await page.mouse.move(brake.x, brake.y)
+    await expect(page.locator('.p1 .key.brake.down')).toBeVisible()
+    await page.setViewportSize({ width: 834, height: 1194 })
+    await expect(page.locator('.keys .down')).toHaveCount(0)
+    await page.mouse.up()
+  })
+
+  test('a held turn allows sliding from gas to brake without lifting', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Multiple contact input uses Chromium touch events')
+    await page.setViewportSize({ width: 874, height: 292 })
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', {
+      insets: { left: 62, right: 62, bottom: 21, top: 0 },
+    })
+    await load(page)
+    await page.locator('#solo').tap()
+    await page.locator('#start').tap()
+    const turn = await point(page, '.p1 .joystick', 1, 0.36)
+    const gas = await point(page, '.p1 .gas', 2)
+    const brake = await point(page, '.p1 .key.brake', 2)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [turn, gas] })
+    await status(page, 'racing')
+    for (const selector of ['.joystick', '.pedals', '.position', '.lap-box', '.speedo', '#map']) {
+      const box = await page.locator(`.p1 ${selector}, main > ${selector}`).boundingBox()
+      if (!box) throw new Error(`Missing ${selector}`)
+      expect(box.x, selector).toBeGreaterThanOrEqual(61)
+      expect(box.x + box.width, selector).toBeLessThanOrEqual(813)
+    }
+    await expect.poll(() => speed(page, 1)).toBeGreaterThan(25)
+    const before = await speed(page, 1)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [turn, brake] })
+    await expect(page.locator('.p1 .key.brake')).toHaveClass(/down/, { timeout: 1000 })
+    await expect(page.locator('.p1 .gas')).not.toHaveClass(/down/)
+    await expect(page.locator('.p1 .key.left')).toHaveClass(/down/)
+    await expect.poll(() => speed(page, 1)).toBeLessThan(before - 5)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(page.locator('.key.down')).toHaveCount(0)
+  })
+
+  test('portrait brake overrides a held throttle, and dragging off the pedals coasts', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'Multiple contact input uses Chromium touch events')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await load(page)
+    const cdp = await page.context().newCDPSession(page)
+    const right = await point(page, '.p2 .joystick', 1, 0.82)
+    const gas = await point(page, '.p2 .gas', 2)
+    const brake = await point(page, '.p2 .key.brake', 3)
+    expect(gas.y).toBeLessThan(brake.y)
+    const touchPoints = [right, gas, brake]
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
+    await expect(page.locator('.p2 .key.brake.down,.p2 .joystick.down')).toHaveCount(2)
+    await expect(page.locator('.p2 .gas.down')).toHaveCount(0)
+    touchPoints[2] = { ...brake, x: 120 }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints })
+    await expect(page.locator('.p2 .gas.down')).toHaveCount(1)
+    touchPoints[1] = { ...brake, id: gas.id }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints })
+    await expect(page.locator('.p2 .key.brake.down')).toHaveCount(1)
+    touchPoints[1] = { ...gas, y: gas.y - 150 }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints })
+    await expect(page.locator('.p1 .down, .pedals .down')).toHaveCount(0)
+    await expect(page.locator('.p2 .joystick.down')).toHaveCount(1)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(page.locator('.keys .down')).toHaveCount(0)
+  })
+
   test('tyre controls, ranges and confirm fit phone portrait and landscape', async ({ page }) => {
     await load(page)
     await page.locator('#garage-0').tap()
@@ -916,8 +1116,11 @@ test.describe('touchscreen', () => {
       for (const [width, height] of [
         [320, 568],
         [390, 844],
+        [480, 320],
         [568, 320],
         [667, 375],
+        [874, 292],
+        [874, 402],
         [844, 390],
         [768, 1024],
         [1024, 1366],
@@ -942,7 +1145,7 @@ test.describe('touchscreen', () => {
             }
           }
           const selector =
-            '.camera-switch,.setup-tag,.player[data-view="cockpit"] .mirror-space,.player .key,#start,.speedo,#setup,.lap-box,.clock,nav button,.brand,.modes,.car-pick,#ai-settings,#order,.position,.turn,.feedback,#map'
+            '.camera-switch,.setup-tag,.player[data-view="cockpit"] .mirror-space,.player .key,.joystick,#start,.speedo,#setup,.lap-box,.clock,nav button,.brand,.modes,.car-pick,#ai-settings,#order,.position,.turn,.feedback,#map'
           const nodes = [...document.querySelectorAll(selector)].filter(
             (node) => node.getClientRects().length,
           )
@@ -950,6 +1153,11 @@ test.describe('touchscreen', () => {
             const a = el.getBoundingClientRect()
             const name = el.id || el.className
             const side = el.closest('.player')?.getBoundingClientRect()
+            if (el.matches('.key,.joystick')) {
+              if (a.width < 44 || a.height < 44) return [`${name} too small`]
+              if (!el.contains(document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2)))
+                return [`${name} cannot be pressed`]
+            }
             if (
               a.left < 0 ||
               a.top < 0 ||
@@ -981,19 +1189,23 @@ test.describe('touchscreen', () => {
     await load(page)
     await page.locator('#start').tap()
     const cdp = await page.context().newCDPSession(page)
-    const touchPoints = await page.locator('.player .gas,.p1 .right,.p2 .left').evaluateAll((list) =>
-      list.map((n, id) => {
-        const { x, y, width, height } = n.getBoundingClientRect()
-        return { id, x: x + width / 2, y: y + height / 2 }
-      }),
-    )
-    expect(touchPoints).toHaveLength(4)
+    const touchPoints = [
+      await point(page, '.p1 .joystick', 1, 0.85),
+      await point(page, '.p1 .gas', 2),
+      await point(page, '.p2 .joystick', 3, 0.15),
+      await point(page, '.p2 .gas', 4),
+    ]
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
-    await expect(page.locator('.key.down')).toHaveCount(4)
+    await expect(page.locator('.joystick.down,.gas.down')).toHaveCount(4)
+    await expect(page.locator('.p1 .right.down,.p2 .left.down')).toHaveCount(2)
     await status(page, 'racing')
     await expect.poll(() => speed(page, 1)).toBeGreaterThan(15)
     await expect.poll(() => speed(page, 2)).toBeGreaterThan(15)
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await expect(page.locator('.key.down')).toHaveCount(0)
+    touchPoints[1] = await point(page, '.p1 .key.brake', 2)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints })
+    await expect(page.locator('.p1 .key.brake.down,.p2 .gas.down,.joystick.down')).toHaveCount(4)
+    await expect(page.locator('.p1 .gas.down,.p2 .key.brake.down')).toHaveCount(0)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+    await expect(page.locator('.keys .down')).toHaveCount(0)
   })
 })

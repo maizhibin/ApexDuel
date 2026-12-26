@@ -166,6 +166,18 @@ test('garage readings follow the fitted tyres and switch benchmarks for a low li
   }
 })
 
+test('snow launches with wheelspin are timed until the car reaches 100 km/h', () => {
+  const setup = { ...factory(), tyre: 'drift' as const, tcs: false }
+  const result = measureSetup('m4', 'snow', setup)
+  assert.equal(result.target, 100)
+  assert.equal(result.seconds.toFixed(2), '33.83')
+  const manual = measureSetup('mustang', 'snow', { ...setup, manual: true })
+  assert.equal(manual.seconds.toFixed(2), '34.75')
+  const controlled = measureSetup('m4', 'snow', { ...setup, tcs: true })
+  assert.ok(controlled.seconds < result.seconds)
+  assert.equal(controlled.metres, result.metres)
+})
+
 test('speed caps apply to each driver independently, including under slipstream', () => {
   const r = makeRace(circuit, 1, {
     ...defaults,

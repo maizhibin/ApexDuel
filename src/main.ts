@@ -13,6 +13,7 @@ import './inputs.css'
 import './trial.css'
 import './cup.css'
 import './share.css'
+import './spotter.css'
 import { type CameraMode, isCamera, nextCamera } from './game/camera.ts'
 import { type Circuit, circuitFor } from './game/circuit.ts'
 import {

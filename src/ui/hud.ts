@@ -19,6 +19,7 @@ import { assistLabel, compounds, timeNames, weatherNames } from '../game/setup.t
 import { ghostPose } from '../game/trial.ts'
 import { difficulties, teams } from '../game/vehicles.ts'
 import { type Icon, icon } from './icons.ts'
+import { bindSpotter, sideSignals } from './spotter.ts'
 import { timingHUD } from './trial-panel.ts'
 
 export function el<T extends HTMLElement = HTMLElement>(id: string) {
@@ -162,6 +163,7 @@ function playerNodes(id: Player) {
   const find = (selector: string) => panel.querySelector(selector) as HTMLElement
   return {
     panel,
+    signals: sideSignals(panel),
     current: find('.current'),
     progress: find('.lap-progress'),
     total: find('.total'),
@@ -199,6 +201,7 @@ function shiftMessage(panel: HTMLElement, cue: ReturnType<typeof shiftCue>, id: 
 }
 
 function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[]) {
+  panel.signals(race, car)
   const placeIndex = ranked.indexOf(car)
   const opponent = ranked[placeIndex === 0 ? 1 : placeIndex - 1]
   const s = Math.abs(car.speed)
@@ -318,6 +321,7 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
 }
 
 export function makeHUD() {
+  bindSpotter(el('dialog'))
   const setup = el<HTMLButtonElement>('setup')
   const start = el<HTMLButtonElement>('start')
   const pause = el('pause')

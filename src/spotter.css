@@ -1,0 +1,101 @@
+.spotter {
+  display: block;
+  pointer-events: none;
+  user-select: none;
+  color: #ff4941;
+}
+.spotter svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  stroke: #111725;
+  stroke-width: 3.5;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+.spotter[data-level="1"] {
+  color: #ffd343;
+}
+.spotter[data-level="1"] path + path {
+  display: none;
+}
+.spotter[data-level="1"] path:first-child {
+  transform: translateX(-4px);
+}
+.player .spotter {
+  --edge-gap: clamp(5px, 1.55cqw, 15px);
+  /* Above the door mirrors and the highest row of shift paddles. */
+  position: absolute;
+  top: 35%;
+  width: clamp(19px, min(6.5cqw, 5.5cqh), 33px);
+  aspect-ratio: 28 / 36;
+  translate: 0 -50%;
+  filter: drop-shadow(0 1px 2px #080b15ba);
+}
+.player .spotter[data-level="1"] {
+  top: 37.5%;
+}
+.spotter[data-side="left"] {
+  left: var(--edge-gap);
+  scale: -1 1;
+}
+.spotter[data-side="right"] {
+  right: var(--edge-gap);
+}
+.p1 .spotter[data-side="left"] {
+  left: max(var(--edge-gap), env(safe-area-inset-left));
+}
+:is(.p2, [data-mode="solo"] .p1) .spotter[data-side="right"] {
+  right: max(var(--edge-gap), env(safe-area-inset-right));
+}
+.spotter[data-level="0"],
+body:not([data-spotter]) .player .spotter,
+body:has(> dialog[open]) .player .spotter {
+  display: none;
+}
+
+/* Keep a stable gutter beside the six-row timing tower and raised map.
+   Neither instrument moves as the warning changes. */
+body[data-mode="solo"][data-spotter] .p1 #order {
+  left: calc(max(15px, env(safe-area-inset-left)) + clamp(19px, 5.5cqh, 33px) + 3px);
+}
+@media (orientation: landscape) and (max-height: 800px) {
+  body[data-mode="solo"][data-touch][data-spotter]:has(.p1[data-manual][data-virtual]):not([data-trial])
+    #map {
+    right: calc(max(15px, env(safe-area-inset-right)) + 37px);
+  }
+}
+
+.spotter-setting,
+#spotter-key {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.spotter-setting {
+  margin: 16px 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: #0b101c8c;
+}
+.spotter-setting label {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 15px;
+}
+#spotter-key {
+  gap: 4px;
+  font-size: 13px;
+  color: #d5dcec;
+}
+#spotter-key .spotter {
+  width: 17px;
+}
+@media (max-width: 446px) {
+  #spotter-key {
+    order: 1;
+    width: 100%;
+  }
+}

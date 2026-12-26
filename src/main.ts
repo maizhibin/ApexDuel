@@ -8,6 +8,7 @@ import './trailer.css'
 import './garage.css'
 import './layouts.css'
 import './inputs.css'
+import './trial.css'
 import { type CameraMode, isCamera, nextCamera } from './game/camera.ts'
 import { type Circuit, circuitFor } from './game/circuit.ts'
 import type { Command } from './game/gamepad.ts'
@@ -16,6 +17,7 @@ import { paintFor, patternFor } from './game/livery.ts'
 import { makeRace, type Player, stepRace, timeStep } from './game/race.ts'
 import { equipment, factory, type Lamps, lampsOn, type Weather } from './game/setup.ts'
 import { makeSound } from './game/sound.ts'
+import { isRecord, trialKey } from './game/trial.ts'
 import { type Model, type Rules, vehicles } from './game/vehicles.ts'
 import { makeStudio } from './render/showroom.ts'
 import { makeView } from './render/view.ts'
@@ -28,6 +30,7 @@ import { icon } from './ui/icons.ts'
 import { inputPanel } from './ui/input-panel.ts'
 import { showLayouts } from './ui/layouts.ts'
 import { padNavigation } from './ui/pad-nav.ts'
+import { recordBook } from './ui/records.ts'
 import { playTrailer } from './ui/trailer.ts'
 import { forecast, loadSettings, saveSettings, updateTuning } from './ui/tuning.ts'
 
@@ -38,7 +41,14 @@ async function run() {
   const guideButton = el<HTMLButtonElement>('guide')
   const audio = makeSound()
   const initial = loadSettings()
-  let race = makeRace(initial.circuit, initial.laps, initial.rules)
+  const records = recordBook()
+  function lineup(circuit: Circuit, laps: number, rules: Rules) {
+    const best = rules.mode === 'trial' ? records.find(trialKey(circuit, rules)) : undefined
+    const next = makeRace(circuit, laps, rules, best)
+    if (next.trial) next.trial.visible = records.visible
+    return next
+  }
+  let race = lineup(initial.circuit, initial.laps, initial.rules)
   let draft = factory()
   let slot: Player = 0
   let studio: ReturnType<typeof makeStudio> | undefined
@@ -226,7 +236,7 @@ async function run() {
   function prepare(
     phase: 'grid' | 'countdown',
     circuit: Circuit = race.circuit,
-    laps = race.laps,
+    laps = race.raceLaps,
     rules: Rules = race.rules,
   ) {
     cancelAnimationFrame(frame)
@@ -236,7 +246,7 @@ async function run() {
     returnToPause = false
     dialog.close()
     canvas.focus({ preventScroll: true })
-    race = makeRace(circuit, laps, rules)
+    race = lineup(circuit, laps, rules)
     race.phase = phase
     pads.assign()
     accumulator = 0
@@ -251,7 +261,7 @@ async function run() {
     else if (!modal && race.phase === 'grid') prepare('countdown')
     else if (!modal) openMenu('pause')
   }
-  function configure(rules: Rules, circuit = race.circuit, laps = race.laps) {
+  function configure(rules: Rules, circuit = race.circuit, laps = race.raceLaps) {
     saveSettings({ circuit, laps, rules })
     prepare('grid', circuit, laps, rules)
   }
@@ -296,10 +306,11 @@ async function run() {
   trailer.hidden = location.protocol === 'file:'
   trailer.onclick = () => openMenu('trailer')
   el('ai-settings').onclick = () => {
+    if (race.trial) return openMenu('record')
     openMenu('setup')
     dialog.querySelector<HTMLElement>('input[name="opponents"]:checked')?.focus()
   }
-  for (const mode of ['solo', 'duel'] as const) {
+  for (const mode of ['solo', 'duel', 'trial'] as const) {
     el(mode).onclick = () => {
       if (race.phase === 'grid' && mode !== race.rules.mode) configure({ ...race.rules, mode })
     }
@@ -324,8 +335,16 @@ async function run() {
     const setup: Rules['setup'] = [...race.rules.setup]
     setup[id] = { ...setup[id], lamps: mode }
     race.rules = { ...race.rules, setup }
-    saveSettings(race)
+    saveSettings({ rules: race.rules, circuit: race.circuit, laps: race.raceLaps })
     if (race.phase === 'grid' || modal) render()
+  }
+  function setGhost(visible: boolean) {
+    if (!race.trial) return
+    records.show(visible)
+    race.trial.visible = visible
+    const option = dialog.querySelector<HTMLInputElement>('input[name=ghost]')
+    if (option) option.checked = visible
+    if (modal || race.phase === 'grid') render()
   }
   function setGuide(active: boolean) {
     if (active === guide) return
@@ -410,6 +429,7 @@ async function run() {
     if (modal === 'pause' && target instanceof HTMLSelectElement)
       setLights(Number(target.dataset.driver) as Player, target.value as Lamps)
     if (!(target instanceof HTMLInputElement)) return
+    if (target.name === 'ghost' && (modal === 'pause' || modal === 'record')) setGhost(target.checked)
     if (modal === 'pause' && target.name === 'guide') {
       setGuide(target.checked)
       view.draw(race, views, guide)
@@ -436,12 +456,13 @@ async function run() {
       setGuide(data.has('guide'))
       rules.weather = data.get('weather') as Weather
       rules.time = data.get('time') as Rules['time']
-      if (rules.mode === 'solo') {
+      if (rules.mode === 'trial') records.show(data.has('ghost'))
+      else if (rules.mode === 'solo') {
         rules.opponents = Number(data.get('opponents')) as Rules['opponents']
       } else rules.duelOpponents = Number(data.get('opponents')) as Rules['duelOpponents']
       if (data.has('difficulty')) rules.difficulty = data.get('difficulty') as Rules['difficulty']
       const circuit = circuitFor(Number(data.get('layout')), data.get('direction') === 'reverse')
-      configure(rules, circuit, Number(data.get('laps')))
+      configure(rules, circuit, data.has('laps') ? Number(data.get('laps')) : race.raceLaps)
     }
   })
 
@@ -451,13 +472,21 @@ async function run() {
       openMenu('inputs')
     if (!event.repeat && !event.isComposing && event.code === 'KeyL') toggleGuide()
     if (
+      !event.repeat &&
+      !event.isComposing &&
+      event.code === 'KeyG' &&
+      race.trial &&
+      (!modal || modal === 'pause')
+    )
+      setGhost(!records.visible)
+    if (
       !modal &&
       !event.repeat &&
       !event.isComposing &&
       (event.code === 'KeyH' || event.code === 'KeyJ')
     ) {
       const id = event.code === 'KeyH' ? 0 : 1
-      setLights(id, race.cars[id].lights ? 'off' : 'on')
+      if (id < race.humans) setLights(id, race.cars[id].lights ? 'off' : 'on')
     }
     if (!event.repeat && !event.isComposing && (event.code === 'KeyC' || event.code === 'KeyM'))
       switchCamera(event.code === 'KeyC' ? 0 : 1, event.shiftKey)
@@ -516,8 +545,13 @@ async function run() {
     }
     pads.road(now)
     render()
-    if (race.phase === 'finished') openMenu('result')
-    else frame = requestAnimationFrame(loop)
+    if (race.phase === 'finished') {
+      const trial = race.trial
+      if (trial?.result && isRecord(trial)) {
+        trial.persisted = records.save(trialKey(race.circuit, race.rules), trial.result)
+      }
+      openMenu('result')
+    } else frame = requestAnimationFrame(loop)
   }
 }
 

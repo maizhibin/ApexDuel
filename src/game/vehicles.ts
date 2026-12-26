@@ -18,7 +18,7 @@ export type Model =
 export type Difficulty = 'easy' | 'normal' | 'hard'
 
 export type Rules = {
-  mode: 'duel' | 'solo'
+  mode: 'duel' | 'solo' | 'trial'
   vehicles: [Model, Model]
   opponents: 1 | 3 | 5
   duelOpponents: 0 | 2 | 4
@@ -388,6 +388,7 @@ export const garage = Object.keys(vehicles) as Model[]
 // Add a row at a time to a split-screen race. A mixed GT/Formula duel
 // gets a rival from each class in each row.
 export function startingField(rules: Rules) {
+  if (rules.mode === 'trial') return [rules.vehicles[0]]
   const single = rules.mode === 'solo'
   const players = rules.vehicles.slice(0, single ? 1 : 2)
   const count = single ? rules.opponents : rules.duelOpponents

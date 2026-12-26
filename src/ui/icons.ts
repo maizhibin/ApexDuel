@@ -1,4 +1,5 @@
 const shapes = {
+  ghost: '<path d="M4 21V10a8 8 0 0 1 16 0v11l-4-3-4 3-4-3-4 3Z"/><path d="M9 10v2m6-2v2"/>',
   pad: '<path d="M7 5h10c3 0 4 3 5 10s-4 4-6 1H8c-2 3-7 6-6-1S4 5 7 5Z"/><path d="M5.5 10.5h4m-2-2v4M15 11.5h.1M18 9h.1"/>',
   question:
     '<circle cx="12" cy="12" r="9.5"/><path d="M9.3 9a2.8 2.8 0 1 1 4.1 2.4q-1.4.8-1.4 2.2M12 17h.01"/>',

@@ -12,14 +12,15 @@ import {
   vehicles,
 } from '../game/vehicles.ts'
 import { finishPanel } from './appearance.ts'
-import { keySet } from './hud.ts'
+import { keySet, mapPath } from './hud.ts'
 import { icon } from './icons.ts'
 import { directionPanel, layoutPanel } from './layouts.ts'
 import { trailerPanel } from './trailer.ts'
+import { ghostOption, trialPanel, trialSetup } from './trial-panel.ts'
 import { forecast, tuningPanel } from './tuning.ts'
 
 export type Modal =
-  'help' | 'setup' | 'pause' | 'result' | 'garage' | 'fullscreen' | 'trailer' | 'inputs'
+  'help' | 'setup' | 'pause' | 'result' | 'garage' | 'fullscreen' | 'trailer' | 'inputs' | 'record'
 const closeBtn = `<button type="button" data-cmd="close" class="close" aria-label="关闭">${icon('close')}</button>`
 const menuBtn = '<button class="secondary" type="button" data-cmd="grid">返回发车区</button>'
 const title = (label: string) => `<h2 id="modal-title">${label}</h2>`
@@ -54,9 +55,14 @@ function settings(race: Race, enabled: boolean) {
     <form id="options">
       ${layoutPanel(circuit)}
       <div class="race-fields">
+      ${
+        race.trial
+          ? trialSetup(race.trial)
+          : `
       ${field('laps', '比赛圈数', { 1: '1 圈', 3: '3 圈', 5: '5 圈' }, laps)}
       ${field('opponents', 'AI 对手', solo ? { 1: '1 名', 3: '3 名', 5: '5 名' } : { 0: '关闭', 2: '2 名', 4: '4 名' }, opponents)}
-      ${field('difficulty', 'AI 难度', difficulties, rules.difficulty)}
+      ${field('difficulty', 'AI 难度', difficulties, rules.difficulty)}`
+      }
       </div>
       <div class="conditions">
       ${field('weather', '天气', weatherNames, rules.weather)}
@@ -127,7 +133,7 @@ export function vehicleInfo(spec: Vehicle, result: ReturnType<typeof measureSetu
 }
 
 function guide(race: Race) {
-  const solo = race.rules.mode === 'solo'
+  const solo = race.humans === 1
   const touch = document.body.hasAttribute('data-touch')
   const driving = touch
     ? `<p><b>左手转向</b>　左右推摇杆，轻推微调，推到边缘打满方向，松手回正。</p>
@@ -144,8 +150,13 @@ function guide(race: Race) {
    <p>${touch ? '点顶部暂停键，在暂停菜单里开关最佳路线引导线。' : '按 L 或点顶部「引导线」开关最佳路线。'}看车前的箭头，绿色表示速度合适，黄色提示收油，红色提示刹车。双人分屏按各自车速变色。</p>
    <p>点赛道名选正向或反向、天气和时段，点车名选车、换涂装或调整轮胎。自动选胎按发车预报决定，阵雨停后路面会逐渐变干。</p>
    <p>${touch ? '点车灯图标' : solo ? '按 H' : '按 H（P1）或 J（P2）'}开关头灯，暂停时可改回自动。最低巡航速度在踩油门后生效，刹车可解除。</p>
-   <p>直道跟在前车后方可借尾流提速。入弯前先减速，松开刹车再转向，回正后加速出弯。</p>
-   <p>${solo ? '在发车区选择赛车，点右上角调整 AI 人数与难度。跑完全部圈数后按冲线顺序结算。' : `点车型名称分别换车，点赛道名称可加入 AI 对手。首位玩家冲线后，另一位还有 ${grace} 秒完赛。AI 先冲线不会触发倒计时。`}</p>
+   ${
+     race.trial
+       ? `<p><b>单圈计时</b>　全程分为三段。与个人最快圈相比，绿色负数代表领先，红色正数代表落后。全程不冲出赛道，可获得「干净单圈」。</p>
+   <p>跑完第一圈后，影子车会在下次挑战时重现你最快的一圈。${touch ? '进入暂停菜单' : '按 G 或进入暂停菜单'}可以开关影子车。</p>`
+       : `<p>直道跟在前车后方可借尾流提速。入弯前先减速，松开刹车再转向，回正后加速出弯。</p>
+   <p>${solo ? '在发车区选择赛车，点右上角调整 AI 人数与难度。跑完全部圈数后按冲线顺序结算。' : `点车型名称分别换车，点赛道名称可加入 AI 对手。首位玩家冲线后，另一位还有 ${grace} 秒完赛。AI 先冲线不会触发倒计时。`}</p>`
+   }
    ${touch ? '' : '<div class="shortcuts"><span><kbd>SPACE</kbd> 开始 / 暂停</span><span><kbd>ESC</kbd> 暂停 / 返回</span></div>'}
    <footer><button type="button" class="action" data-cmd="close"><span>知道了</span></button></footer>`
 }
@@ -161,6 +172,7 @@ function paused(enabled: boolean, race: Race) {
       <button class="action" type="button" data-cmd="close">${icon('play')}<span>继续比赛</span></button>
       <button class="secondary" type="button" data-cmd="start">${icon('restart')}重新开始</button>
       ${guideSetting(enabled)}
+      ${race.trial ? ghostOption(race.trial) : ''}
       <div class="lamp-settings">${icon('lamp')} 头灯
         ${race.cars
           .slice(0, race.humans)
@@ -244,7 +256,9 @@ export function renderDialog(modal: Modal, race: Race, slot: Player, enabled: bo
       return garageMenu(race, slot)
     case 'pause':
       return paused(enabled, race)
+    case 'record':
+      return closeBtn + trialPanel(race, mapPath(race.circuit).svg)
     case 'result':
-      return result(race)
+      return race.trial ? trialPanel(race, mapPath(race.circuit).svg) : result(race)
   }
 }

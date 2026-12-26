@@ -68,7 +68,7 @@ export function loadSettings(): Grid {
       circuit: route ? circuitFor(route.index, saved.reversed === true) : initial.circuit,
       laps: saved.laps === 1 || saved.laps === 5 ? saved.laps : initial.laps,
       rules: {
-        mode: saved.mode === 'solo' ? 'solo' : 'duel',
+        mode: saved.mode === 'solo' || saved.mode === 'trial' ? saved.mode : 'duel',
         opponents: saved.opponents === 1 || saved.opponents === 5 ? saved.opponents : defaults.opponents,
         duelOpponents:
           saved.duelOpponents === 2 || saved.duelOpponents === 4

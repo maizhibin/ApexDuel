@@ -10,6 +10,7 @@ import { cockpit } from './cockpit.ts'
 import { carEffects } from './effects.ts'
 import { castCarShadows } from './finish.ts'
 import { frontCamera } from './front-camera.ts'
+import { personalGhost } from './ghost.ts'
 import { disposeGroup } from './graphics.ts'
 import { addGuide } from './guide.ts'
 import { illumination } from './illumination.ts'
@@ -89,6 +90,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
   groundShadow.renderOrder = 2
   scene.add(groundShadow)
   const effects = carEffects(scene)
+  const ghost = personalGhost(scene)
   const weather = precipitation(scene)
   const models: Visual[] = []
   const interiors: (ReturnType<typeof cockpit> | undefined)[] = []
@@ -285,6 +287,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       cam.lookAt(look.x, look.height + (gt ? 0.13 - 0.33 * (1 - blend) : 0.04) + t * 0.39, look.z)
       cam.rotateZ(clamp(point.bend * t * 1.85, -0.027, 0.027))
     }
+    ghost.show(race, models[0], views[0])
     for (let i = 0; i < race.humans; i++) {
       const mode = views[i]
       const seat = mode === 'cockpit' ? interiors[i] : undefined
@@ -355,6 +358,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       course.guide.mesh.visible = false
       seat?.draw(renderer)
     }
+    ghost.hide()
     measured = race
     return renderer.info.render
   }

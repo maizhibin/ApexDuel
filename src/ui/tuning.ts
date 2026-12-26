@@ -102,6 +102,32 @@ export function loadSettings(): Grid {
   }
 }
 
+// Only the fields the garage understands may enter a live setup. Old garage
+// saves predate driving aids, manual gears and the custom livery controls.
+export function readSetup(id: Player, vehicle: Model, value: Setup | undefined): Setup | undefined {
+  if (
+    !value ||
+    typeof value.tyre !== 'string' ||
+    typeof value.lamps !== 'string' ||
+    !(value.tyre === 'auto' || Object.hasOwn(compounds, value.tyre)) ||
+    !Object.hasOwn(lampNames, value.lamps) ||
+    ![value.minimum, value.maximum, value.lock].every(Number.isFinite)
+  )
+    return
+  const { min, max, lock } = limits(vehicles[vehicle], value)
+  return {
+    ...readLivery(id, value),
+    tyre: value.tyre,
+    lamps: value.lamps,
+    abs: value.abs !== false,
+    tcs: value.tcs !== false,
+    manual: value.manual === true,
+    minimum: min,
+    maximum: value.maximum ? max : 0,
+    lock,
+  }
+}
+
 function decodeSettings(raw: string | null): Grid {
   const initial: Grid = {
     circuit: circuits[0],
@@ -118,30 +144,7 @@ function decodeSettings(raw: string | null): Grid {
         ? (name as Model)
         : defaults.vehicles[id]
     }
-    const setup = (id: number) => {
-      const value: Setup = saved.setup?.[id]
-      if (
-        !value ||
-        typeof value.tyre !== 'string' ||
-        typeof value.lamps !== 'string' ||
-        !(value.tyre === 'auto' || Object.hasOwn(compounds, value.tyre)) ||
-        !Object.hasOwn(lampNames, value.lamps) ||
-        ![value.minimum, value.maximum, value.lock].every(Number.isFinite)
-      )
-        return factory()
-      const { min, max, lock } = limits(vehicles[model(id)], value)
-      return {
-        ...readLivery(id, value),
-        tyre: value.tyre,
-        lamps: value.lamps,
-        abs: value.abs !== false,
-        tcs: value.tcs !== false,
-        manual: value.manual === true,
-        minimum: min,
-        maximum: value.maximum ? max : 0,
-        lock,
-      }
-    }
+    const setup = (id: Player) => readSetup(id, model(id), saved.setup?.[id]) ?? factory()
     return {
       circuit: route ? circuitFor(route.index, saved.reversed === true) : initial.circuit,
       laps: saved.laps === 1 || saved.laps === 5 ? saved.laps : initial.laps,

@@ -3,7 +3,7 @@ import { el } from './hud.ts'
 import { icon } from './icons.ts'
 import { customButtons, paintEditor, syncEditor } from './paint-editor.ts'
 
-type Section = 'models' | 'appearance' | 'tuning'
+type Section = 'models' | 'appearance' | 'tuning' | 'presets'
 export function finishPanel() {
   return `<div id="appearance" hidden>
     <div id="paint-presets">
@@ -58,9 +58,15 @@ export function changeSection(name: Section) {
   }
   form.classList.toggle('tuning', name === 'tuning')
   form.classList.toggle('painting', name === 'appearance')
+  form.classList.toggle('storing', name === 'presets')
   const submit = form.querySelector('.action span')
   if (submit)
-    submit.textContent = { models: '确认选车', appearance: '确认涂装', tuning: '确认调校' }[name]
+    submit.textContent = {
+      models: '确认选车',
+      appearance: '确认涂装',
+      tuning: '确认调校',
+      presets: '确认用车',
+    }[name]
   if (name === 'models')
     form
       .querySelector('input[name="vehicle"]:checked')

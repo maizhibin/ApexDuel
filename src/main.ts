@@ -7,6 +7,7 @@ import './touch.css'
 import './gears.css'
 import './trailer.css'
 import './garage.css'
+import './presets.css'
 import './livery.css'
 import './layouts.css'
 import './inputs.css'
@@ -49,6 +50,8 @@ import { inputPanel } from './ui/input-panel.ts'
 import { showLayouts } from './ui/layouts.ts'
 import { padNavigation } from './ui/pad-nav.ts'
 import { bindFinish } from './ui/paint-editor.ts'
+import { presetBook } from './ui/preset-book.ts'
+import { showPresets } from './ui/presets.ts'
 import { recordBook } from './ui/records.ts'
 import { replayPlayer } from './ui/replay.ts'
 import { bindShare, sharePreview } from './ui/share.ts'
@@ -63,6 +66,7 @@ async function run() {
   const audio = makeSound()
   const initial = loadSettings()
   const writeSettings = settingsWriter()
+  const presets = presetBook()
   const records = recordBook()
   const cups = cupBook(initial.rules)
   let cup: Championship | undefined
@@ -509,6 +513,22 @@ async function run() {
     if (cmd === 'help') openMenu('help')
     if (cmd === 'inputs') openMenu('inputs')
     if (cmd === 'f1' || cmd === 'original' || cmd === 'ring') showLayouts(cmd)
+    if (cmd === 'presets' && modal === 'garage') {
+      changeSection(cmd)
+      const form = el<HTMLFormElement>('garage-options')
+      showPresets(
+        presets,
+        slot,
+        () => ({ vehicle: form.vehicle.value as Model, setup: { ...draft } }),
+        (saved) => {
+          form.vehicle.value = saved.vehicle
+          draft = { ...saved.setup }
+          preview()
+        },
+      )
+      preview(false)
+      return
+    }
     if (cmd === 'tuning' || cmd === 'models' || cmd === 'appearance') {
       changeSection(cmd)
       preview(false)

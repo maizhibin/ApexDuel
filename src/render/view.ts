@@ -6,6 +6,7 @@ import { type Livery, sameLivery } from '../game/livery.ts'
 import type { Race } from '../game/race.ts'
 import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
+import { farCar, raceDetail } from './car-detail.ts'
 import { carModel, type Visual } from './cars.ts'
 import { cockpit } from './cockpit.ts'
 import { carEffects } from './effects.ts'
@@ -108,6 +109,9 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
   const weather = precipitation(scene)
   const wet = wetView(scene)
   const models: Visual[] = []
+  const detail: (ReturnType<typeof raceDetail> | undefined)[] = []
+  const far = [0, 0]
+  let gridReady = false
   const interiors: (ReturnType<typeof cockpit> | undefined)[] = []
   // Keep only the currently previewed candidate. The showroom borrows its
   // meshes and the grid takes ownership if the selection is confirmed.
@@ -144,14 +148,17 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     // Invalidate both mirror feeds before the restored grid is drawn.
     measured = undefined
     prepared.fill(false)
+    gridReady = false
     renderer.setScissorTest(true)
     refresh = true
   })
   const cameras = [0, 1].map(() => new THREE.PerspectiveCamera(50, 1, 0.11, 515))
   const broadcast = new THREE.PerspectiveCamera(50, 1, 0.11, 515)
   function syncCars(race: Race) {
+    if (race.cars.length !== models.length) gridReady = false
     while (models.length > race.cars.length) {
       const last = models.pop()
+      detail.pop()
       if (last) disposeGroup(last.group)
     }
     for (const car of race.cars) {
@@ -160,7 +167,10 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
         model,
         kit: { tyre },
       } = car
-      if (matches(models[id], model, tyre, car)) continue
+      if (matches(models[id], model, tyre, car)) {
+        if (race.cars.length > 1) detail[id] ??= raceDetail(models[id])
+        continue
+      }
       if (models[id]) disposeGroup(models[id].group)
       if (candidate?.id === id && matches(candidate.visual, model, tyre, car)) {
         models[id] = candidate.visual
@@ -170,6 +180,8 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
         castCarShadows(models[id].group)
       }
       scene.add(models[id].group)
+      gridReady = false
+      detail[id] = race.cars.length > 1 ? raceDetail(models[id]) : undefined
     }
   }
   const active = [false, false]
@@ -309,6 +321,30 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       cam.lookAt(look.x, look.height + (gt ? 0.13 - 0.33 * (1 - blend) : 0.04) + t * 0.39, look.z)
       cam.rotateZ(clamp(point.bend * t * 1.85, -0.027, 0.027))
     }
+    if (!gridReady && models.length > 1 && (warm || race.phase === 'countdown')) {
+      // Cars on the last starting row can already be small in chase view
+      // but fill the windshield on the first switch. Exercise both sets of
+      // buffers before lights-out. All six cars fit inside this overhead view.
+      renderer.setScissor(0, 0, 2, 2)
+      rehearsal.aspect = 1
+      rehearsal.fov = 58
+      rehearsal.updateProjectionMatrix()
+      rehearsal.position.set(0, 0, 0)
+      for (const { group } of models) {
+        group.visible = true
+        rehearsal.position.add(group.position)
+      }
+      rehearsal.position.multiplyScalar(1 / models.length)
+      const { x, y, z } = rehearsal.position
+      rehearsal.position.set(x, y + 35, z + 1)
+      rehearsal.lookAt(x, y, z)
+      lighting.focus(race, models, 0)
+      renderer.render(scene, rehearsal)
+      for (const show of detail) show?.(true)
+      renderer.render(scene, rehearsal)
+      for (const show of detail) show?.(false)
+      gridReady = true
+    }
     if (warm || (race.phase === 'countdown' && race.countdown === 3))
       wet.prepare(renderer, race, !reducedMotion.matches)
     if (shot) replayCamera(broadcast, race, shot, aspect)
@@ -364,8 +400,32 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       groundShadow.rotateX(-Math.PI / 2)
       light.shadow.needsUpdate = true
       lighting.focus(race, models, id)
+      // Mirrors and the road reflection are small offscreen targets. Keep
+      // the driver's own car and anyone alongside it at full resolution.
+      if (seat || race.sky.water > 0) {
+        for (let j = 0; j < models.length; j++) {
+          const other = models[j].group
+          detail[j]?.(j !== id && other.visible && focus.position.distanceToSquared(other.position) > 64)
+        }
+      }
       seat?.reflect(renderer, scene, race.elapsed)
       lighting.reflect(renderer, camera, pane, h)
+      const focalLength = h * camera.projectionMatrix.elements[5]
+      let next = 0
+      for (let j = 0; j < models.length; j++) {
+        const other = models[j].group
+        const small =
+          j !== id &&
+          other.visible &&
+          farCar(
+            camera.position.distanceToSquared(other.position),
+            focalLength,
+            !shot && measured === race && !!(far[i] & (1 << j)),
+          )
+        if (small) next |= 1 << j
+        detail[j]?.(small)
+      }
+      if (!shot) far[i] = next
       // Only the forward camera sees its driver's speed-dependent line.
       if (showGuide && driver.finish === null && race.phase !== 'finished') {
         course.guide.show(driver, race.laps * race.circuit.length - driver.distance)
@@ -380,6 +440,8 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       seat?.draw(renderer)
     }
     ghost.hide()
+    // The garage can borrow these models between races.
+    for (const show of detail) show?.(false)
     measured = race
     return renderer.info.render
   }

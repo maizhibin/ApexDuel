@@ -89,10 +89,19 @@ export function cockpit(
     far: 14,
   })
   sun.shadow.camera.updateProjectionMatrix()
+  // On a straight the closed cockpit moves with the driver. Moving the
+  // eye or updating the displays doesn't change where the shadows fall.
+  // The exposed Formula wheels, on the other hand, turn in direct sunlight.
+  sun.shadow.autoUpdate = !gt
+  const shadowSun = new THREE.Vector3()
+  let shadowRack = 0
+  let shadowBlade = 0
+  let shadowAspect = 0
 
   const placement = { x: 0, y: 0.12, width: 0.31 }
   function align(anchor: HTMLElement) {
     last = -Infinity
+    shadowAspect = 0
     const container = anchor.offsetParent as HTMLElement | null
     if (!container?.offsetHeight) return
     // Resolve the available gap only on a layout change, not every frame.
@@ -158,7 +167,22 @@ export function cockpit(
     hands.position.y = -0.174 * (1 - scale)
     steer(car.rack)
     display.update(car, race)
-    frame(aspect, car, placement, race, motion)
+    const blade = frame(aspect, car, placement, race, motion) ?? 0
+    // Keep displacements smaller than one texel on the cabin shadow map.
+    // Compare with the last render so that small movements accumulate.
+    if (
+      gt &&
+      (shadowAspect !== aspect ||
+        Math.abs(shadowRack - car.rack) > 0.0005 ||
+        Math.abs(shadowBlade - blade) > 0.002 ||
+        shadowSun.distanceToSquared(sun.position) > 0.012 ** 2)
+    ) {
+      shadowAspect = aspect
+      shadowRack = car.rack
+      shadowBlade = blade
+      shadowSun.copy(sun.position)
+      sun.shadow.needsUpdate = true
+    }
   }
   let last = -Infinity
   function reflect(renderer: THREE.WebGLRenderer, scene: THREE.Scene, elapsed: number) {

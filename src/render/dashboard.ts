@@ -411,5 +411,6 @@ export function closedCabin(g: THREE.Group, m: Trim, model: Closed, seat: XYZ, t
     mirror.position.set(placement.x * unit, (0.406 - placement.y) * unit, -0.405)
     mirror.scale.setScalar(scale)
     mirror.rotation.y = -clamp(placement.x * 0.32, -0.15, 0.15)
+    return arm.rotation.z
   }
 }

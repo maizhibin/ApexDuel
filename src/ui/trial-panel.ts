@@ -1,3 +1,4 @@
+import { trialMedals } from '../game/medals.ts'
 import { formatTime, type Race } from '../game/race.ts'
 import { assistLabel, timeNames, weatherNames } from '../game/setup.ts'
 import { isRecord, type RecordLap, type Trial, timeDelta } from '../game/trial.ts'
@@ -34,11 +35,39 @@ function segments(lap: RecordLap, best?: RecordLap) {
     .join('')}</div>`
 }
 
+const medalIcon = `<svg viewBox="0 0 20 24" fill="currentColor" aria-hidden="true">
+  <path d="M1 0h6l3 5-5 2zM13 0h6l-4 7-5-2z"/>
+  <circle cx="10" cy="14.5" r="8" stroke="currentColor" stroke-width="1.8" fill="none"/>
+  <path d="m10 9 1.7 3.5 3.9.5-2.8 2.8.6 3.8-3.4-1.8-3.4 1.8.6-3.8L4.4 13l3.9-.5z"/>
+</svg>`
+
+function medalReport(race: Race, lap?: RecordLap) {
+  const { targets, earned, next, gap } = trialMedals(race.circuit, race.rules, lap?.time)
+  const title = earned
+    ? `${race.trial?.result ? '本圈' : '已获'}${earned.name}`
+    : lap
+      ? race.trial?.result
+        ? '本圈未获牌'
+        : '尚未获牌'
+      : '首圈目标'
+  const hint = next && gap !== undefined ? `距${next.name} ${(gap / 1000).toFixed(3)} 秒` : next?.name
+  const progress = `<div class="medal-progress"><b data-medal="${earned?.id ?? ''}">${title}</b>${hint ? `<span>${hint}</span>` : ''}</div>`
+  const times = `<div class="trial-medals" role="group" aria-label="奖牌目标用时">${targets
+    .map(
+      (t) => `<div data-medal="${t.id}"${t === earned ? ' data-earned' : ''}>
+      <b>${medalIcon}${t.name}</b><time>${formatTime(t.ms / 1000)}</time>
+    </div>`,
+    )
+    .join('')}</div>`
+  return { progress, times }
+}
+
 export function trialPanel(race: Race, map: string) {
   const trial = race.trial
   if (!trial) return ''
   const { best, result } = trial
   const lap = result ?? best
+  const medals = medalReport(race, lap)
   const record = isRecord(trial)
   const headline = !result ? '我的纪录' : !best ? '首次完赛' : record ? '刷新个人纪录' : '计时完成'
   const delta = result && best ? result.time - best.time : undefined
@@ -51,8 +80,9 @@ export function trialPanel(race: Race, map: string) {
       <div><div class="trial-location">${race.circuit.name} · ${race.circuit.reversed ? '反向' : '正向'}</div>
       <div class="trial-equipment">${race.cars[0].spec.name}　${weatherNames[weather]} · ${timeNames[time]}</div>
       <div class="trial-time"><time>${lap ? formatTime(lap.time) : '--:--.---'}</time>
-      ${delta === undefined ? '' : `<strong class="${color(delta)}">${diff(delta)} s</strong>`}</div></div>
+      ${delta === undefined ? '' : `<strong class="${color(delta)}">${diff(delta)} s</strong>`}</div>${medals.progress}</div>
       ${map}
+      ${medals.times}
     </section>
     ${
       lap
@@ -64,8 +94,7 @@ export function trialPanel(race: Race, map: string) {
     ${
       !result
         ? `<p>纪录按赛道、方向、车型、天气、时段、换挡方式和 ABS / TCS 组合区分。</p>
-    ${ghostOption(trial)}
-    ${best && !trial.reference ? '<small>本地只保留了分段时间。刷新纪录后可重新生成影子车。</small>' : ''}`
+    ${best && !trial.reference ? '<small>当前纪录没有影子车，刷新纪录后可生成。</small>' : ''}`
         : record && !trial.persisted
           ? '<p role="status">浏览器未能写入纪录，本次打开游戏期间仍可挑战。</p>'
           : !best
@@ -73,7 +102,7 @@ export function trialPanel(race: Race, map: string) {
             : ''
     }
   </div>
-  <footer>${result ? `<button class="secondary" type="button" data-cmd="grid">返回发车区</button>` : ''}
+  <footer>${result ? `<button class="secondary" type="button" data-cmd="grid">返回发车区</button>` : ghostOption(trial)}
   <button type="button" class="action" data-cmd="${result ? 'start' : 'close'}">${icon(result ? 'restart' : 'check')}<span>${result ? '再次挑战' : '完成'}</span></button></footer>`
 }
 
@@ -83,6 +112,7 @@ export function timingHUD(root: HTMLElement) {
   const compare = get('.best-time')
   const sectors = [...root.querySelectorAll<HTMLElement>('i')]
   const flag = get('.ghost-flag')
+  const target = get('.hud-medal')
   let last: Trial | undefined
   let previous = ''
   return (race: Race) => {
@@ -92,6 +122,12 @@ export function timingHUD(root: HTMLElement) {
     if (last !== trial) {
       last = trial
       previous = ''
+      const { next } = trialMedals(race.circuit, race.rules, trial.best?.time)
+      target.hidden = !next
+      if (next) {
+        target.dataset.medal = next.id
+        target.innerHTML = `${medalIcon}${next.name}<time>${formatTime(next.ms / 1000)}</time>`
+      }
       compare.textContent = trial.best ? formatTime(trial.best.time) : '首圈建档'
       compare.parentElement?.toggleAttribute('data-empty', !trial.best)
       flag.hidden = !trial.reference || !trial.visible

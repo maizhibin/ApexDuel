@@ -1,0 +1,28 @@
+import type { Circuit } from './circuit.ts'
+import { referenceModels, referenceTimes, referenceWeather } from './trial-references.ts'
+import type { Rules } from './vehicles.ts'
+
+const tiers = [
+  { id: 'gold', name: '金牌', percent: 112 },
+  { id: 'silver', name: '银牌', percent: 130 },
+  { id: 'bronze', name: '铜牌', percent: 160 },
+] as const
+
+// Targets depend on the car and conditions, never on assists, tuning or the driver's pace.
+// Match formatTime and isRecord: the displayed millisecond is the decision boundary.
+export function trialMedals(circuit: Circuit, rules: Rules, seconds?: number) {
+  const row = referenceTimes[circuit.index * 2 + Number(circuit.reversed)]
+  const reference =
+    row[referenceModels.indexOf(rules.vehicles[0])][referenceWeather.indexOf(rules.weather)]
+  const targets = tiers.map(({ id, name, percent }) => ({
+    id,
+    name,
+    ms: Math.round((reference * percent) / 100),
+  }))
+  const elapsed = seconds === undefined ? undefined : Math.round(seconds * 1000)
+  const rank = elapsed === undefined ? -1 : targets.findIndex((target) => elapsed <= target.ms)
+  const earned = rank < 0 ? undefined : targets[rank]
+  const next = rank === 0 ? undefined : targets[rank < 0 ? targets.length - 1 : rank - 1]
+  const gap = next && elapsed !== undefined ? elapsed - next.ms : undefined
+  return { targets, earned, next, gap }
+}

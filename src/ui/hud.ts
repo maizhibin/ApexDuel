@@ -132,6 +132,7 @@ function playerPanel(id: Player) {
       <div id="trial-timing" hidden>
         <div class="best-caption"><b>最佳</b><span class="best-time"></span><span class="ghost-flag">${icon('ghost')}</span></div>
         <strong class="delta"></strong><div class="sector-strip"><i></i><i></i><i></i></div>
+        <div class="hud-medal"></div>
       </div>`
         : ''
     }

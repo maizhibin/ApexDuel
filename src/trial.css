@@ -42,6 +42,32 @@
   margin-block: 0.24em;
   font: italic 700 1.39em / 1.28 var(--digits);
 }
+[data-medal="gold"] {
+  --medal: #ffda67;
+}
+[data-medal="silver"] {
+  --medal: #d7e6ff;
+}
+[data-medal="bronze"] {
+  --medal: #ffb17f;
+}
+.hud-medal:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 0.36em;
+  margin-top: 0.45em;
+  font-size: 0.88em;
+  font-weight: 700;
+  color: var(--medal);
+}
+.hud-medal time {
+  margin-left: auto;
+  font: 600 1.25em / 1 var(--digits);
+}
+:is(.trial-medals, .hud-medal) svg {
+  width: 1em;
+  flex: none;
+}
 .sector-strip {
   display: flex;
   gap: 4px;
@@ -143,8 +169,9 @@ dialog[data-mode="record"] .trial-report header {
 }
 .trial-time {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 12px;
+  gap: 3px 12px;
   margin-top: 8px;
 }
 .trial-time time {
@@ -154,6 +181,44 @@ dialog[data-mode="record"] .trial-report header {
 .trial-time strong,
 .split-report em {
   font: italic 700 19px / 1 var(--digits);
+}
+.medal-progress {
+  margin-top: 6px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13px;
+  color: #d3ddf0;
+  font-variant-numeric: tabular-nums;
+}
+.medal-progress b {
+  color: var(--medal, #fff);
+}
+.trial-medals {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid #ffffff24;
+  padding-top: 10px;
+  margin-top: 7px;
+  gap: 4px;
+}
+.trial-medals b,
+.trial-medals > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--medal);
+  font-size: 13px;
+}
+.trial-medals time {
+  color: #e8f0ff;
+  font: 600 18px / 1 var(--digits);
+  font-variant-numeric: tabular-nums;
+}
+.trial-medals [data-earned] time {
+  color: inherit;
 }
 .split-meta {
   color: #b7c3d6;
@@ -194,6 +259,18 @@ dialog[data-mode="record"] .trial-report header {
 .split-report strong {
   font: 600 clamp(21px, 5vw, 27px) / 1 var(--digits);
   color: white;
+}
+dialog[data-mode="record"] .trial-report + footer {
+  justify-content: space-between;
+  padding-top: 14px;
+  margin-top: 16px;
+  border-top: 1px solid #ffffff1c;
+}
+.trial-report + footer .ghost-pref {
+  margin: 0;
+  padding: 0;
+  border: none;
+  gap: 12px;
 }
 .trial-report > small {
   display: block;
@@ -246,6 +323,19 @@ dialog[data-mode="record"] .trial-report header {
     padding-inline: 0.52em;
   }
 }
+@media (max-width: 555px) {
+  .medal-progress {
+    font-size: 12px;
+    gap: 7px;
+  }
+  .trial-medals > div {
+    flex-direction: column;
+  }
+  .trial-medals b {
+    font-size: 12px;
+    gap: 3px;
+  }
+}
 @media (max-width: 510px) {
   .timing-card {
     grid-template-columns: minmax(0, 1fr) 22%;
@@ -260,7 +350,7 @@ dialog[data-mode="record"] .trial-report header {
     font-size: 11px;
   }
   .trial-time {
-    gap: 7px;
+    column-gap: 7px;
   }
   .trial-time strong,
   .split-report em {
@@ -286,6 +376,13 @@ dialog[data-mode="record"] .trial-report header {
   }
 }
 @media (max-width: 374px) {
+  .medal-progress {
+    font-size: 11px;
+    gap: 5px;
+  }
+  .trial-medals time {
+    font-size: 16px;
+  }
   .trial-report header:has(.trial-aids) svg {
     display: none;
   }
@@ -301,24 +398,42 @@ dialog[data-mode="record"] .trial-report header {
     display: none;
   }
 }
-@media (max-height: 510px) and (orientation: landscape) {
-  body[data-trial] dialog:is([data-mode="record"], [data-mode="result"]) {
-    padding: 14px 22px;
+@media (max-height: 600px) {
+  .trial-report > small {
+    font-size: 11px;
+    margin-top: 5px;
   }
-  .trial-report header h2 {
+  .trial-report + footer {
+    margin-top: 9px;
+  }
+  dialog[data-mode="record"] .trial-report + footer {
+    padding-top: 7px;
+    margin-top: 8px;
+  }
+  .trial-report .split-report {
+    margin-top: 5px;
+  }
+  .trial-report .split-report section {
+    padding: 6px 0;
+    gap: 4px;
+  }
+  .trial-report .split-report strong {
     font-size: 20px;
   }
-  dialog[data-mode="record"] .close {
-    top: 4px;
-    right: 12px;
+  .trial-report .split-report em {
+    font-size: 15px;
   }
-  .trial-report header svg {
-    width: 23px;
-  }
-  .timing-card {
-    padding: 8px 14px;
+  .trial-report .timing-card {
+    padding-block: 8px;
     margin-block: 9px;
-    grid-template-columns: minmax(0, 1fr) 18%;
+  }
+  .medal-progress {
+    margin-top: 2px;
+    font-size: 11px;
+  }
+  .trial-medals {
+    padding-top: 5px;
+    margin-top: 1px;
   }
   .trial-time {
     margin-top: 3px;
@@ -329,21 +444,56 @@ dialog[data-mode="record"] .trial-report header {
   .trial-equipment {
     margin-top: 2px;
   }
-  .split-report {
-    margin-top: 6px;
+  body[data-trial] dialog:is([data-mode="record"], [data-mode="result"]) {
+    padding-block: 12px;
   }
-  .split-report section {
-    padding: 6px 0;
-    gap: 4px;
+  dialog[data-mode="record"] .close {
+    top: 4px;
+    right: 12px;
   }
-  .split-report strong {
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  .trial-report header h2 {
     font-size: 20px;
   }
-  .split-report em {
-    font-size: 15px;
+  .trial-report header svg {
+    width: 23px;
   }
-  .trial-report + footer {
-    margin-top: 12px;
+  .timing-card {
+    padding-inline: 12px;
+    grid-template-columns: minmax(0, 1fr) 18%;
+  }
+}
+@media (max-height: 410px) and (orientation: landscape) and (min-width: 540px) {
+  .timing-card {
+    grid-template-columns: minmax(0, 1fr) 16% 32%;
+    column-gap: 12px;
+  }
+  .trial-medals {
+    grid-column: auto;
+    grid-template-columns: auto;
+    border-top: none;
+    border-left: 1px solid #ffffff24;
+    padding: 0 0 0 10px;
+    margin: 0;
+    gap: 6px;
+  }
+  .trial-medals > div {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+  .trial-report .split-report section {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    column-gap: 7px;
+  }
+  .split-report em {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+  .trial-report p:first-of-type {
+    margin-top: 5px;
   }
 }
 @media (max-height: 370px) and (orientation: landscape) {
@@ -359,12 +509,9 @@ dialog[data-mode="record"] .trial-report header {
   .trial-equipment {
     display: none;
   }
-  .trial-report .ghost-pref {
-    margin-top: 6px;
-    padding-top: 6px;
-  }
-  .trial-report .split-report {
-    margin-top: 4px;
+  .trial-report .timing-card {
+    margin-block: 5px;
+    padding-block: 6px;
   }
   dialog[data-mode="record"] .trial-report p {
     font-size: 11px;

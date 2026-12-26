@@ -34,11 +34,15 @@ test('a solo standing lap unlocks the personal ghost and comparisons survive rel
   await page.click('#ai-settings')
   await expect(page.locator('#modal-title')).toHaveText('我的纪录')
   await expect(page.locator('.trial-time time')).toHaveText('--:--.---')
+  await expect(page.locator('.trial-medals time')).toHaveCount(3)
+  const bronze = await page.locator('.trial-medals [data-medal="bronze"] time').innerText()
+  const gold = await page.locator('.trial-medals [data-medal="gold"] time').innerText()
   await page.click('dialog .action')
   await page.click('#start')
   await page.keyboard.down('w')
   await ticks(page, 20)
   await expect(page.locator('#trial-timing')).toContainText('首圈建档')
+  await expect(page.locator('#trial-timing .hud-medal')).toHaveText(`铜牌${bronze}`)
   await expect(page.locator('#map circle')).toHaveCount(1)
   await expect(page.locator('#order')).toBeHidden()
   for (let i = 0; i < 32 && (await page.getAttribute('body', 'data-status')) !== 'finished'; i++)
@@ -46,18 +50,25 @@ test('a solo standing lap unlocks the personal ghost and comparisons survive rel
   await page.keyboard.up('w')
   await expect(page.locator('#modal-title')).toHaveText('首次完赛')
   await expect(page.locator('.split-report strong')).toHaveCount(3)
+  await expect(page.locator('.medal-progress')).toContainText('本圈银牌')
+  const gap = await page.locator('.medal-progress span').innerText()
   const best = await page.locator('.trial-time time').innerText()
   expect(best).toMatch(/^\d\d:\d\d\.\d{3}$/)
   await page.reload()
   await ready(page)
   await expect(page.locator('#trial')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('#ai-settings')).toContainText(best)
+  await page.click('#ai-settings')
+  await expect(page.locator('.medal-progress')).toContainText('已获银牌')
+  await expect(page.locator('.medal-progress span')).toHaveText(gap)
+  await page.click('dialog .action')
   await page.click('#start')
   await ticks(page, 15)
   await page.keyboard.down('ArrowUp')
   await ticks(page, 14)
   await expect(page.locator('#ghost-dot')).toBeVisible()
   await expect(page.locator('#trial-timing .best-time')).toHaveText(best)
+  await expect(page.locator('#trial-timing .hud-medal')).toHaveText(`金牌${gold}`)
   await expect(page.locator('.delta.behind')).toContainText(/\+0\.7\d{2}/)
   await page.keyboard.press('g')
   await ticks(page, 1)
@@ -82,6 +93,58 @@ test('a solo standing lap unlocks the personal ghost and comparisons survive rel
 
 test.describe('touch time trial', () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
+  test('older manual times show medals on small screens without rewriting stored laps', async ({
+    page,
+  }) => {
+    const saved = JSON.stringify([
+      {
+        key: '极光冰湾赛道|F|m4|clear|night|no-abs|no-tcs|manual',
+        time: 116.163,
+        clean: true,
+        speed: 261,
+        splits: [38, 81, 116.163],
+      },
+    ])
+    await page.addInitScript((record) => {
+      const setup = {
+        tyre: 'auto',
+        lamps: 'auto',
+        abs: false,
+        tcs: false,
+        manual: true,
+        maximum: 0,
+        minimum: 0,
+        lock: 32,
+      }
+      localStorage.setItem(
+        'apex.garage.v1',
+        JSON.stringify({ mode: 'trial', circuit: '极光冰湾赛道', time: 'night', setup: [setup] }),
+      )
+      localStorage.setItem('apex.trials.v1', record)
+    }, saved)
+    await page.setViewportSize({ width: 320, height: 480 })
+    await page.goto('/')
+    await ready(page)
+    await page.tap('#ai-settings')
+    await expect(page.locator('.medal-progress')).toContainText('已获银牌')
+    await expect(page.locator('.trial-aids')).toContainText('MT')
+    const dialog = page.locator('dialog[open]')
+    for (const size of [
+      { width: 320, height: 480 },
+      { width: 568, height: 320 },
+    ]) {
+      await page.setViewportSize(size)
+      await expect
+        .poll(() =>
+          dialog.evaluate((d) => [d.scrollWidth - d.clientWidth, d.scrollHeight - d.clientHeight]),
+        )
+        .toEqual([0, 0])
+      await expect(page.locator('dialog .action')).toBeInViewport()
+    }
+    await page.tap('dialog .action')
+    expect(await page.evaluate(() => localStorage.getItem('apex.trials.v1'))).toBe(saved)
+  })
+
   test('route, direction and ghost controls work with touch in both orientations', async ({ page }) => {
     test.setTimeout(55000)
     await page.goto('/')

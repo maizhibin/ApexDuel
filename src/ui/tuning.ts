@@ -1,4 +1,6 @@
+import { circuitFor, circuits } from '../game/circuit.ts'
 import { paintFor, patternFor } from '../game/livery.ts'
+import type { Race } from '../game/race.ts'
 import {
   chooseTyre,
   compounds,
@@ -7,25 +9,33 @@ import {
   limits,
   recommended,
   type Setup,
+  timeNames,
   type Weather,
   weatherNames,
 } from '../game/setup.ts'
-import { defaults, type Model, type Rules, vehicles } from '../game/vehicles.ts'
+import { defaults, difficulties, type Model, vehicles } from '../game/vehicles.ts'
 import { el } from './hud.ts'
 import { icon } from './icons.ts'
 
 const storage = 'apex.garage.v1'
-export function saveSettings({ weather, time, setup, vehicles }: Rules) {
+type Grid = Pick<Race, 'circuit' | 'laps' | 'rules'>
+
+export function saveSettings({ circuit, laps, rules }: Grid) {
   try {
-    localStorage.setItem(storage, JSON.stringify({ weather, time, setup, vehicles }))
+    // Keep old garage fields in place. A circuit name survives changes to the
+    // order of the track picker. Never serialize samples or live race state.
+    const saved = { ...rules, circuit: circuit.name, reversed: circuit.reversed, laps }
+    localStorage.setItem(storage, JSON.stringify(saved))
   } catch {
     // The offline file may have no storage access.
   }
 }
-export function loadSettings(): Rules {
+export function loadSettings(): Grid {
+  const initial = { circuit: circuits[0], laps: 3, rules: defaults }
   try {
     const saved = JSON.parse(localStorage.getItem(storage) ?? 'null')
-    if (!saved) return defaults
+    if (!saved || typeof saved !== 'object') return initial
+    const route = circuits.find((c) => c.name === saved.circuit)
     const model = (id: number): Model => {
       const name = saved.vehicles?.[id]
       return typeof name === 'string' && Object.hasOwn(vehicles, name)
@@ -55,17 +65,33 @@ export function loadSettings(): Rules {
       }
     }
     return {
-      ...defaults,
-      vehicles: [model(0), model(1)],
-      weather:
-        typeof saved.weather === 'string' && Object.hasOwn(weatherNames, saved.weather)
-          ? saved.weather
-          : 'clear',
-      time: saved.time === 'night' ? 'night' : 'day',
-      setup: [setup(0), setup(1)],
+      circuit: route ? circuitFor(route.index, saved.reversed === true) : initial.circuit,
+      laps: saved.laps === 1 || saved.laps === 5 ? saved.laps : initial.laps,
+      rules: {
+        mode: saved.mode === 'solo' ? 'solo' : 'duel',
+        opponents: saved.opponents === 1 || saved.opponents === 5 ? saved.opponents : defaults.opponents,
+        duelOpponents:
+          saved.duelOpponents === 2 || saved.duelOpponents === 4
+            ? saved.duelOpponents
+            : defaults.duelOpponents,
+        difficulty:
+          typeof saved.difficulty === 'string' && Object.hasOwn(difficulties, saved.difficulty)
+            ? saved.difficulty
+            : defaults.difficulty,
+        vehicles: [model(0), model(1)],
+        weather:
+          typeof saved.weather === 'string' && Object.hasOwn(weatherNames, saved.weather)
+            ? saved.weather
+            : defaults.weather,
+        time:
+          typeof saved.time === 'string' && Object.hasOwn(timeNames, saved.time)
+            ? saved.time
+            : defaults.time,
+        setup: [setup(0), setup(1)],
+      },
     }
   } catch {
-    return defaults
+    return initial
   }
 }
 

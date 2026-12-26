@@ -195,10 +195,10 @@ body[data-touch][data-status]:not([data-status="finished"]) .player .keys {
     bottom: var(--footroom);
     width: min(20vw, 11dvh);
   }
-  [data-touch] .player[data-view="chase"] .speedo {
+  [data-touch] .player:not([data-view="cockpit"]) .speedo {
     bottom: calc(var(--pad-bottom) + var(--stick) + 8px);
   }
-  [data-touch] .player[data-view="chase"] .feedback {
+  [data-touch] .player:not([data-view="cockpit"]) .feedback {
     bottom: calc(var(--pad-bottom) + var(--stick) + 9cqh);
   }
   [data-touch][data-mode="solo"] #start {
@@ -228,7 +228,7 @@ body[data-touch][data-status]:not([data-status="finished"]) .player .keys {
   }
 }
 @media (orientation: landscape) and (max-width: 520px) {
-  [data-touch] .player[data-view="chase"] .speedo {
+  [data-touch] .player:not([data-view="cockpit"]) .speedo {
     top: var(--row-two);
   }
   [data-touch] .player[data-view="cockpit"] .position {

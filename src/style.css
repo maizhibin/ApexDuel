@@ -278,6 +278,18 @@ main {
   gap: 0.28em;
   font: italic 800 1em / 1 var(--display);
 }
+.lap-progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--yellow);
+  transform: scaleX(0);
+  transform-origin: left;
+  z-index: 1;
+}
+body:not([data-status="racing"]) .lap-progress {
+  display: none;
+}
 .lap-label {
   font: 700 0.7em / 1 var(--display);
   color: #c6ccdb;

@@ -1,15 +1,26 @@
+import { grandPrixLayouts } from './grand-prix.ts'
+import { nordschleife, ringElevation } from './nordschleife.ts'
+import { ringGround } from './terrain.ts'
+
 // World coordinates are metres. At the grid the car faces -Z and its right is +X.
 export type Point = { x: number; z: number }
 export type Sample = Point & {
   tx: number
   tz: number
   bend: number
+  height?: number
+  grade?: number
 }
+type RoadSample = Required<Sample>
 type Corner = readonly [x: number, z: number, radius: number]
+type Series = 'original' | 'f1' | 'ring'
 type Layout = {
   name: string
   difficulty: string
   points: readonly Corner[]
+  series?: Series
+  country?: string
+  lapLength?: number
 }
 
 export const layouts: Layout[] = [
@@ -57,6 +68,8 @@ export const layouts: Layout[] = [
       [0, 289, 62],
     ],
   },
+  ...grandPrixLayouts,
+  nordschleife,
 ]
 
 export const asphaltEdge = 7.8
@@ -67,6 +80,11 @@ export const wrap = (v: number, length: number) => v - Math.floor(v / length) * 
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t
 export const smooth = (n: number, target: number, rate: number, dt: number) =>
   mix(n, target, 1 - Math.exp(-rate * dt))
+
+// Positive when gravity slows the car on a climb. Grade is rise over run.
+export function slopeAcceleration(grade: number) {
+  return grade ? (9.81 * grade) / Math.hypot(1, grade) : 0
+}
 
 function direction(a: Point, b: Point) {
   const length = Math.hypot(b.x - a.x, b.z - a.z)
@@ -99,24 +117,36 @@ function roundedPath(layout: Layout) {
   return path
 }
 
-export function makeCircuit(layout: Layout) {
+export function makeCircuit(layout: Layout, index = layouts.indexOf(layout)) {
   const path = roundedPath(layout)
   const cumulative = [0]
   for (let i = 1; i < path.length; i++) {
     cumulative.push(cumulative[i - 1] + direction(path[i - 1], path[i]).length)
   }
-  const length = cumulative[cumulative.length - 1]
+  // Match the reference centreline length without changing the aspect ratio.
+  // Distances and world positions must scale together for speed and grip.
+  const measured = cumulative[cumulative.length - 1]
+  const length = layout.lapLength ?? measured
+  const scale = length / measured
   const count = Math.ceil(length)
   const step = length / count
-  const samples: Sample[] = []
+  const samples: RoadSample[] = []
   let segment = 1
   for (let i = 0; i < count; i++) {
-    const s = step * i
+    const s = (measured / count) * i
     while (s > cumulative[segment]) segment++
     const t = (s - cumulative[segment - 1]) / (cumulative[segment] - cumulative[segment - 1])
     const a = path[segment - 1]
     const b = path[segment]
-    samples.push({ x: mix(a.x, b.x, t), z: mix(a.z, b.z, t), tx: 0, tz: -1, bend: 0 })
+    samples.push({
+      x: mix(a.x, b.x, t) * scale,
+      z: mix(a.z, b.z, t) * scale,
+      tx: 0,
+      tz: -1,
+      bend: 0,
+      height: 0,
+      grade: 0,
+    })
   }
   const sample = (i: number) => samples[wrap(i, count)]
   for (let i = 0; i < count; i++) {
@@ -129,8 +159,29 @@ export function makeCircuit(layout: Layout) {
     const b = sample(i + 4)
     samples[i].bend = Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz) / (8 * step)
   }
+  if (layout.series === 'ring') ringElevation(samples, step)
+  return sampledCircuit(layout, index, false, length, samples)
+}
 
-  function at(distance: number, lateral = 0): Sample {
+function sampledCircuit(
+  layout: Layout,
+  index: number,
+  reversed: boolean,
+  length: number,
+  samples: RoadSample[],
+  groundAt: (x: number, z: number) => number = layout.series === 'ring'
+    ? ringGround(samples)
+    : () => -0.06,
+) {
+  const count = samples.length
+  const step = length / count
+  const sample = (i: number) => samples[wrap(i, count)]
+  function heightAt(distance: number) {
+    const f = wrap(distance, length) / step
+    const i = Math.floor(f)
+    return mix(sample(i).height, sample(i + 1).height, f - i)
+  }
+  function at(distance: number, lateral = 0): RoadSample {
     const f = wrap(distance, length) / step
     const i = Math.floor(f)
     const t = f - i
@@ -144,9 +195,44 @@ export function makeCircuit(layout: Layout) {
       tx,
       tz,
       bend: mix(a.bend, b.bend, t),
+      height: mix(a.height, b.height, t),
+      grade: mix(a.grade, b.grade, t),
     }
   }
-  return { ...layout, length, step, samples, at }
+  const series: Series = layout.series ?? 'original'
+  return { ...layout, series, index, reversed, length, step, samples, at, heightAt, groundAt }
 }
 export type Circuit = ReturnType<typeof makeCircuit>
 export const circuits = layouts.map(makeCircuit)
+const reversedCircuits = new Map<number, Circuit>()
+
+export function circuitFor(index: number, reversed = false): Circuit {
+  const forward = circuits[index] ?? circuits[0]
+  if (!reversed) return forward
+  const cached = reversedCircuits.get(forward.index)
+  if (cached) return cached
+
+  // Walk the same samples backwards, then rotate the world 180° so the
+  // shared grid still faces -Z. Both operations flip the tangent, so it
+  // keeps its original value. Only the traversal flips signed curvature.
+  const samples = forward.samples.map((_, i, all) => {
+    const { x, z, tx, tz, bend, height, grade } = all[i ? all.length - i : 0]
+    return { x: -x, z: -z, tx, tz, bend: -bend, height, grade: -grade }
+  })
+  const layout = layouts[forward.index]
+  const points = layout.points
+    .slice(1)
+    .reverse()
+    .map(([x, z, radius]): Corner => [-x, -z, radius])
+  points.unshift(layout.points[0])
+  const reverse = sampledCircuit(
+    { ...layout, points },
+    forward.index,
+    true,
+    forward.length,
+    samples,
+    (x, z) => forward.groundAt(-x, -z),
+  )
+  reversedCircuits.set(forward.index, reverse)
+  return reverse
+}

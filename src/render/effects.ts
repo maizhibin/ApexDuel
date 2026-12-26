@@ -25,33 +25,35 @@ function tyreMarks(scene: THREE.Scene) {
   strips.frustumCulled = false
   scene.add(strips)
   const saved: THREE.Vector3[] = []
+  const marked: boolean[] = []
   let cursor = 0
   function reset() {
-    for (const p of saved) p.set(0, 0, 0)
+    marked.fill(false)
     geometry.setDrawRange(0, 0)
     cursor = 0
   }
-  function mark(id: number, x: number, z: number, active: boolean) {
+  function mark(id: number, x: number, y: number, z: number, active: boolean) {
     saved[id] ??= new THREE.Vector3()
     const last = saved[id]
     const dx = x - last.x,
       dz = z - last.z
     const length = Math.hypot(dx, dz)
-    if (length < 0.38) return
-    if (active && last.y === 1 && length < 8) {
+    if (length < 0.38 && active === marked[id]) return
+    if (active && marked[id] && length < 8) {
       const index = (cursor++ % capacity) * 6
       const ox = (0.157 * dz) / length,
         oz = (-0.157 * dx) / length
-      points.setXYZ(index, last.x + ox, 0.023, last.z + oz)
-      points.setXYZ(index + 1, last.x - ox, 0.023, last.z - oz)
-      points.setXYZ(index + 2, x + ox, 0.023, z + oz)
-      points.setXYZ(index + 3, x + ox, 0.023, z + oz)
-      points.setXYZ(index + 4, last.x - ox, 0.023, last.z - oz)
-      points.setXYZ(index + 5, x - ox, 0.023, z - oz)
+      points.setXYZ(index, last.x + ox, last.y, last.z + oz)
+      points.setXYZ(index + 1, last.x - ox, last.y, last.z - oz)
+      points.setXYZ(index + 2, x + ox, y, z + oz)
+      points.setXYZ(index + 3, x + ox, y, z + oz)
+      points.setXYZ(index + 4, last.x - ox, last.y, last.z - oz)
+      points.setXYZ(index + 5, x - ox, y, z - oz)
       points.needsUpdate = true
       geometry.setDrawRange(0, Math.min(cursor, capacity) * 6)
     }
-    last.set(x, Number(active), z)
+    marked[id] = active
+    last.set(x, y, z)
   }
   return { reset, mark }
 }
@@ -90,9 +92,9 @@ function dustCloud(scene: THREE.Scene) {
   const smoke = new THREE.Color('#d9e2f0')
   const soil = new THREE.Color('#deba82')
   let index = 0
-  function emit(x: number, z: number, dirt: boolean, intensity: number) {
+  function emit(x: number, y: number, z: number, dirt: boolean, intensity: number) {
     const i = index++ % count
-    positions.setXYZ(i, x, 0.15, z)
+    positions.setXYZ(i, x, y + 0.15, z)
     const color = dirt ? soil : smoke
     colors.setXYZW(i, color.r, color.g, color.b, (0.18 + rand() * 0.3) * intensity)
     forces[i].set(3.5 * (rand() - 0.5), 0.6 + rand() * 1.4, 3 * (rand() - 0.5))
@@ -156,18 +158,20 @@ export function carEffects(scene: THREE.Scene) {
         const rear = car.spec.rear
         const x = p.x + co * 0.83 * side - si * rear,
           z = p.z + si * 0.83 * side + co * rear
+        const y = p.height + ((x - p.x) * p.tx + (z - p.z) * p.tz) * p.grade
         const edge = Math.abs(car.offset + side * 0.83 - rear * Math.sin(car.yaw))
         const onGrass = edge > asphaltEdge + 1.2 && progress > 80 && progress < race.circuit.length - 125
         tracks.mark(
           car.id * 2 + Number(side > 0),
           x,
+          y + 0.023,
           z,
           edge < asphaltEdge && car.speed > 9 && (slip > 0.65 || race.sky.snow),
         )
         const spray = (race.sky.snow ? 0.38 : race.sky.water * 0.65) * clamp((car.speed - 9) / 38, 0, 1)
         if (puff && (onGrass || slip > 0.44 || spray > 0.04) && car.speed > 8) {
           const strength = Math.max(spray, clamp(car.speed / 32, 0, 1) * (onGrass ? 1 : slip * 0.71))
-          dust.emit(x - 0.31 * si, z + 0.31 * co, onGrass && !race.sky.snow, strength)
+          dust.emit(x - 0.31 * si, y, z + 0.31 * co, onGrass && !race.sky.snow, strength)
         }
       }
     }

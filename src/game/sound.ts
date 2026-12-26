@@ -1,3 +1,4 @@
+import type { CameraMode } from './camera.ts'
 import { clamp, wrap } from './circuit.ts'
 import type { Car, Player, Race } from './race.ts'
 
@@ -116,7 +117,7 @@ export function makeSound() {
     tone.stop(now + length)
   }
 
-  function update(race: Race, paused: boolean, onboard: readonly boolean[]) {
+  function update(race: Race, paused: boolean, views: readonly CameraMode[]) {
     if (!context || !master) return
     const active = !paused && enabled && ['countdown', 'racing'].includes(race.phase)
     master.gain.setTargetAtTime(active ? 0.69 : 0, context.currentTime, 0.018)
@@ -132,13 +133,14 @@ export function makeSound() {
           race.cars[id].throttle,
           id === 0 ? -0.58 : 0.58,
           1,
-          onboard[id],
+          views[id] === 'cockpit' || views[id] === 'windshield',
           race.sky.rain,
           race.sky.water,
         )
     } else {
       const player = race.cars[0]
-      engines[0](player, player.throttle, 0, 1, onboard[0], race.sky.rain, race.sky.water)
+      const enclosed = views[0] === 'cockpit' || views[0] === 'windshield'
+      engines[0](player, player.throttle, 0, 1, enclosed, race.sky.rain, race.sky.water)
       let closest = race.cars[1],
         distance = Infinity
       const length = race.circuit.length
@@ -155,7 +157,7 @@ export function makeSound() {
         closest,
         closest.throttle,
         clamp((closest.offset - player.offset) / 6, -0.85, 0.85),
-        (onboard[0] && player.model !== 'formula' ? 0.42 : 0.62) / (1 + distance * 0.083),
+        (enclosed && player.model !== 'formula' ? 0.42 : 0.62) / (1 + distance * 0.083),
       )
     }
   }

@@ -1,13 +1,24 @@
-import { circuits, clamp } from '../game/circuit.ts'
+import { clamp } from '../game/circuit.ts'
 import type { measureSetup } from '../game/garage.ts'
 import { driverName, formatTime, grace, type Player, type Race, standings } from '../game/race.ts'
 import { lampNames, timeNames, weatherNames } from '../game/setup.ts'
-import { difficulties, garage, teams, type Vehicle, vehicles } from '../game/vehicles.ts'
-import { keySet, mapPath } from './hud.ts'
+import {
+  difficulties,
+  editions,
+  garage,
+  marques,
+  teams,
+  type Vehicle,
+  vehicles,
+} from '../game/vehicles.ts'
+import { finishPanel } from './appearance.ts'
+import { keySet } from './hud.ts'
 import { icon } from './icons.ts'
+import { directionPanel, layoutPanel } from './layouts.ts'
+import { trailerPanel } from './trailer.ts'
 import { forecast, tuningPanel } from './tuning.ts'
 
-export type Modal = 'help' | 'setup' | 'pause' | 'result' | 'garage' | 'fullscreen'
+export type Modal = 'help' | 'setup' | 'pause' | 'result' | 'garage' | 'fullscreen' | 'trailer'
 const closeBtn = `<button type="button" data-cmd="close" class="close" aria-label="关闭">${icon('close')}</button>`
 const menuBtn = '<button class="secondary" type="button" data-cmd="grid">返回发车区</button>'
 const title = (label: string) => `<h2 id="modal-title">${label}</h2>`
@@ -38,22 +49,9 @@ function settings(race: Race, enabled: boolean) {
           `<label><input type="radio" name="${name}" value="${value}" ${value === String(selected) ? 'checked' : ''}>${name === 'weather' || name === 'time' ? icon(value === 'day' ? 'clear' : (value as keyof typeof weatherNames | 'night')) : ''}${text}</label>`,
       )
       .join('')}</div></fieldset>`
-  return `${closeBtn}${title('比赛设置')}
+  return `${closeBtn}<div class="settings-heading">${title('比赛设置')}${directionPanel(circuit)}</div>
     <form id="options">
-      <fieldset><legend>选择赛道</legend>
-        <div class="layouts">
-          ${circuits
-            .map(
-              (c, i) => `<label class="layout">
-            <input type="radio" name="layout" value="${i}" ${circuit === c ? 'checked' : ''}>
-            ${mapPath(c).svg}
-            <strong>${c.name}</strong>
-            <span>${c.difficulty} · ${(c.length / 1000).toFixed(2)} km</span>
-          </label>`,
-            )
-            .join('')}
-        </div>
-      </fieldset>
+      ${layoutPanel(circuit)}
       <div class="race-fields">
       ${field('laps', '比赛圈数', { 1: '1 圈', 3: '3 圈', 5: '5 圈' }, laps)}
       ${field('opponents', 'AI 对手', solo ? { 1: '1 名', 3: '3 名', 5: '5 名' } : { 0: '关闭', 2: '2 名', 4: '4 名' }, opponents)}
@@ -69,28 +67,19 @@ function settings(race: Race, enabled: boolean) {
     </form>`
 }
 
-const marques = {
-  m4: 'BMW 宝马',
-  amg: '奔驰 AMG',
-  huracan: '兰博基尼',
-  gt3r: '保时捷',
-  formula: '方程式',
-}
-const editions = {
-  m4: 'M4 GT3 EVO',
-  amg: 'GT3',
-  huracan: 'Huracán GT3 EVO2',
-  gt3r: '911 GT3 R',
-  formula: 'Formula 01',
-}
 function garageMenu(race: Race, slot: Player) {
   const selected = race.cars[slot].model
   return `${closeBtn}
-    <div class="garage-title p${slot + 1}"><strong>P${slot + 1}</strong>${title('选择赛车')}
-      <button id="tune" type="button" data-cmd="tune" aria-controls="tuning" aria-expanded="false">${icon('tune')}轮胎与调校</button></div>
+    <div class="garage-title p${slot + 1}"><strong>P${slot + 1}</strong>${title('车库')}
+      <div class="garage-tabs">
+        <button type="button" data-cmd="models" aria-controls="models">${icon('chase')}选车 <b>${garage.length}</b></button>
+        <button id="paint" type="button" data-cmd="appearance" aria-controls="appearance">${icon('paint')}涂装</button>
+        <button id="tune" type="button" data-cmd="tuning" aria-controls="tuning">${icon('tune')}<span><b>轮胎与</b>调校</span></button>
+      </div>
+    </div>
     <form id="garage-options">
       <div class="workshop">
-        <fieldset class="models" aria-label="车型">
+        <fieldset id="models" class="models" aria-label="车型">
           ${garage
             .map(
               (model) => `<label>
@@ -101,6 +90,7 @@ function garageMenu(race: Race, slot: Player) {
             )
             .join('')}
         </fieldset>
+        ${finishPanel()}
         ${tuningPanel(race.rules.weather)}
         <div class="exhibition">
           <div id="vehicle-info" aria-live="polite"></div>
@@ -147,9 +137,9 @@ function guide(race: Race) {
    </div>
    <p>${solo ? '单人可任选一组按键。' : ''}按住 W 或 ↑ 加速，用 A / D 或 ← / → 转向。按 S 或 ↓ 刹车，停车后继续按住可倒车。</p>`
   return `${closeBtn}${title('操作说明')}${driving}
-   <p>${touch ? '点右上角的视角按钮' : `点视角按钮或按 ${solo ? 'C' : 'C（P1）或 M（P2）'}`}，随时切换车内和跟车视角。</p>
+   <p>${touch ? '点视角按钮' : `点视角按钮或按 ${solo ? 'C' : 'C（P1）或 M（P2）'}`}，依次切换跟车、车内、前车窗和前保险杠视角。${touch ? '' : '按住 Shift 可反向切换。'}</p>
    <p>${touch ? '点顶部暂停键，在暂停菜单里开关最佳路线引导线。' : '按 L 或点顶部「引导线」开关最佳路线。'}看车前的箭头，绿色表示速度合适，黄色提示收油，红色提示刹车。双人分屏按各自车速变色。</p>
-   <p>点赛道名选择天气和时段，点车名进入「轮胎与调校」。自动选胎按发车预报决定，阵雨停后路面会逐渐变干。</p>
+   <p>点赛道名选正向或反向、天气和时段，点车名选车、换涂装或调整轮胎。自动选胎按发车预报决定，阵雨停后路面会逐渐变干。</p>
    <p>${touch ? '点车灯图标' : solo ? '按 H' : '按 H（P1）或 J（P2）'}开关头灯，暂停时可改回自动。最低巡航速度在踩油门后生效，刹车可解除。</p>
    <p>直道跟在前车后方可借尾流提速。入弯前先减速，松开刹车再转向，回正后加速出弯。</p>
    <p>${solo ? '在发车区选择赛车，点右上角调整 AI 人数与难度。跑完全部圈数后按冲线顺序结算。' : `点车型名称分别换车，点赛道名称可加入 AI 对手。首位玩家冲线后，另一位还有 ${grace} 秒完赛。AI 先冲线不会触发倒计时。`}</p>
@@ -205,7 +195,7 @@ function result(race: Race) {
       : `你获得第 ${position} 名`
     : `${driverName(race, ranked[0])} 获胜`
   return `<div class="winner">${icon('trophy')}${title(tie ? (hasAI ? '并列冠军' : '双方平局') : headline)}</div>
-    <p class="summary">${race.circuit.name} · ${race.laps} 圈${hasAI ? ` · ${difficulties[race.rules.difficulty]} AI` : ''}</p>
+    <p class="summary">${race.circuit.name}${race.circuit.reversed ? ' · 反向' : ''} · ${race.laps} 圈${hasAI ? ` · ${difficulties[race.rules.difficulty]} AI` : ''}</p>
     <table><thead><tr><th>车手</th><th>完赛时间</th><th>最快单圈</th></tr></thead><tbody class="results">
     ${ranked
       .map(
@@ -221,6 +211,8 @@ function result(race: Race) {
 
 export function renderDialog(modal: Modal, race: Race, slot: Player, enabled: boolean) {
   switch (modal) {
+    case 'trailer':
+      return trailerPanel()
     case 'fullscreen':
       return `${closeBtn}${title('全屏驾驶')}
         <div class="screen-tips">

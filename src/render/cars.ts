@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { paintFor, patternFor } from '../game/livery.ts'
 import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
 import { makeFormula } from './chassis.ts'
@@ -6,8 +7,17 @@ import { paintTexture } from './graphics.ts'
 import { makeGT } from './gt.ts'
 import { attach } from './parts.ts'
 
-export function carModel(id: number, model: Model, tyre: Tyre) {
-  const car = model === 'formula' ? makeFormula(id, tyre) : makeGT(id, model, tyre)
+export function carModel(
+  id: number,
+  model: Model,
+  tyre: Tyre,
+  paintIndex?: number,
+  patternIndex?: number,
+) {
+  const paint = paintFor(id, paintIndex)
+  const pattern = patternFor(id, patternIndex)
+  const car =
+    model === 'formula' ? makeFormula(id, tyre, paint, pattern) : makeGT(id, model, tyre, paint, pattern)
   const heads = new THREE.Group()
   heads.name = 'headlamps'
   const map = paintTexture(128, 128, (ctx) => {
@@ -38,8 +48,9 @@ export function carModel(id: number, model: Model, tyre: Tyre) {
   }
   const bulb = new THREE.MeshBasicMaterial({ color: 0xffffff })
   for (const source of car.sources) {
-    const lens = attach(heads, new THREE.SphereGeometry(0.041, 12, 8), bulb, source)
-    lens.scale.set(1.38, 0.74, 0.4)
+    const lens = attach(heads, new THREE.CircleGeometry(0.041, 16), bulb, source)
+    lens.rotation.y = Math.PI
+    lens.scale.set(1.38, 0.74, 1)
     for (const [w, h] of [
       [1.24, 0.86],
       [2.77, 0.123],
@@ -53,6 +64,6 @@ export function carModel(id: number, model: Model, tyre: Tyre) {
   }
   car.frame.add(heads)
   heads.visible = false
-  return { model, tyre, ...car, heads }
+  return { model, tyre, paint, pattern, ...car, heads }
 }
 export type Visual = ReturnType<typeof carModel>

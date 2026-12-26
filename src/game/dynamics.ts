@@ -1,4 +1,4 @@
-import { asphaltEdge, barrier, type Circuit, clamp, smooth } from './circuit.ts'
+import { asphaltEdge, barrier, type Circuit, clamp, slopeAcceleration, smooth } from './circuit.ts'
 import type { Car, Controls } from './race.ts'
 import { brakeForce, gearIndex, launchRevs, revs, tyreGrip, type Vehicle, vehicles } from './vehicles.ts'
 
@@ -106,6 +106,10 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const airDrag = ((powerPerKg / aeroTop - 0.34) * squared) / (aeroTop * aeroTop)
   const resistance =
     0.34 + airDrag * (1 - car.draft * 0.29) + dirt * (0.5 + 0.055 * speed + 0.0058 * squared)
+  // The circuit grade is rise per horizontal metre. Project gravity along
+  // the car, outside the tyre friction budget. Maintain the low-speed hold.
+  const section = circuit.at(car.distance)
+  const slope = slopeAcceleration(section.grade) * cos * clamp(speed / 1.5, 0, 1)
   let fxFront = 0,
     fxRear = 0
   if (braking) {
@@ -115,7 +119,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
     fxRear = -dir * Math.min(target * (1 - frontLoad), rearLimit * 0.94)
   } else {
     const requested = maintain
-      ? clamp((cruise - v) * 3 + resistance, 0, engine * 0.78)
+      ? clamp((cruise - v) * 3 + resistance + slope, 0, engine * 0.78)
       : pedal < 0
         ? pedal * 6.7
         : throttle * engine
@@ -127,7 +131,6 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
     )
     if (maintain) car.throttle = fxRear / engine
   }
-  const section = circuit.at(car.distance)
   const scale = 1 / (1 - car.offset * section.bend)
   const roadTurn = (v * cos - car.slip * sin) * section.bend * scale
   // A keyboard input asks for a turn rate. A damped steering rack translates
@@ -175,7 +178,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const drag = resistance + (pedal === 0 && !maintain ? 2.4 : 0)
   const scrub =
     Math.abs(fyFront * Math.sin(car.rack)) * clamp(squared / 196, 0, 1) + 0.13 * Math.abs(car.slip)
-  const longitudinal = fxFront + fxRear - dir * (scrub + drag)
+  const longitudinal = fxFront + fxRear - dir * (scrub + drag) - slope
   let next = v + longitudinal * dt
   if ((pedal === 0 || braking) && next * v <= 0) next = 0
   if (!v && pedal < 0) next = fxRear * dt

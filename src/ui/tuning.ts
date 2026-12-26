@@ -1,3 +1,4 @@
+import { paintFor, patternFor } from '../game/livery.ts'
 import {
   chooseTyre,
   compounds,
@@ -44,6 +45,8 @@ export function loadSettings(): Rules {
         return factory()
       const { min, max, lock } = limits(vehicles[model(id)], value)
       return {
+        paint: paintFor(id, value.paint),
+        pattern: patternFor(id, value.pattern),
         tyre: value.tyre,
         lamps: value.lamps,
         minimum: min,
@@ -107,19 +110,6 @@ export function tuningPanel(weather: Weather) {
       .join('')}
     <small id="cruise-note">起步后松油门维持最低巡航，刹车解除。</small>
   </div>`
-}
-
-export function setTuning(open: boolean) {
-  const btn = el('tune')
-  btn.setAttribute('aria-expanded', String(open))
-  btn.innerHTML = open ? `${icon('chase')}选择赛车` : `${icon('tune')}轮胎与调校`
-  el('modal-title').textContent = open ? '轮胎与调校' : '选择赛车'
-  el('tuning').hidden = !open
-  const form = el('garage-options')
-  form.querySelector('fieldset.models')?.toggleAttribute('hidden', open)
-  form.classList.toggle('tuning', open)
-  const submit = form.querySelector('.action span')
-  if (submit) submit.textContent = open ? '确认调校' : '确认选车'
 }
 
 export function updateTuning(model: Model, weather: Weather, setup: Setup) {

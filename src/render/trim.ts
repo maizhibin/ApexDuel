@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { type Model, teams } from '../game/vehicles.ts'
+import type { Model } from '../game/vehicles.ts'
 import { paintTexture, seeded, tile, type XYZ } from './graphics.ts'
+import { bodyPaint } from './livery.ts'
 import { attach, type Material, standard } from './parts.ts'
 
 export const dialAccent: Record<Model, string> = {
@@ -9,6 +10,14 @@ export const dialAccent: Record<Model, string> = {
   huracan: '#d3ff46',
   gt3r: '#ffcd36',
   formula: '#ffac39',
+  f296: '#ff6250',
+  m720: '#ff8a23',
+  r8: '#f34564',
+  gtr: '#a7d9ff',
+  c8: '#ffe453',
+  vantage: '#61e5b3',
+  mustang: '#648eff',
+  rcf: '#b6a5fd',
 }
 export const marque: Record<Model, string> = {
   m4: 'BMW M4 GT3',
@@ -16,6 +25,30 @@ export const marque: Record<Model, string> = {
   huracan: 'HURACÁN GT3',
   gt3r: '911 GT3 R',
   formula: 'APEX F01',
+  f296: '296 GT3',
+  m720: '720S EVO',
+  r8: 'R8 LMS',
+  gtr: 'GT-R NISMO',
+  c8: 'Z06 GT3.R',
+  vantage: 'VANTAGE',
+  mustang: 'MUSTANG',
+  rcf: 'RC F GT3',
+}
+
+export const brand: Record<Model, string> = {
+  m4: 'BMW M4',
+  amg: 'AMG',
+  huracan: 'LAMBORGHINI',
+  gt3r: 'PORSCHE',
+  formula: 'APEX',
+  f296: 'FERRARI',
+  m720: 'McLAREN',
+  r8: 'AUDI SPORT',
+  gtr: 'NISSAN',
+  c8: 'CORVETTE',
+  vantage: 'ASTON MARTIN',
+  mustang: 'FORD',
+  rcf: 'LEXUS',
 }
 
 export function weave() {
@@ -45,7 +78,7 @@ export function weave() {
   return map
 }
 
-export function trim(id: number, model: Model) {
+export function trim(id: number, model: Model, paint?: number, pattern?: number) {
   const cloth = tile(
     paintTexture(256, 256, (ctx) => {
       const pixels = ctx.createImageData(256, 256)
@@ -63,16 +96,9 @@ export function trim(id: number, model: Model) {
   const brushed = (color: string) =>
     standard(color, { roughness: 0.34, metalness: 0.76, envMapIntensity: 0.66 })
   const ink = (color: string) => standard(color, { roughness: 0.45, envMapIntensity: 0.32 })
-  const accent = teams[id]
+  const finish = bodyPaint(id, model === 'formula', paint, pattern, true)
   return {
-    paint: new THREE.MeshPhysicalMaterial({
-      color: accent.paint,
-      roughness: 0.265,
-      metalness: 0.51,
-      envMapIntensity: 0.68,
-      clearcoat: 0.82,
-      clearcoatRoughness: 0.095,
-    }),
+    ...finish,
     carbon: standard('#f4f5fb', {
       map: weave(),
       roughness: 0.39,
@@ -82,14 +108,14 @@ export function trim(id: number, model: Model) {
     suede: soft('#3c404a'),
     cloth: soft('#22242b'),
     leather: soft('#4b4c53'),
-    raceSuit: soft(id === 0 ? '#d6192c' : '#104ff5'),
+    raceSuit: soft(finish.palette.color),
     palm: soft('#dedfdc'),
     rubber: standard('#090b10', { roughness: 0.76, envMapIntensity: 0.08 }),
     gunmetal: brushed('#30353d'),
     rim: brushed('#797d86'),
     alloy: brushed('#bbc1c6'),
     trim: ink(dialAccent[model]),
-    accent: ink(accent.accent),
+    accent: ink(finish.palette.accent),
     red: ink('#ff2018'),
     blue: ink('#008eff'),
     green: ink('#1adc91'),

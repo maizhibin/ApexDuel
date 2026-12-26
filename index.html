@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Apex Duel" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>APEX DUEL · GT 赛车</title>
+    <title>巅峰对决 · APEX DUEL · GT 赛车</title>
     <link rel="icon" type="image/svg+xml" href="./mark.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -25,6 +25,10 @@
       <button type="button" id="setup" aria-label="赛道和圈数" aria-haspopup="dialog"></button>
       <nav aria-label="比赛操作">
         <button type="button" id="pause" aria-label="暂停比赛" title="暂停比赛 (Esc)" hidden></button>
+        <button type="button" id="trailer" aria-label="观看宣传片" title="观看《巅峰对决》首发宣传片 · 48 秒" aria-haspopup="dialog" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 7.3 17 12l-7 4.7z" fill="currentColor"/></svg>
+          <span><b>观看</b>宣传片</span>
+        </button>
         <button type="button" id="guide" aria-label="最佳路线引导线" aria-pressed="true" aria-keyshortcuts="L"></button>
         <button type="button" id="help" aria-label="操作说明" aria-haspopup="dialog" title="操作说明"></button>
         <button type="button" id="sound" aria-label="关闭声音" title="关闭声音"></button>
@@ -33,7 +37,7 @@
       </nav>
     </header>
     <main>
-      <canvas tabindex="-1" id="track" aria-label="双人分屏赛车，左侧 P1 红色赛车，右侧 P2 蓝色赛车"></canvas>
+      <canvas tabindex="-1" id="track" aria-label="双人分屏赛车，左侧 P1，右侧 P2"></canvas>
       <div id="drivers"></div>
       <div class="seam"></div>
       <button class="action" id="start" type="button" aria-label="开始比赛" aria-keyshortcuts="Space"></button>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { asphaltEdge, barrier, circuits, grid, wrap } from '../src/game/circuit.ts'
+import { asphaltEdge, barrier, circuitFor, circuits, grid, wrap } from '../src/game/circuit.ts'
 import {
   type Controls,
   formatTime,
@@ -16,6 +16,7 @@ import {
 
 const idle = idleControls()
 const gas = { ...idle, gas: true }
+const routes = circuits.flatMap((c) => [c, circuitFor(c.index, true)])
 function advance(race: Race, seconds: number, p1: Controls = idle, p2: Controls = idle) {
   for (let i = 0; i < Math.round(seconds / timeStep); i++) stepRace(race, [p1, p2])
 }
@@ -26,7 +27,7 @@ function running(laps = 1, track = 0) {
 }
 
 test('every layout closes smoothly with continuous, correctly oriented lanes', () => {
-  for (const circuit of circuits) {
+  for (const circuit of routes) {
     const { at, length } = circuit
     for (const d of [-length * 5, 0, length, 7 * length]) {
       const p = at(d)
@@ -206,12 +207,13 @@ test('the grace period ends between simulation ticks, even if the next tick woul
 })
 
 test('all circuits allow a full three-lap race and reward braking and steering', () => {
-  for (const c of circuits) {
+  for (const c of routes) {
     const r = makeRace(c, 3)
     r.phase = 'racing'
     const a = r.cars[0]
     // One player follows the bend, the other holds the accelerator.
-    for (let i = 0; i < 1100 && r.phase === 'racing'; i++) {
+    const timeScale = Math.max(1, c.length / 2300)
+    for (let i = 0; i < 1100 * timeScale && r.phase === 'racing'; i++) {
       const curve = c.at(a.distance + a.speed * 0.22).bend
       const ahead = c.at(a.distance + a.speed).bend
       const target = Math.sqrt(41 / Math.max(0.0001, Math.abs(curve), Math.abs(ahead)))
@@ -231,7 +233,7 @@ test('all circuits allow a full three-lap race and reward braking and steering',
     }
     assert.equal(r.phase, 'finished')
     assert.equal(a.lapTimes.length, 3)
-    assert.ok(a.finish !== null && a.finish < 170)
+    assert.ok(a.finish !== null && a.finish < 170 * timeScale)
     assert.equal(standings(r)[0].id, 0)
     assert.ok(a.lapTimes.every((t) => t > c.length / 100))
   }

@@ -106,6 +106,13 @@ test('each driver can switch a live pane, including when the other driver is ste
   expect((await pixels(1)).equals(right)).toBe(false)
   expect((await pixels(0)).equals(left)).toBe(true)
   await camera(0).click()
+  await view(0, 'windshield')
+  const bonnet = await pixels(0)
+  await camera(0).click()
+  await view(0, 'bumper')
+  const bumper = await pixels(0)
+  expect(await changedFraction(page, bonnet, bumper)).toBeGreaterThan(0.1)
+  await camera(0).click()
   await view(0, 'chase')
   expect((await pixels(0)).equals(left)).toBe(false)
   await page.keyboard.press('Space')
@@ -117,6 +124,10 @@ test('each driver can switch a live pane, including when the other driver is ste
   await expect.poll(() => speed(page, 1)).toBeGreaterThan(30)
   await page.keyboard.down('d')
   await expect(screen(0)).toHaveClass(/cornering/)
+  await camera(1).click()
+  await view(1, 'windshield')
+  await camera(1).click()
+  await view(1, 'bumper')
   await camera(1).click()
   await view(1, 'chase')
   await expect.poll(() => speed(page, 2)).toBeGreaterThan(30)
@@ -345,7 +356,8 @@ test('only the moving driver sees the rear straight move in the mirror', async (
   expect(await changedFraction(page, right, await mirrorGlass(page, 1))).toBe(0)
 })
 
-test('five interiors, camera preferences and single-player input stay independent', async ({ page }) => {
+test('all interiors, camera preferences and single-player input stay independent', async ({ page }) => {
+  test.setTimeout(90000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await load(page)
@@ -354,7 +366,21 @@ test('five interiors, camera preferences and single-player input stay independen
   await expect(page.locator('#panel-1')).toHaveAttribute('data-view', 'chase')
   const cluster = () => page.screenshot({ clip: { x: 506, y: 513, width: 432, height: 237 } })
   let last = await cluster()
-  for (const model of ['amg', 'huracan', 'gt3r', 'formula', 'm4']) {
+  for (const model of [
+    'amg',
+    'huracan',
+    'gt3r',
+    'formula',
+    'f296',
+    'm720',
+    'r8',
+    'gtr',
+    'c8',
+    'vantage',
+    'mustang',
+    'rcf',
+    'm4',
+  ]) {
     await page.click('#garage-0')
     await page.locator(`.models input[value="${model}"] + *`).first().click()
     await page.click('#garage-options .action')
@@ -366,7 +392,7 @@ test('five interiors, camera preferences and single-player input stay independen
     last = next
   }
   await page.click('#duel')
-  await page.keyboard.press('c')
+  await page.keyboard.press('Shift+c')
   await page.keyboard.press('m')
   await page.reload()
   await status(page, 'grid')
@@ -417,13 +443,21 @@ test('the 3D garage rotates and both selections survive cancellation and mode ch
   const blue = page.locator('#garage-1')
   await red.click()
   const choices = page.locator('.models label')
-  await expect(choices).toHaveCount(5)
+  await expect(choices).toHaveCount(13)
   for (const [i, name] of [
     'BMW M4 GT3 EVO',
     'Mercedes-AMG GT3',
     'Lamborghini Huracán GT3 EVO2',
     'Porsche 911 GT3 R',
     'APEX Formula 01',
+    'Ferrari 296 GT3',
+    'McLaren 720S GT3 EVO',
+    'Audi R8 LMS GT3',
+    'Nissan GT-R NISMO GT3',
+    'Corvette Z06 GT3.R',
+    'Aston Martin Vantage GT3',
+    'Ford Mustang GT3',
+    'Lexus RC F GT3',
   ].entries()) {
     await choices.nth(i).click()
     await expect(page.locator('#vehicle-info h3')).toHaveText(name)
@@ -774,7 +808,7 @@ test('the offline game renders rain, snow and both cameras with the recommended 
   await page.keyboard.down('w')
   await status(page, 'racing')
   await expect.poll(() => speed(page, 1)).toBeGreaterThan(10)
-  await page.keyboard.press('c')
+  await page.keyboard.press('Shift+c')
   await expect(page.locator('#panel-0')).toHaveAttribute('data-view', 'chase')
   await page.keyboard.up('w')
   expect(errors).toEqual([])
@@ -1089,6 +1123,10 @@ test.describe('touchscreen', () => {
     await expect(page.locator('.player:visible')).toHaveCount(1)
     await expect(page.locator('#map circle')).toHaveCount(2)
     await expect(page.locator('.p1 .gas')).toBeVisible()
+    await page.locator('#camera-0').tap()
+    await expect(page.locator('#panel-0')).toHaveAttribute('data-view', 'windshield')
+    await page.locator('#camera-0').tap()
+    await expect(page.locator('#panel-0')).toHaveAttribute('data-view', 'bumper')
     await page.locator('#camera-0').tap()
     await expect(page.locator('#panel-0')).toHaveAttribute('data-view', 'chase')
     await page.locator('#camera-0').tap()

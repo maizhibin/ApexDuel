@@ -4,19 +4,27 @@ import './camera.css'
 import './guide.css'
 import './conditions.css'
 import './touch.css'
-import { type Circuit, circuits } from './game/circuit.ts'
+import './trailer.css'
+import './garage.css'
+import './layouts.css'
+import { type CameraMode, isCamera, nextCamera } from './game/camera.ts'
+import { type Circuit, circuitFor, circuits } from './game/circuit.ts'
 import { measureSetup } from './game/garage.ts'
+import { paintFor, patternFor } from './game/livery.ts'
 import { makeRace, type Player, stepRace, timeStep } from './game/race.ts'
 import { equipment, factory, type Lamps, lampsOn, type Weather } from './game/setup.ts'
 import { makeSound } from './game/sound.ts'
 import { type Model, type Rules, vehicles } from './game/vehicles.ts'
 import { makeStudio } from './render/showroom.ts'
 import { makeView } from './render/view.ts'
+import { changeSection, updateFinish } from './ui/appearance.ts'
 import { controls } from './ui/controls.ts'
 import { type Modal, renderDialog, vehicleInfo } from './ui/dialogs.ts'
 import { el, makeHUD, setCamera, setIcon } from './ui/hud.ts'
 import { icon } from './ui/icons.ts'
-import { forecast, loadSettings, saveSettings, setTuning, updateTuning } from './ui/tuning.ts'
+import { showLayouts } from './ui/layouts.ts'
+import { playTrailer } from './ui/trailer.ts'
+import { forecast, loadSettings, saveSettings, updateTuning } from './ui/tuning.ts'
 
 async function run() {
   const canvas = el<HTMLCanvasElement>('track')
@@ -29,19 +37,21 @@ async function run() {
   let slot: Player = 0
   let studio: ReturnType<typeof makeStudio> | undefined
   let modal: Modal | null = null
+  let stopTrailer: (() => void) | undefined
+  const trailer = el<HTMLButtonElement>('trailer')
   let accumulator = 0
   let previous = performance.now()
   let frame = 0
   let returnToPause = false
   const hud = makeHUD()
   // Keep each local driver's view independent of car selection and race restarts.
-  const onboard = [true, false]
+  const views: CameraMode[] = ['cockpit', 'chase']
   let guide = true
   try {
     guide = localStorage.getItem('apex.guide') !== 'off'
     for (const id of [0, 1]) {
       const saved = localStorage.getItem(`apex.view.${id}`)
-      if (saved === 'cockpit' || saved === 'chase') onboard[id] = saved === 'cockpit'
+      if (isCamera(saved)) views[id] = saved
     }
   } catch {
     // Storage can be unavailable when opening the standalone file.
@@ -84,7 +94,7 @@ async function run() {
       button.onclick = () => {
         soundEnabled = audio.toggle()
         syncTools()
-        audio.update(race, !!modal, onboard)
+        audio.update(race, !!modal, views)
       }
     }
   }
@@ -101,6 +111,9 @@ async function run() {
   function preview(measure = true) {
     const model = el<HTMLFormElement>('garage-options').vehicle.value as Model
     updateTuning(model, race.rules.weather, draft)
+    const paint = paintFor(slot, draft.paint)
+    const pattern = patternFor(slot, draft.pattern)
+    updateFinish(paint, pattern)
     const kit = equipment(vehicles[model], draft, race.rules.weather)
     if (measure) {
       const result = measureSetup(model, race.rules.weather, draft)
@@ -112,7 +125,7 @@ async function run() {
     studio.show(
       el('studio'),
       model,
-      view.preview(slot, model, kit.tyre),
+      view.preview(slot, model, kit.tyre, paint, pattern),
       lampsOn(draft.lamps, race.sky),
       el('tuning').hidden ? 0 : kit.lock,
     )
@@ -120,15 +133,22 @@ async function run() {
 
   function render() {
     hud(race, keys)
-    view.draw(race, onboard, guide)
-    audio.update(race, !!modal, onboard)
+    view.draw(race, views, guide)
+    audio.update(race, !!modal, views)
+  }
+  function warmCameras() {
+    const grid = race
+    window.requestIdleCallback?.(() => {
+      if (race !== grid || modal || race.phase !== 'grid' || document.hidden) return
+      view.draw(grid, views, guide, true)
+    })
   }
   function openMenu(name: Modal) {
     cancelAnimationFrame(frame)
     returnToPause = (name === 'help' || name === 'fullscreen') && modal === 'pause'
     modal = name
     release()
-    audio.update(race, true, onboard)
+    audio.update(race, true, views)
     dialog.dataset.mode = name
     dialog.innerHTML = renderDialog(name, race, slot, guide)
     if (name === 'pause') syncTools()
@@ -136,9 +156,17 @@ async function run() {
     if (name === 'garage') {
       draft = { ...race.rules.setup[slot] }
       preview()
+      changeSection('models')
+    }
+    if (name === 'trailer') {
+      stopTrailer = playTrailer(!soundEnabled)
+      el('film').focus({ preventScroll: true })
+      return
     }
     dialog
-      .querySelector<HTMLElement>(name === 'setup' || name === 'garage' ? 'input:checked' : '.action')
+      .querySelector<HTMLElement>(
+        name === 'setup' || name === 'garage' ? 'form input:checked' : '.action',
+      )
       ?.focus({ preventScroll: true })
     dialog.scrollTop = 0
   }
@@ -152,9 +180,13 @@ async function run() {
       prepare('grid')
       return
     }
+    const wasTrailer = modal === 'trailer'
+    stopTrailer?.()
+    stopTrailer = undefined
     modal = null
     dialog.close()
-    canvas.focus({ preventScroll: true })
+    if (wasTrailer) trailer.focus({ preventScroll: true })
+    else canvas.focus({ preventScroll: true })
     previous = performance.now()
     if (race.phase !== 'grid') {
       audio.unlock()
@@ -180,6 +212,7 @@ async function run() {
     render()
     previous = performance.now()
     if (phase === 'countdown') frame = requestAnimationFrame(loop)
+    else warmCameras()
   }
   function toggle() {
     if (modal === 'pause') closeMenu()
@@ -192,6 +225,9 @@ async function run() {
     if (!modal && (race.phase === 'racing' || race.phase === 'countdown')) openMenu('pause')
   }
   setup.onclick = () => openMenu('setup')
+  // A portable file never depends on the website or its sibling media.
+  trailer.hidden = location.protocol === 'file:'
+  trailer.onclick = () => openMenu('trailer')
   el('ai-settings').onclick = () => {
     openMenu('setup')
     dialog.querySelector<HTMLElement>('input[name="opponents"]:checked')?.focus()
@@ -202,12 +238,12 @@ async function run() {
         prepare('grid', race.circuit, race.laps, { ...race.rules, mode })
     }
   }
-  function switchCamera(id: Player) {
+  function switchCamera(id: Player, reverse = false) {
     if (modal || id >= race.humans || race.phase === 'finished') return
-    onboard[id] = !onboard[id]
-    setCamera(id, onboard[id])
+    views[id] = nextCamera(views[id], reverse)
+    setCamera(id, views[id])
     try {
-      localStorage.setItem(`apex.view.${id}`, onboard[id] ? 'cockpit' : 'chase')
+      localStorage.setItem(`apex.view.${id}`, views[id])
     } catch {
       // Keep the selection for the current session.
     }
@@ -243,8 +279,8 @@ async function run() {
   }
   guideButton.onclick = toggleGuide
   for (const id of [0, 1] as const) {
-    setCamera(id, onboard[id])
-    el(`camera-${id}`).onclick = () => switchCamera(id)
+    setCamera(id, views[id])
+    el(`camera-${id}`).onclick = (event) => switchCamera(id, event.shiftKey)
     el(`lamp-${id}`).onclick = () => {
       setLights(id, race.cars[id].lights ? 'off' : 'on')
       canvas.focus({ preventScroll: true })
@@ -267,12 +303,13 @@ async function run() {
     if (cmd === 'start') prepare('countdown')
     if (cmd === 'grid') prepare('grid')
     if (cmd === 'help') openMenu('help')
-    if (cmd === 'tune') {
-      setTuning(!!el('tuning').hidden)
-      preview()
+    if (cmd === 'f1' || cmd === 'original' || cmd === 'ring') showLayouts(cmd)
+    if (cmd === 'tuning' || cmd === 'models' || cmd === 'appearance') {
+      changeSection(cmd)
+      preview(false)
     }
     if (cmd === 'reset') {
-      draft = factory()
+      draft = { ...factory(), paint: draft.paint, pattern: draft.pattern }
       preview()
     }
   })
@@ -280,6 +317,10 @@ async function run() {
     const target = event.target
     if (modal !== 'garage' || !(target instanceof HTMLInputElement)) return
     switch (target.name) {
+      case 'paint':
+      case 'pattern':
+        draft[target.name] = Number(target.value)
+        break
       case 'tyre':
         draft.tyre = target.value as typeof draft.tyre
         break
@@ -301,7 +342,7 @@ async function run() {
     if (!(target instanceof HTMLInputElement)) return
     if (modal === 'pause' && target.name === 'guide') {
       setGuide(target.checked)
-      view.draw(race, onboard, guide)
+      view.draw(race, views, guide)
     }
     if (modal === 'setup' && target.name === 'weather')
       el('forecast').innerHTML = forecast(target.value as Weather)
@@ -331,7 +372,8 @@ async function run() {
         rules.opponents = Number(data.get('opponents')) as Rules['opponents']
       } else rules.duelOpponents = Number(data.get('opponents')) as Rules['duelOpponents']
       if (data.has('difficulty')) rules.difficulty = data.get('difficulty') as Rules['difficulty']
-      prepare('grid', circuits[Number(data.get('layout'))], Number(data.get('laps')), rules)
+      const circuit = circuitFor(Number(data.get('layout')), data.get('direction') === 'reverse')
+      prepare('grid', circuit, Number(data.get('laps')), rules)
     }
   })
 
@@ -348,7 +390,7 @@ async function run() {
       setLights(id, race.cars[id].lights ? 'off' : 'on')
     }
     if (!event.repeat && !event.isComposing && (event.code === 'KeyC' || event.code === 'KeyM'))
-      switchCamera(event.code === 'KeyC' ? 0 : 1)
+      switchCamera(event.code === 'KeyC' ? 0 : 1, event.shiftKey)
     if (event.code === 'Escape' && !modal && !event.repeat && race.phase !== 'grid') {
       event.preventDefault()
       openMenu('pause')
@@ -368,16 +410,18 @@ async function run() {
   })
   new ResizeObserver(() => {
     view.resize()
-    view.draw(race, onboard, guide)
+    view.draw(race, views, guide)
   }).observe(canvas)
 
   render()
+  warmCameras()
   // Prime the separate studio in the background only when waiting on the
   // starting grid. Racing and the standalone build don't depend on priming.
   window.requestIdleCallback?.(() => {
     if (studio || modal || race.phase !== 'grid' || document.hidden) return
     studio = makeStudio()
-    void studio.warm(view.preview(0, race.cars[0].model, race.cars[0].kit.tyre))
+    const { model, kit, paint, pattern } = race.cars[0]
+    void studio.warm(view.preview(0, model, kit.tyre, paint, pattern))
   })
   function loop(now: number) {
     if (modal || race.phase === 'grid') return

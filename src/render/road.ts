@@ -4,17 +4,24 @@ import {
   barrier,
   type Circuit,
   grid as gridDistance,
+  type Point,
   type Sample,
 } from '../game/circuit.ts'
+import type { Race } from '../game/race.ts'
+import { terrainSpan, terrainStep } from '../game/terrain.ts'
 import { type Batch, batch, lit, paintTexture, solid, type XYZ } from './graphics.ts'
 import type { Surfaces } from './surfaces.ts'
 
 export function trackPoint(circuit: Circuit, distance: number, side: number, height = 0): XYZ {
   const p = circuit.at(distance, side)
-  return [p.x, height, p.z]
+  return [p.x, height + p.height, p.z]
 }
 export function place(pt: Sample, d: number, height = 0, forward = 0): XYZ {
-  return [pt.x - pt.tz * d + pt.tx * forward, height, pt.z + pt.tx * d + pt.tz * forward]
+  return [
+    pt.x - pt.tz * d + pt.tx * forward,
+    height + (pt.height ?? 0) + forward * (pt.grade ?? 0),
+    pt.z + pt.tx * d + pt.tz * forward,
+  ]
 }
 
 function gridPaint(b: Batch, mat: Surfaces) {
@@ -93,6 +100,8 @@ function gridPaint(b: Batch, mat: Surfaces) {
   }
 }
 
+const brakingBoards = [200, 150, 100, 50]
+
 function sideSigns() {
   const chevron = solid(
     paintTexture(128, 128, (ctx) => {
@@ -109,7 +118,7 @@ function sideSigns() {
       ctx.fill()
     }),
   )
-  const distances = [100, 50].map((n) =>
+  const distances = brakingBoards.map((n) =>
     solid(
       paintTexture(256, 160, (ctx) => {
         ctx.fillStyle = '#141b26'
@@ -156,6 +165,54 @@ function sign(
   )
 }
 
+function meadow(circuit: Circuit, center: Point, grass: THREE.Material) {
+  const divisions = terrainSpan / terrainStep
+  const geometry = new THREE.PlaneGeometry(terrainSpan, terrainSpan, divisions, divisions)
+  geometry.deleteAttribute('normal')
+  const { position, uv } = geometry.attributes
+  const colors = new Float32Array(3 * position.count)
+  const { groundAt } = circuit
+  for (let i = 0; i < position.count; i++) {
+    const x = center.x + position.getX(i)
+    const z = center.z - position.getY(i)
+    position.setXYZ(i, x, groundAt(x, z), z)
+    uv.setXY(i, x * 0.035, -z * 0.035)
+    const slope = groundAt(x + terrainStep, z) - groundAt(x, z + terrainStep)
+    const shade = Math.max(0.58, Math.min(1.12, 0.94 + slope * 0.08))
+    colors.fill(shade, 3 * i, 3 * i + 3)
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  return new THREE.Mesh(geometry, grass)
+}
+
+type CrossSection = (distance: number, height?: number) => XYZ
+
+function armco(b: Batch, p: CrossSection, q: CrossSection, i: number, base: THREE.Material) {
+  const w = barrier
+  const silver = i % 6 < 3 ? '#a2b0bb' : '#93a1ab'
+  b.quad(p(w, -0.39), q(w, -0.39), q(w, 0.15), p(w, 0.15), '#47545d')
+  // Three separate rolled steel strips. Both faces meet at the ridge.
+  for (let j = 0; j < 3; j++) {
+    const y = 0.17 + j * 0.3
+    const ridge = y + 0.135
+    b.quad(p(w + 0.1, y), q(w + 0.1, y), q(w, ridge), p(w, ridge), '#536574', base, 0, 0, 1, 1, silver)
+    b.quad(
+      p(w, ridge),
+      q(w, ridge),
+      q(w + 0.1, y + 0.27),
+      p(w + 0.1, y + 0.27),
+      '#dbe5ed',
+      base,
+      0,
+      0,
+      1,
+      1,
+      silver,
+    )
+  }
+  if (i % 2 === 0) b.box(p(w + 0.2, 0.37), 0.16, 1.45, 0.16, '#58636f')
+}
+
 export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
   const { chevron, distances } = sideSigns()
   const grid = batch(mat.base)
@@ -165,7 +222,7 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
   const pieces = Math.round(circuit.length / 2.55)
   const ds = circuit.length / pieces
   const { length, at } = circuit
-  for (let i = 0; i < pieces; i++) {
+  function panel(i: number) {
     const s = i * ds
     const straight = s < 76 || s > length - 123
     const start = at(s),
@@ -227,24 +284,28 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
         0.28,
         (s + ds) / 12,
       )
-      const color = straight ? '#d9dce1' : i % 6 < 3 ? '#f4f4f5' : '#e9333e'
-      b.quad(
-        p(w),
-        q(w),
-        q(w, 1.05),
-        p(w, 1.05),
-        lit(color, 0.58),
-        mat.base,
-        0,
-        0,
-        1,
-        1,
-        lit(color, side < 0 ? 0.75 : 0.98),
-      )
-      b.quad(p(w, 1.05), q(w, 1.05), q(w + 0.38, 1.05), p(w + 0.38, 1.05), '#eaedf1')
-      b.quad(p(w), q(w), q(w + 0.38, 0), p(w + 0.38, 0), '#b3bfcd')
-      b.quad(p(w - 0.014, 1.03), q(w - 0.014, 1.03), q(w - 0.014, 1.1), p(w - 0.014, 1.1), '#717982')
-      b.quad(p(w - 0.014, 0.03), q(w - 0.014, 0.03), q(w - 0.014, 0.17), p(w - 0.014, 0.17), '#414450')
+      if (circuit.series === 'ring' && !straight) {
+        armco(b, p, q, i, mat.base)
+      } else {
+        const color = straight ? '#d9dce1' : i % 6 < 3 ? '#f4f4f5' : '#e9333e'
+        b.quad(
+          p(w),
+          q(w),
+          q(w, 1.05),
+          p(w, 1.05),
+          lit(color, 0.58),
+          mat.base,
+          0,
+          0,
+          1,
+          1,
+          lit(color, side < 0 ? 0.75 : 0.98),
+        )
+        b.quad(p(w, 1.05), q(w, 1.05), q(w + 0.38, 1.05), p(w + 0.38, 1.05), '#eaedf1')
+        b.quad(p(w), q(w), q(w + 0.38, 0), p(w + 0.38, 0), '#b3bfcd')
+        b.quad(p(w - 0.014, 1.03), q(w - 0.014, 1.03), q(w - 0.014, 1.1), p(w - 0.014, 1.1), '#717982')
+        b.quad(p(w - 0.014, 0.03), q(w - 0.014, 0.03), q(w - 0.014, 0.17), p(w - 0.014, 0.17), '#414450')
+      }
       const highFence = straight || (Math.abs(start.bend) > 0.004 && Math.sign(start.bend) !== side)
       const height = highFence ? 4.45 : 2.65
       b.quad(
@@ -300,28 +361,110 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
         sign(b, start, side, 1.58, 1.58, chevron, side === 1)
       }
     }
-    if (i % 28 === 27 || i === pieces - 1) b.addTo(parent)
   }
 
+  const chunkSize = 28
+  function build(first: number, group: THREE.Group) {
+    for (let i = first; i < Math.min(first + chunkSize, pieces); i++) panel(i)
+    b.addTo(group)
+  }
+  // A board must have a clear run up to its corner. Don't mark the next
+  // turn of a chicane from the straight ahead of its first turn.
+  let lastBend = 0
   for (let i = 1; i < circuit.samples.length; i++) {
     const sample = circuit.samples[i]
-    if (Math.abs(sample.bend) > 0.004 && Math.abs(circuit.samples[i - 1].bend) <= 0.004) {
-      for (const [index, n] of [100, 50].entries()) {
-        if (Math.abs(at(i * circuit.step - n).bend) > 0.004) continue
-        const pt = at(i * circuit.step - n)
-        sign(b, pt, -Math.sign(sample.bend), 2.16, 1.35, distances[index])
-      }
+    if (Math.abs(sample.bend) <= 0.004) continue
+    const approach = (i - lastBend) * circuit.step
+    lastBend = i
+    if (approach < 50) continue
+    for (const [index, n] of brakingBoards.entries()) {
+      if (approach < n || (n > 100 && approach < 250)) continue
+      const pt = at(i * circuit.step - n)
+      sign(b, pt, -Math.sign(sample.bend), 2.16, 1.35, distances[index])
     }
   }
   b.addTo(parent)
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), mat.grass)
-  ground.geometry.setAttribute(
-    'color',
-    new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3),
-  )
-  ground.rotation.x = -Math.PI / 2
-  ground.position.set(240, -0.06, 10)
-  const uv = ground.geometry.attributes.uv
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 70, uv.getY(i) * 70)
-  parent.add(ground)
+  // Cover every camera position plus the entire visible verge. Keep grass
+  // texel density independent of the length and orientation of the course.
+  const footprint = new THREE.Box2()
+  const point = new THREE.Vector2()
+  for (const { x, z } of circuit.samples) footprint.expandByPoint(point.set(x, z))
+  if (circuit.series !== 'ring') {
+    footprint.expandByScalar(800)
+    const { x: width, y: depth } = footprint.getSize(point)
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), mat.grass)
+    ground.geometry.setAttribute(
+      'color',
+      new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3),
+    )
+    ground.rotation.x = -Math.PI / 2
+    const center = footprint.getCenter(point)
+    ground.position.set(center.x, -0.06, center.y)
+    const uv = ground.geometry.attributes.uv
+    for (let i = 0; i < uv.count; i++)
+      uv.setXY(i, uv.getX(i) * width * 0.035, uv.getY(i) * depth * 0.035)
+    parent.add(ground)
+  }
+  // Keep the grid and first turn attached on the long loop. This also
+  // retains every shared material for lighting setup and venue disposal.
+  const permanent = circuit.series === 'ring' ? Math.ceil(300 / ds) : pieces
+  let firstChunk = 0
+  for (; firstChunk < permanent; firstChunk += chunkSize) build(firstChunk, parent)
+  if (firstChunk >= pieces) return () => {}
+
+  // Stream the 20 km loop by world-space proximity to both drivers. This
+  // also covers a nearby parallel road, reverse travel and the mirrors.
+  // The 515 m far plane and ~36 m half-chunk fit inside the load radius
+  // with room for the camera frustum, an update interval and the verges.
+  const count = Math.ceil((pieces - firstChunk) / chunkSize)
+  const chunks = Array.from({ length: count }, (_, i) => {
+    const start = firstChunk + i * chunkSize
+    const middle = (start + Math.min(start + chunkSize, pieces)) / 2
+    return { start, point: at(middle * ds) as Point, group: new THREE.Group(), range: 900 }
+  })
+  // Ground tiles share vertices in world space. The extra radius covers
+  // their corners, including the peripheral view on a wide split screen.
+  const extent = footprint.expandByScalar(1200)
+  for (let i = Math.floor(extent.min.x / terrainSpan); i <= Math.ceil(extent.max.x / terrainSpan); i++) {
+    for (
+      let j = Math.floor(extent.min.y / terrainSpan);
+      j <= Math.ceil(extent.max.y / terrainSpan);
+      j++
+    ) {
+      const point = { x: i * terrainSpan, z: j * terrainSpan }
+      chunks.push({ start: -1, point, group: new THREE.Group(), range: 1080 })
+    }
+  }
+  let lastA = -Infinity
+  let lastB = -Infinity
+  function stream(first: number, second: number) {
+    if (Math.abs(first - lastA) < 15 && Math.abs(second - lastB) < 15) return
+    lastA = first
+    lastB = second
+    const a = at(first)
+    const b = at(second)
+    for (const { start, point, group, range } of chunks) {
+      const distance2 = Math.min(
+        (point.x - a.x) ** 2 + (point.z - a.z) ** 2,
+        (point.x - b.x) ** 2 + (point.z - b.z) ** 2,
+      )
+      if (!group.parent && distance2 <= range ** 2) {
+        if (start < 0) group.add(meadow(circuit, point, mat.grass))
+        else build(start, group)
+        parent.add(group)
+      } else if (group.parent && distance2 > (range + 200) ** 2) {
+        // Materials and textures belong to the whole venue.
+        for (const mesh of group.children) if (mesh instanceof THREE.Mesh) mesh.geometry.dispose()
+        group.clear()
+        group.removeFromParent()
+      }
+    }
+  }
+  // The lighting pass binds the shared materials on first construction.
+  stream(0, 0)
+  return (race: Race) => {
+    const first = race.cars[0]
+    const second = race.humans === 2 ? race.cars[1] : first
+    stream(first.distance + first.coast, second.distance + second.coast)
+  }
 }

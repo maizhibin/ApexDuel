@@ -1,7 +1,20 @@
 import { clamp, smooth } from './circuit.ts'
 import { factory, type Setup, type TimeOfDay, type Weather } from './setup.ts'
 
-export type Model = 'm4' | 'amg' | 'huracan' | 'gt3r' | 'formula'
+export type Model =
+  | 'm4'
+  | 'amg'
+  | 'huracan'
+  | 'gt3r'
+  | 'formula'
+  | 'f296'
+  | 'm720'
+  | 'r8'
+  | 'gtr'
+  | 'c8'
+  | 'vantage'
+  | 'mustang'
+  | 'rcf'
 export type Difficulty = 'easy' | 'normal' | 'hard'
 
 export type Rules = {
@@ -25,14 +38,37 @@ export const defaults: Rules = {
   setup: [factory(), factory()],
 }
 export const difficulties = { easy: '入门', normal: '标准', hard: '专业' }
-export const teams = [
-  { paint: '#f50916', accent: '#ff5730', shade: '#94001a', name: 'BLAZE', color: '#f32b3c' },
-  { paint: '#0350ff', accent: '#19cfff', shade: '#003295', name: 'FROST', color: '#1477ff' },
-  { paint: '#e8ebf1', accent: '#00e4c0', shade: '#424c61', name: 'SILVER', color: '#30bdaf' },
-  { paint: '#83ed13', accent: '#eaff13', shade: '#204d04', name: 'VIPER', color: '#83c324' },
-  { paint: '#ff7405', accent: '#ffdc13', shade: '#a62704', name: 'EMBER', color: '#ff8e19' },
-  { paint: '#901ddf', accent: '#ff43a7', shade: '#4c0084', name: 'PULSE', color: '#b75ae9' },
-]
+export { teams } from './livery.ts'
+export const marques: Record<Model, string> = {
+  m4: 'BMW 宝马',
+  amg: '奔驰 AMG',
+  huracan: '兰博基尼',
+  gt3r: '保时捷',
+  formula: '方程式',
+  f296: '法拉利',
+  m720: '迈凯伦',
+  r8: '奥迪',
+  gtr: '日产',
+  c8: '雪佛兰',
+  vantage: '阿斯顿·马丁',
+  mustang: '福特',
+  rcf: '雷克萨斯',
+}
+export const editions: Record<Model, string> = {
+  m4: 'M4 GT3 EVO',
+  amg: 'GT3',
+  huracan: 'Huracán GT3 EVO2',
+  gt3r: '911 GT3 R',
+  formula: 'Formula 01',
+  f296: '296 GT3',
+  m720: '720S GT3 EVO',
+  r8: 'R8 LMS GT3',
+  gtr: 'GT-R NISMO GT3',
+  c8: 'Corvette Z06 GT3.R',
+  vantage: 'Vantage GT3',
+  mustang: 'Mustang GT3',
+  rcf: 'RC F GT3',
+}
 
 // Dimensions use metres. These are game balancing parameters, not homologation data.
 // Grip is acceleration at zero speed (m/s²), aero adds speed-dependent tyre load.
@@ -169,6 +205,182 @@ export const vehicles: Record<Model, Vehicle> = {
     cylinders: 6,
     redline: 13500,
   },
+  f296: {
+    name: 'Ferrari 296 GT3',
+    short: '法拉利 296',
+    engine: 'V6 · 双涡轮',
+    character: '轻盈灵活',
+    length: 4.66,
+    width: 2.05,
+    front: 1.365,
+    rear: 1.352,
+    mass: 1260,
+    frontWeight: 0.426,
+    power: 419,
+    launch: 11.04,
+    grip: 17.18,
+    aero: 0.00313,
+    brake: 20.35,
+    top: 79.5,
+    response: 10.2,
+    shifts: [20.2, 30.8, 41.2, 53.7, 66.2, 79.5],
+    cylinders: 6,
+    redline: 8250,
+  },
+  m720: {
+    name: 'McLaren 720S GT3 EVO',
+    short: '迈凯伦 720S',
+    engine: 'V8 · 双涡轮',
+    character: '高速贴地',
+    length: 4.72,
+    width: 2.03,
+    front: 1.346,
+    rear: 1.332,
+    mass: 1280,
+    frontWeight: 0.418,
+    power: 427,
+    launch: 10.92,
+    grip: 16.82,
+    aero: 0.00345,
+    brake: 19.95,
+    top: 80.3,
+    response: 9.8,
+    shifts: [20.7, 31.6, 42.4, 54.2, 67, 80.3],
+    cylinders: 8,
+    redline: 8400,
+  },
+  r8: {
+    name: 'Audi R8 LMS GT3',
+    short: '奥迪 R8',
+    engine: 'V10 · 自然吸气',
+    character: '转向精准',
+    length: 4.59,
+    width: 2.02,
+    front: 1.297,
+    rear: 1.35,
+    mass: 1285,
+    frontWeight: 0.446,
+    power: 420,
+    launch: 10.68,
+    grip: 17.05,
+    aero: 0.00304,
+    brake: 20.15,
+    top: 79.3,
+    response: 9.95,
+    shifts: [19.8, 30.9, 42.5, 54, 65.9, 79.3],
+    cylinders: 10,
+    redline: 8550,
+  },
+  gtr: {
+    name: 'Nissan GT-R NISMO GT3',
+    short: '日产 GT-R',
+    engine: 'V6 · 双涡轮',
+    character: '制动稳定',
+    length: 4.91,
+    width: 2.06,
+    front: 1.378,
+    rear: 1.415,
+    mass: 1340,
+    frontWeight: 0.531,
+    power: 448,
+    launch: 10.2,
+    grip: 17.02,
+    aero: 0.00283,
+    brake: 21,
+    top: 80.1,
+    response: 8.35,
+    shifts: [20.3, 31.1, 42.3, 54.1, 67.4, 80.1],
+    cylinders: 6,
+    redline: 7550,
+  },
+  c8: {
+    name: 'Corvette Z06 GT3.R',
+    short: '科尔维特 C8',
+    engine: 'V8 · 自然吸气',
+    character: '低速爆发',
+    length: 4.71,
+    width: 2.069,
+    front: 1.303,
+    rear: 1.42,
+    mass: 1305,
+    frontWeight: 0.404,
+    power: 434,
+    launch: 11.25,
+    grip: 16.78,
+    aero: 0.00296,
+    brake: 20.05,
+    top: 79.7,
+    response: 9.4,
+    shifts: [21.3, 31.3, 42, 53.2, 66.5, 79.7],
+    cylinders: 8,
+    redline: 8500,
+  },
+  vantage: {
+    name: 'Aston Martin Vantage GT3',
+    short: 'Vantage',
+    engine: 'V8 · 双涡轮',
+    character: '弯中均衡',
+    length: 4.76,
+    width: 2.041,
+    front: 1.361,
+    rear: 1.347,
+    mass: 1315,
+    frontWeight: 0.492,
+    power: 431,
+    launch: 10.36,
+    grip: 16.94,
+    aero: 0.00309,
+    brake: 20.45,
+    top: 80,
+    response: 8.7,
+    shifts: [20.5, 31.2, 42.1, 54.3, 67.1, 80],
+    cylinders: 8,
+    redline: 7290,
+  },
+  mustang: {
+    name: 'Ford Mustang GT3',
+    short: '福特 Mustang',
+    engine: 'V8 · 自然吸气',
+    character: '长直道冲刺',
+    length: 4.98,
+    width: 2.07,
+    front: 1.371,
+    rear: 1.382,
+    mass: 1330,
+    frontWeight: 0.509,
+    power: 449,
+    launch: 10.44,
+    grip: 15.98,
+    aero: 0.00258,
+    brake: 19.45,
+    top: 82.1,
+    response: 7.65,
+    shifts: [21.6, 32.8, 44.2, 56.3, 69, 82.1],
+    cylinders: 8,
+    redline: 7900,
+  },
+  rcf: {
+    name: 'Lexus RC F GT3',
+    short: '雷克萨斯 RC F',
+    engine: 'V8 · 自然吸气',
+    character: '循迹平顺',
+    length: 4.85,
+    width: 2.018,
+    front: 1.351,
+    rear: 1.397,
+    mass: 1327,
+    frontWeight: 0.519,
+    power: 432,
+    launch: 10.07,
+    grip: 16.62,
+    aero: 0.00303,
+    brake: 20.55,
+    top: 80.45,
+    response: 8.02,
+    shifts: [21.3, 32.1, 43.3, 55.1, 67.6, 80.45],
+    cylinders: 8,
+    redline: 7800,
+  },
 }
 
 export const garage = Object.keys(vehicles) as Model[]
@@ -179,11 +391,10 @@ export function startingField(rules: Rules) {
   const single = rules.mode === 'solo'
   const players = rules.vehicles.slice(0, single ? 1 : 2)
   const count = single ? rules.opponents : rules.duelOpponents
+  // Rotate the grid with the selected GT so every model can appear as a rival.
   const gt = garage.filter((model) => model !== 'formula')
-  const others = [
-    ...gt.filter((model) => !players.includes(model)),
-    ...gt.filter((model) => players.includes(model)),
-  ]
+  const start = gt.findIndex((model) => players.includes(model)) + 1
+  const others = [...gt.slice(start), ...gt.slice(0, start)].filter((model) => !players.includes(model))
   let next = 0
   const rivals = Array.from({ length: count }, (_, i) =>
     players[i % players.length] === 'formula' ? 'formula' : others[next++ % others.length],

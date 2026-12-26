@@ -38,6 +38,7 @@ function floodlights(root: THREE.Group, circuit: Circuit, mat: Surfaces) {
       }
       positions.push(...place(pt, lamp - 0.29 * sign, 9.32))
     }
+    if ((i + 1) % 5 === 0) lamps.addTo(root)
   }
   lamps.addTo(root)
   const geometry = new THREE.BufferGeometry()
@@ -76,6 +77,7 @@ const lighting = `
   uniform float afterDark,overcast,ice,wetness,spacing;
   uniform int lampCount;
   uniform vec4 beams[6];
+  uniform vec2 beamSlope[6];
   varying vec3 trackPoint;
   // A low, asymmetric distribution with a soft vertical cutoff. Resolve the
   // light on the receiving surface so it follows the track, kerbs and walls.
@@ -90,7 +92,8 @@ const lighting = `
       float side=abs(dot(delta,vec2(-dir.y,dir.x)));
       float spread=.48+depth*.243;
       float offset=abs(side-.71-depth*.025);
-      float height=1.-smoothstep(.74+depth*.007,1.15+depth*.018,trackPoint.y);
+      float road=beamSlope[i].x+beamSlope[i].y*(depth+2.);
+      float height=1.-smoothstep(.74+depth*.007,1.15+depth*.018,trackPoint.y-road);
       float cone=1.-smoothstep(spread*.27,spread,offset);
       float core=1.-smoothstep(.2,1.,offset/(.29+depth*.116));
       float area=1.-smoothstep(0.,1.,offset/(.93+depth*.53));
@@ -167,6 +170,7 @@ export function illumination(
     wetness: { value: 0 },
     spacing: { value: 46 },
     beams: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
+    beamSlope: { value: Array.from({ length: 6 }, () => new THREE.Vector2()) },
     lampCount: { value: 0 },
     mirrorProjection: { value: new THREE.Matrix4() },
     mirrorImage: { value: null as THREE.Texture | null },
@@ -178,6 +182,7 @@ export function illumination(
   let materials: Surfaces
   function bind(root: THREE.Group, circuit: Circuit, mat: Surfaces) {
     materials = mat
+    sky.material.uniforms.lowland.value = !circuit.country ? 0 : circuit.country === '奥地利' ? 0.36 : 1
     lamps = floodlights(root, circuit, mat)
     u.spacing.value = lamps.spacing
     const bound = new Set<THREE.Material>()
@@ -270,16 +275,21 @@ export function illumination(
       const g = models[car.id].group
       if (!car.lights || (!g.visible && car.id !== player)) continue
       const angle = g.rotation.y
+      u.beamSlope.value[n].set(g.position.y, Math.tan(g.rotation.x))
       u.beams.value[n++].set(g.position.x, g.position.z, -Math.sin(angle), -Math.cos(angle))
     }
     u.lampCount.value = n
     const g = models[player].group
+    normal.set(0, 1, 0).applyQuaternion(g.quaternion)
+    origin.copy(g.position)
     spot.position.set(0, 0.62, -2.54).applyQuaternion(g.quaternion).add(g.position)
     spot.target.position.set(0, 0.43, -24).applyQuaternion(g.quaternion).add(g.position)
     spot.intensity = race.cars[player].lights ? (race.sky.night ? 126 : 48) : 0
   }
-  // The track has a level racing surface. Project each driver's own mirrored
-  // camera into the puddles, omitting the ground and its painted markings.
+  // Each view reflects about its driver's local road plane. Split-screen
+  // drivers can be on different slopes and at very different elevations.
+  const normal = new THREE.Vector3()
+  const origin = new THREE.Vector3()
   const water = new THREE.WebGLRenderTarget(1, 1)
   const mirror = new THREE.PerspectiveCamera()
   const aim = new THREE.Vector3()
@@ -293,11 +303,9 @@ export function illumination(
     const scale = Math.min(0.52, 725 / width, 410 / height)
     water.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)))
     mirror.copy(cam, false)
-    mirror.position.y *= -1
-    cam.getWorldDirection(aim)
-    aim.y *= -1
-    mirror.up.set(0, 1, 0).applyQuaternion(cam.quaternion)
-    mirror.up.y *= -1
+    mirror.position.sub(origin).reflect(normal).add(origin)
+    cam.getWorldDirection(aim).reflect(normal)
+    mirror.up.set(0, 1, 0).applyQuaternion(cam.quaternion).reflect(normal)
     mirror.lookAt(aim.add(mirror.position))
     mirror.updateMatrixWorld()
     u.mirrorProjection.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)

@@ -181,6 +181,7 @@ export function makeSky(panorama: THREE.Texture) {
     new THREE.ShaderMaterial({
       uniforms: {
         panorama: { value: panorama },
+        lowland: { value: 0 },
         night: { value: 0 },
         clouds: { value: 0 },
         snow: { value: 0 },
@@ -195,7 +196,7 @@ export function makeSky(panorama: THREE.Texture) {
     `,
       fragmentShader: `
       uniform sampler2D panorama;
-      uniform float night,clouds,snow;
+      uniform float night,clouds,snow,lowland;
       varying vec3 ray;
       float hash(vec2 p) {
         vec3 p3=fract(p.xyx * vec3(.1031,.103,.0973));
@@ -205,11 +206,15 @@ export function makeSky(panorama: THREE.Texture) {
       void main(){
         vec3 d = normalize(ray);
         float yaw = atan(d.x, -d.z);
-        float v = 0.105 + 1.33*asin(d.y);
+        // For the lowland venues sample the upper, cloud-filled band of the
+        // panorama and blend into haze instead of placing Alps on the horizon.
+        float altitude=asin(clamp(d.y,-1.,1.));
+        float v=mix(.105+1.33*altitude,.418+max(0.,altitude)*.96,lowland);
         // Fold before sampling so the mip level stays continuous at +/- pi.
         float u = 1.0 - abs(mod(0.532 + yaw/3.14159265,2.0)-1.0);
         vec3 c = texture2D(panorama, vec2(u, clamp(v,0.,1.))).rgb;
         c = mix(c, vec3(0.025,0.18,0.59), smoothstep(0.85,1.3,v));
+        c = mix(c,vec3(.51,.70,.88),lowland*(1.-smoothstep(.0,.17,d.y))*.74);
         float luminance=dot(c,vec3(.24,.62,.14));
         float overcast=clouds*(1.-.28*max(0.,d.y));
         vec3 cloud=mix(vec3(.235,.295,.37),vec3(.54,.625,.735),snow)*(.7+.64*luminance);

@@ -63,6 +63,7 @@ export function returnToRing(race: Race, car: Car, origin = car.distance) {
       car.steer =
       car.slip =
       car.rack =
+      car.guidedRack =
       car.skid =
       car.dirt =
       car.jolt =
@@ -90,6 +91,7 @@ export function driverPose(circuit: Circuit, car: Car, along = 0, right = 0) {
     z: p.z + tz * along + tx * right,
     height: p.y + p.grade * along,
     grade: p.grade,
+    bank: 0,
     bend: 0,
     tx,
     tz,

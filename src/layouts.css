@@ -339,6 +339,25 @@
 }
 #options #layouts[data-group="ring"] {
   grid-template-columns: 1fr;
+  gap: 4px;
+}
+.ring-source {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 12px;
+  text-align: center;
+  color: #b4c0cd;
+  font: 10px / 1.25 system-ui;
+}
+.ring-source a {
+  position: static;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+}
+.ring-source a:hover {
+  text-decoration: underline;
 }
 #options #layouts[data-group="ring"] .layout {
   display: grid;
@@ -351,11 +370,6 @@
   min-height: 0;
   width: 100%;
   height: 100%;
-}
-@media (orientation: portrait) and (max-height: 540px) {
-  #options #layouts[data-group="ring"] .layout {
-    height: 76px;
-  }
 }
 #options #layouts[data-group="ring"] strong {
   align-self: end;
@@ -478,6 +492,14 @@
     max-height: calc(100dvh - 8px);
     padding-block: 8px;
   }
+  #options #layouts[data-group="ring"] .layout {
+    height: clamp(52px, calc(32dvh - 102px), 96px);
+    gap: 0 4px;
+    padding-block: 0;
+  }
+  #layouts[data-group="ring"] small {
+    display: none;
+  }
 }
 @media (orientation: landscape) and (max-height: 580px) {
   dialog[data-mode="setup"] .close {
@@ -491,7 +513,8 @@
     font-size: 12px;
   }
   #options #layouts[data-group="ring"] .layout {
-    height: clamp(112px, 43dvh, 196px);
+    --card-height: clamp(92px, calc(43dvh - 26px), 188px);
+    height: var(--card-height);
     grid-template-columns: 1fr;
     grid-template-rows: 1fr auto auto;
     gap: 3px;
@@ -501,7 +524,7 @@
   }
   #options #layouts[data-group="ring"] svg.circuit {
     grid-row: 1;
-    height: clamp(64px, calc(43dvh - 54px), 136px);
+    height: calc(var(--card-height) - 54px);
   }
   #layouts[data-group="ring"] small {
     display: none;

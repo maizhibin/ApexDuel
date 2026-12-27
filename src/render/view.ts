@@ -3,7 +3,6 @@ import type { CameraMode } from '../game/camera.ts'
 import { type Circuit, clamp } from '../game/circuit.ts'
 import { driverPose, followsRoute } from '../game/city-drive.ts'
 import { approachSignal } from '../game/city-signals.ts'
-import { wheelAngle } from '../game/dynamics.ts'
 import { type Livery, sameLivery } from '../game/livery.ts'
 import type { Race } from '../game/race.ts'
 import type { Tyre } from '../game/setup.ts'
@@ -29,7 +28,7 @@ import { makeSky, reflections, surfaceMaterials } from './surfaces.ts'
 import { clearTraffic } from './traffic-camera.ts'
 import { addVenue } from './venue.ts'
 import { wetView } from './wet-view.ts'
-import { updateDiscs } from './wheels.ts'
+import { rollWheels, suspension, updateDiscs } from './wheels.ts'
 
 type Finish = Pick<Visual, 'model' | 'tyre' | 'livery'>
 function matches(visual: Finish | undefined, model: Model, tyre: Tyre, livery: Livery) {
@@ -280,27 +279,21 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       const heading = Math.atan2(point.tx, -point.tz)
       const motion = Number(!reducedMotion.matches)
       const shake = motion * car.jolt * Math.sin(race.elapsed * 109)
-      model.group.position.set(point.x, point.height, point.z)
-      model.group.rotation.set(Math.atan(point.grade), -heading, 0, 'YXZ')
-      model.group.rotateY(-car.yaw)
       const gt = car.model !== 'formula'
+      const ride = suspension(race.circuit, car.distance + car.coast, car.offset, gt)
+      model.group.position.set(point.x, ride?.height ?? point.height, point.z)
+      model.group.rotation.set(Math.atan(point.grade), -heading, Math.atan(point.bank ?? 0), 'YXZ')
+      model.group.rotateY(-car.yaw)
       model.frame.rotation.z =
         motion * clamp(car.lateral * (gt ? 0.00168 : 0.0006), -0.04, 0.04) + shake * 0.018
       model.frame.rotation.x = motion * clamp(car.accel * (gt ? 0.00132 : 0.00057), -0.023, 0.014)
-      model.frame.position.y = shake * 0.016
+      const load = (('vertical' in point && point.vertical) || 0) * car.speed ** 2
+      model.frame.position.y = shake * 0.016 - motion * clamp(load * 0.003, -0.026, 0.021)
       model.light.color.set(car.braking ? '#ffbf9d' : '#e50f26')
       updateDiscs(model.discs, car, race.sky)
       model.heads.visible = car.lights
       model.glow.material.opacity = car.braking ? 0.94 : car.lights ? 0.44 : 0.072
-      for (const [i, wheel] of model.wheels.entries()) {
-        const front = i % 2 === 0
-        wheel.rotation.set(
-          -(front ? car.spin : car.rearSpin) / wheel.position.y,
-          front ? -wheelAngle(car.rack, car.spec, Math.sign(wheel.position.x)) : 0,
-          0,
-          'YXZ',
-        )
-      }
+      rollWheels(model.wheels, car, car.rack, car.spin, car.rearSpin, ride?.travel)
       if (shot || car.id >= race.humans) continue
       const cam = cameras[car.id]
       const mode = car.street?.lookout ? 'chase' : views[car.id]
@@ -347,7 +340,9 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
         car.yaw * 2.1 - offset * 1.26 + point.bend * t * 43,
       )
       cam.lookAt(look.x, look.height + (gt ? 0.13 - 0.33 * (1 - blend) : 0.04) + t * 0.39, look.z)
-      cam.rotateZ(clamp(point.bend * t * 1.85, -0.027, 0.027))
+      cam.rotateZ(
+        clamp(point.bend * t * 1.85, -0.027, 0.027) + Math.atan(point.bank ?? 0) * 0.35 * motion,
+      )
       clearTraffic(cam, race, point)
     }
     if (!gridReady && models.length > 1 && (warm || race.phase === 'countdown')) {

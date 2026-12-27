@@ -303,6 +303,7 @@ async function run() {
     dialog.close()
     if (wasTrailer) trailer.focus({ preventScroll: true })
     else canvas.focus({ preventScroll: true })
+    pads.resumeCameras()
     previous = performance.now()
     if (race.phase !== 'grid') {
       audio.unlock()
@@ -317,7 +318,8 @@ async function run() {
   ) {
     cancelAnimationFrame(frame)
     if (phase === 'countdown') audio.unlock()
-    if (modal || phase === 'grid') release()
+    const resetInputs = !!modal || phase === 'grid'
+    if (resetInputs) release()
     modal = null
     returnToPause = false
     dialog.close()
@@ -332,6 +334,7 @@ async function run() {
     recording = phase === 'countdown' ? raceRecorder(race) : undefined
     if (race.tour) recording?.capture()
     pads.assign()
+    if (resetInputs) pads.resumeCameras()
     accumulator = 0
     render()
     previous = performance.now()

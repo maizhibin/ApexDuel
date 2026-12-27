@@ -46,6 +46,25 @@ test('standard mapping keeps analog triggers independent, brake wins and the sti
   assert.deepEqual([idle.gas, idle.brake, idle.axis], [0, 0, 0])
 })
 
+test('standard and calibrated camera keys accept positive pressure without treating a touch as a press', () => {
+  for (const keys of [buttons, { camera: 16, previous: 17 }]) {
+    const pad = hardware()
+    const index = keys.camera
+    const held = (previous = 0) => readPad(pad, { ...standard, keys }, normal, previous).held
+    pad.buttons[index] = { value: 0.14, touched: true, pressed: false }
+    assert.equal(held(), 0)
+    pad.buttons[index].value = 0.72
+    assert.equal(held(), 1 << buttons.camera)
+    pad.buttons[index].value = 0.33
+    assert.equal(held(1 << buttons.camera), 1 << buttons.camera)
+    assert.equal(held(), 0)
+    pad.buttons[index] = button(0)
+    assert.equal(held(1 << buttons.camera), 0)
+    pad.buttons[keys.previous].pressed = true
+    assert.equal(held(), 1 << buttons.previous)
+  }
+})
+
 test('stick curves are continuous after the dead zone and symmetrical at every setting', () => {
   for (const dead of [0, 8, 30])
     for (const feel of [0, 55, 100]) {

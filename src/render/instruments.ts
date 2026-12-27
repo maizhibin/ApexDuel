@@ -28,7 +28,7 @@ export function instruments(parent: THREE.Group, m: Trim, model: Model) {
   plane(dash, new THREE.MeshBasicMaterial({ map: lcd }), [0, 0, 0.0143], 0.221, 0.129)
   combine(dash)
   parent.add(dash)
-  dash.position.set(0, -0.168, -0.603)
+  dash.position.set(0, -0.14, -0.603)
   dash.scale.setScalar(0.86)
   dash.rotation.x = -0.21
   const bg = ctx.createLinearGradient(0, 0, 0, 336)

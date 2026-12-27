@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { type Circuit, clamp } from '../game/circuit.ts'
 import type { SignalCue } from '../game/city-signals.ts'
+import { concreteJoint, crossHeight } from '../game/cross-section.ts'
 import type { Car } from '../game/race.ts'
 import { racingLine } from '../game/racing-line.ts'
 
@@ -15,6 +16,7 @@ export function addGuide(root: THREE.Group, circuit: Circuit) {
   const positions: number[] = []
   const uvs: number[] = []
   const indices: number[] = []
+  const half = 0.9
   // Extend past the seam so a single contiguous draw covers both laps.
   for (let i = 0; i < n + count; i++) {
     const p = path[i % n]
@@ -22,10 +24,28 @@ export function addGuide(root: THREE.Group, circuit: Circuit) {
     const next = path[(i + 1) % n]
     const dx = next.x - prev.x
     const dz = next.z - prev.z
-    const width = 0.9 / Math.hypot(dx, dz)
-    const height = circuit.samples[i % n].height + 0.038
+    const width = half / Math.hypot(dx, dz)
+    const road = circuit.samples[i % n]
+    // At the lip of a Karussell the straight strip cuts across two slopes.
+    // The height of their joint above the chord is the slope change times
+    // the two distances to its ends, divided by the strip width.
+    let clearance = 0.038
+    if (road.apron) {
+      const d = p.offset + Math.sign(road.apron) * concreteJoint
+      const crown = (Math.abs(road.apron) * (half - d) * (half + d)) / (2 * half)
+      clearance = Math.max(clearance, crown + 0.02)
+    }
     for (const side of [-1, 1]) {
-      positions.push(p.x - side * dz * width, height, p.z + side * dx * width)
+      const x = -side * dz * width
+      const z = side * dx * width
+      const height =
+        road.height +
+        clearance +
+        (road.halfWidth
+          ? crossHeight(road, p.offset + z * road.tx - x * road.tz) +
+            (x * road.tx + z * road.tz) * road.grade
+          : 0)
+      positions.push(p.x + x, height, p.z + z)
       uvs.push(side, i * circuit.step)
     }
     if (i) {

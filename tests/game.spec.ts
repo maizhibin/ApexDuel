@@ -604,7 +604,9 @@ test('split-screen can add four AI without losing either control set or mixing s
   await status(page, 'racing')
   await expect(page.locator('.position')).toHaveText([/\/ 6 名/, /\/ 6 名/])
   await expect(page.locator('#map circle')).toHaveCount(6)
-  await expect(page.locator('#order')).toBeHidden()
+  await expect(page.locator('#order > div')).toHaveCount(6)
+  await expect(page.locator('#order > div:first-child em')).toHaveText('领先')
+  expect((await page.locator('#order .human span').allTextContents()).sort()).toEqual(['P1', 'P2'])
   expect(await speed(page, 1)).toBeGreaterThan(60)
   expect(await speed(page, 2)).toBeGreaterThan(60)
   for (let i = 0; i < 330; i++) {
@@ -1159,8 +1161,9 @@ test.describe('touchscreen', () => {
               }
             }
           }
+          // In portrait the running order spans the blank space on both sides of the map.
           const selector =
-            '.camera-switch,.setup-tag,.player[data-view="cockpit"] .mirror-space,.player .key,.joystick,#city-go,#start,.speedo,#setup,.lap-box,.clock,nav button,.brand,.modes,.car-pick,#ai-settings,#order,.position,.turn,.feedback,#map'
+            '.camera-switch,.setup-tag,.player[data-view="cockpit"] .mirror-space,.player .key,.joystick,#city-go,#start,.speedo,#setup,.lap-box,.clock,nav button,.brand,.modes,.car-pick,#ai-settings,#order > div,.position,.turn,.feedback,#map'
           const nodes = [...document.querySelectorAll(selector)].filter(
             (node) => node.getClientRects().length,
           )

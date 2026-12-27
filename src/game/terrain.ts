@@ -1,9 +1,10 @@
-import type { Sample } from './circuit.ts'
+import type { RoadSample } from './circuit.ts'
+import { crossHeight } from './cross-section.ts'
 import type { Theme } from './original-routes.ts'
 
 // Monotone cubic Hermite interpolation keeps a continuous grade. At
 // each crest or dip the tangent is horizontal to avoid overshooting.
-export function applyElevation(samples: Required<Sample>[], step: number, profile: number[][]) {
+export function applyElevation(samples: RoadSample[], step: number, profile: number[][]) {
   const slopes = profile.slice(1).map(([s, h], i) => (h - profile[i][1]) / (s - profile[i][0]))
   const tangent = profile.map((_, i) => {
     const a = slopes[i - 1] ?? 0
@@ -35,7 +36,8 @@ function ramp(distance: number, start: number, end: number) {
   return t * t * (3 - 2 * t)
 }
 
-function landscape(samples: Required<Sample>[], theme?: Theme) {
+type Ground = (x: number, z: number) => number
+function landscape(samples: RoadSample[], theme?: Theme, survey?: Ground) {
   const cell = terrainStep
   const coarse = 8
   const spacing = cell * coarse
@@ -59,7 +61,7 @@ function landscape(samples: Required<Sample>[], theme?: Theme) {
   // with a smooth inverse-distance field at 64 m spacing.
   const hills = new Float32Array(cols * rows)
   const anchors = samples.filter((_, i) => i % 48 === 0)
-  for (let j = 0; j < rows; j++) {
+  for (let j = 0; !survey && j < rows; j++) {
     const z = z0 + j * spacing
     for (let i = 0; i < cols; i++) {
       const x = x0 + i * spacing
@@ -82,6 +84,10 @@ function landscape(samples: Required<Sample>[], theme?: Theme) {
     const row = Math.floor(j / coarse) * cols
     const v = (j % coarse) / coarse
     for (let i = 0; i < width; i++) {
+      if (survey) {
+        ground[j * width + i] = survey(x0 + cell * i, z0 + cell * j)
+        continue
+      }
       const k = row + Math.floor(i / coarse)
       const u = (i % coarse) / coarse
       const a = hills[k] + (hills[k + 1] - hills[k]) * u
@@ -94,6 +100,7 @@ function landscape(samples: Required<Sample>[], theme?: Theme) {
   // nearest tangent keeps the ground parallel to steep uphill sections.
   const nearest = new Float32Array(ground.length).fill(52 ** 2)
   const bed = new Float32Array(ground.length)
+  const ceiling = survey && new Float32Array(ground.length).fill(Infinity)
   for (let n = 0; n < samples.length; n += 3) {
     const p = samples[n]
     const col = Math.round((p.x - x0) / cell)
@@ -104,19 +111,38 @@ function landscape(samples: Required<Sample>[], theme?: Theme) {
         const dx = x0 + i * cell - p.x
         const d2 = dx * dx + dz * dz
         const k = j * width + i
+        // Above the Karussell the uphill and downhill lanes pass just
+        // 28 m apart. A coarse triangle can touch *both* road cuts.
+        if (ceiling && d2 < 19 ** 2) {
+          const along = dx * p.tx + dz * p.tz
+          if (Math.abs(along) < 1.8) {
+            const h = p.height + along * p.grade + crossHeight(p, dz * p.tx - dx * p.tz)
+            ceiling[k] = Math.min(ceiling[k], h - 0.36 + ramp(d2, 14 ** 2, 19 ** 2) * 2.8)
+          }
+        }
         if (d2 >= nearest[k]) continue
         nearest[k] = d2
         bed[k] = p.height + (dx * p.tx + dz * p.tz) * p.grade - 0.26
+        if (survey) {
+          // Keep the coarse grass triangles below the crown, including
+          // the inside of the steep concrete troughs.
+          bed[k] +=
+            crossHeight(p, dz * p.tx - dx * p.tz) -
+            0.18 -
+            2.7 * Math.abs(p.bank ?? 0) -
+            3.4 * Math.abs(p.apron ?? 0)
+        }
       }
     }
   }
   for (let k = 0; k < ground.length; k++) {
     if (nearest[k] >= 52 ** 2) continue
-    const slope = ramp(Math.sqrt(nearest[k]), 20, 52)
+    const slope = survey ? ramp(Math.sqrt(nearest[k]), 18, 34) : ramp(Math.sqrt(nearest[k]), 20, 52)
     ground[k] = bed[k] + (ground[k] - bed[k]) * slope
+    if (ceiling) ground[k] = Math.min(ground[k], ceiling[k])
   }
   // Level the pit and grandstand platforms in both directions.
-  for (let z = -208; z <= 208; z += cell) {
+  for (let z = -208; !survey && z <= 208; z += cell) {
     for (let x = -112; x <= 112; x += cell) {
       const k = ((z - z0) / cell) * width + (x - x0) / cell
       const blend = Math.max(ramp(Math.abs(x), 72, 112), ramp(Math.abs(z), 184, 208))
@@ -168,10 +194,10 @@ function landscape(samples: Required<Sample>[], theme?: Theme) {
   }
 }
 
-export function hillside(samples: Required<Sample>[], theme?: Theme) {
+export function hillside(samples: RoadSample[], theme?: Theme, survey?: Ground) {
   let grid: ReturnType<typeof landscape> | undefined
   return (x: number, z: number) => {
-    grid ??= landscape(samples, theme)
+    grid ??= landscape(samples, theme, survey)
     return grid(x, z)
   }
 }

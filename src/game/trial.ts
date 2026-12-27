@@ -13,6 +13,9 @@ export function trialKey(circuit: Circuit, rules: Rules) {
     rules.weather,
     rules.time,
   ]
+  // A trace stores lane offsets, not world positions. A pre-survey
+  // Nordschleife ghost would brake for bends hundreds of metres away.
+  if (circuit.series === 'ring') groups.push('survey-2025')
   if (rules.setup[0].abs === false) groups.push('no-abs')
   if (rules.setup[0].tcs === false) groups.push('no-tcs')
   if (rules.setup[0].manual === true) groups.push('manual')

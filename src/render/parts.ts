@@ -7,7 +7,7 @@ import { compounds, type Tyre } from '../game/setup.ts'
 import type { Model, Vehicle } from '../game/vehicles.ts'
 import { paintTexture, seeded, type XYZ } from './graphics.ts'
 import { bodyPaint, projectWrap, trimColor } from './livery.ts'
-import { brakeDiscs, halfTrack, tyreWidth } from './wheels.ts'
+import { brakeDiscs, halfTrack, tyreRadius, tyreWidth } from './wheels.ts'
 
 type Standard = THREE.MeshStandardMaterialParameters
 export type Material = THREE.Material
@@ -225,7 +225,7 @@ function tyreRubber(tyre: Tyre) {
   })
 }
 
-function makeTyre(r: number, w: number) {
+export function makeTyre(r: number, w: number) {
   const rings = [
     [-0.48, 0.58, 0],
     [-0.5, 0.73, 0.06],
@@ -286,9 +286,9 @@ const rims: Record<Model, Rim> = {
 
 export function wheel(side: number, front: boolean, mat: ReturnType<typeof paints>, spec?: Vehicle) {
   const w = tyreWidth(spec, front),
-    r = spec ? 0.341 : front ? 0.356 : 0.382
+    r = tyreRadius(spec, front)
   const group = new THREE.Group()
-  if (front) group.name = 'front-wheel'
+  group.name = front ? 'front-wheel' : 'rear-wheel'
   group.position.set(
     side * halfTrack(spec, front),
     r,

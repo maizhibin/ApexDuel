@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { asphaltEdge, circuitFor, circuits, clamp, grid, wrap } from '../src/game/circuit.ts'
+import { circuitFor, circuits, clamp, grid, wrap } from '../src/game/circuit.ts'
 import { drive, maxTurnRate } from '../src/game/dynamics.ts'
 import { drivingInput, readPad, settingsFor, standard } from '../src/game/gamepad.ts'
 import { type Car, idleControls, makeRace, timeStep } from '../src/game/race.ts'
@@ -135,7 +135,7 @@ test('all standard gamepad setups can follow the line in both directions through
       for (const model of garage) {
         const car = makeRace(c, 1, { ...defaults, vehicles: [model, model], weather }).cars[0]
         const where = `${model} ${weather} ${c.name} ${c.reversed ? 'reverse' : 'forward'}`
-        let furthest = 0
+        let margin = Infinity
         for (let i = 0; car.distance < c.length && i < Math.max(3000, (c.length * 20) / 14); i++) {
           const { speed, distance, offset, yaw, slip } = car
           const { urgency } = forCar(car, c.length - distance)
@@ -156,10 +156,10 @@ test('all standard gamepad setups can follow the line in both directions through
           const controls = drivingInput(readPad(pad, standard, options), false)
           for (let j = 0; j < 6; j++) {
             drive(c, car, controls, timeStep)
-            furthest = Math.max(furthest, Math.abs(car.offset))
+            margin = Math.min(margin, car.roadEdge - Math.abs(car.offset))
           }
         }
-        assert.ok(car.distance >= c.length && furthest < asphaltEdge, where)
+        assert.ok(car.distance >= c.length && margin > 0, where)
       }
   }
 })

@@ -70,7 +70,7 @@ export function cockpit(
   const rear = new THREE.PerspectiveCamera(31, 512 / 144, 0.08, 260)
   const frame = gt
     ? closedCabin(cabin, materials, model, seat, mirror.texture)
-    : openCabin(cabin, materials, id, mirror.texture, tyre)
+    : openCabin(cabin, materials, id, seat, mirror.texture, tyre)
   cabin.add(hands)
   const steer = steering(hands, materials, model)
   const display = instruments(hands, materials, model)

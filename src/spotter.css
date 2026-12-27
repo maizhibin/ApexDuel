@@ -22,12 +22,15 @@
 .spotter[data-level="1"] path:first-child {
   transform: translateX(-4px);
 }
-.player .spotter {
+.player {
   --edge-gap: clamp(5px, 1.55cqw, 15px);
+  --spotter-width: clamp(19px, min(6.5cqw, 5.5cqh), 33px);
+}
+.player .spotter {
   /* Above the door mirrors and the highest row of shift paddles. */
   position: absolute;
   top: 35%;
-  width: clamp(19px, min(6.5cqw, 5.5cqh), 33px);
+  width: var(--spotter-width);
   aspect-ratio: 28 / 36;
   translate: 0 -50%;
   filter: drop-shadow(0 1px 2px #080b15ba);
@@ -57,7 +60,12 @@ body:has(> dialog[open]) .player .spotter {
 /* Keep a stable gutter beside the six-row timing tower and raised map.
    Neither instrument moves as the warning changes. */
 body[data-mode="solo"][data-spotter] .p1 #order {
-  left: calc(max(15px, env(safe-area-inset-left)) + clamp(19px, 5.5cqh, 33px) + 3px);
+  left: calc(max(var(--edge-gap), env(safe-area-inset-left)) + var(--spotter-width) + 4px);
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  body[data-mode="solo"] .p1[data-manual][data-virtual] #order {
+    left: calc(max(7cqh, env(safe-area-inset-left)) + 42px);
+  }
 }
 @media (orientation: landscape) and (max-height: 800px) {
   body[data-mode="solo"][data-touch][data-spotter]:has(.p1[data-manual][data-virtual]):not([data-trial])

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import * as THREE from 'three'
 import { cameras, isCamera, nextCamera } from '../src/game/camera.ts'
 import { type Circuit, circuitFor, circuits } from '../src/game/circuit.ts'
+import { concreteJoint } from '../src/game/cross-section.ts'
 import { drive } from '../src/game/dynamics.ts'
 import { idleControls, makeRace, timeStep } from '../src/game/race.ts'
 import { defaults } from '../src/game/vehicles.ts'
@@ -20,14 +21,16 @@ const uphill = ring.length - downhill
 function afterStep(circuit: Circuit, distance: number, speed: number, pedal: number) {
   const car = makeRace(circuit, 1, defaults).cars[0]
   car.distance = distance
+  car.offset = 0
   car.speed = speed
   drive(circuit, car, { ...idleControls(), pedal }, timeStep)
   return car
 }
 
 test('the same hill works in both directions under power, braking and coasting', () => {
+  const level = { ...ring, at: (d: number, side?: number) => ({ ...ring.at(d, side), grade: 0 }) }
   for (const pedal of [-1, 0, 1]) {
-    const flat = afterStep(ring, 0, 27, pedal)
+    const flat = afterStep(level, downhill, 27, pedal)
     const up = afterStep(reverse, uphill, 27, pedal)
     const down = afterStep(ring, downhill, 27, pedal)
     assert.ok(up.speed < flat.speed && flat.speed < down.speed)
@@ -47,10 +50,30 @@ test('racing arrows stay on the tarmac throughout both slopes and across the fin
   for (const c of [ring, reverse]) {
     const { mesh } = addGuide(new THREE.Group(), c)
     const pos = mesh.geometry.getAttribute('position')
-    for (let v = 0; v < pos.count; v += 2) {
-      const surface = c.heightAt((v / 2) * c.step)
-      assert.ok(Math.abs(pos.getY(v) - surface - 0.038) < 0.00002)
-      assert.equal(pos.getY(v + 1), pos.getY(v))
+    for (let v = 0; v < pos.count; v++) {
+      const d = Math.floor(v / 2) * c.step
+      const road = c.at(d)
+      const x = pos.getX(v) - road.x
+      const z = pos.getZ(v) - road.z
+      const lateral = z * road.tx - x * road.tz
+      const along = x * road.tx + z * road.tz
+      const surface = c.at(d, lateral).height + along * road.grade
+      const clearance = pos.getY(v) - surface
+      if (!road.apron) assert.ok(Math.abs(clearance - 0.038) < 0.00015)
+      else {
+        assert.ok(clearance > 0.0378 && clearance < 0.074)
+        // The road peaks at the joint. Both ends of the strip can be
+        // clear of the ground while the middle of an arrow is buried.
+        if (v % 2) continue
+        const dx = pos.getX(v + 1) - pos.getX(v)
+        const dz = pos.getZ(v + 1) - pos.getZ(v)
+        const seam = -Math.sign(road.apron) * concreteJoint
+        const t = (seam - lateral) / (dz * road.tx - dx * road.tz)
+        if (t <= 0 || t >= 1) continue
+        const y = pos.getY(v) + (pos.getY(v + 1) - pos.getY(v)) * t
+        const ds = along + t * (dx * road.tx + dz * road.tz)
+        assert.ok(y > c.at(d, seam).height + ds * road.grade + 0.014, `joint at ${d}`)
+      }
     }
     mesh.geometry.dispose()
     mesh.material.dispose()

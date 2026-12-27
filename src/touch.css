@@ -189,7 +189,13 @@ body[data-touch][data-status]:not([data-status="finished"]) .player:where([data-
     --start-width: min(68vw, 264px);
   }
   [data-touch][data-mode="duel"] .player {
-    --pad-bottom: calc(var(--footroom) + max(55px, min(17vw, 9dvh)));
+    --pad-bottom: calc(var(--footroom) + max(55px, min(17vw, 9dvh)) + var(--map-credit, 0px));
+  }
+  [data-touch][data-mode="duel"]:has(#map.credited):is(
+    [data-status="racing"],
+    [data-status="countdown"]
+  ) {
+    --map-credit: 22px;
   }
   [data-touch][data-mode="duel"] #map {
     bottom: var(--footroom);

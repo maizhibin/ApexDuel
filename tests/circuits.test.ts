@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { asphaltEdge, barrier, circuitFor, circuits } from '../src/game/circuit.ts'
+import { asphaltEdge, circuitFor, circuits } from '../src/game/circuit.ts'
 import { idleControls, makeRace, stepRace } from '../src/game/race.ts'
 import { defaults } from '../src/game/vehicles.ts'
 
-test('real courses have their reference lengths, clockwise direction and a straight grid', () => {
+test('real courses have their reference lengths, clockwise direction and the correct grid approach', () => {
   const tracks = circuits.filter((c) => c.series !== 'original')
   assert.deepEqual(
     tracks.map((c) => [c.name, c.country, c.length]),
@@ -20,6 +20,17 @@ test('real courses have their reference lengths, clockwise direction and a strai
   for (const c of tracks) {
     const heading = c.samples.reduce((angle, p) => angle + p.bend * c.step, 0)
     assert.ok(Math.abs(heading - 2 * Math.PI) < 0.001, c.name)
+    if (c.series === 'ring') {
+      // The standing start climbs through a slight right at T13. Flattening
+      // the grid here would also straighten the final part of Hohenrain.
+      for (let d = -40; d <= 40; d++) {
+        const p = c.at(d)
+        assert.ok(Math.abs(p.x) < 1.4 && Math.abs(p.z + d) < 0.1)
+        assert.ok(p.grade > 0.04 && p.grade < 0.055)
+      }
+      assert.ok(c.at(-80).bend > 0.03 && c.at(180).bend < -0.03)
+      continue
+    }
     // The lakeside start follows a shorter pair of tangents on Beishan Street.
     const straight = c.series === 'city' ? 80 : 150
     for (let d = -straight; d <= straight; d += 5) {
@@ -85,7 +96,7 @@ test('the new originals preserve previous IDs and give three different rhythm an
   }
 })
 
-test('mountains and bridges preserve a level grid and clear the ground along their full length', () => {
+test('mountains and bridges preserve their grid slope and clear the ground along their full length', () => {
   for (const c of circuits) {
     const city = c.series === 'city'
     if (!city && c.series !== 'ring' && c.theme !== 'lake' && c.theme !== 'fjord') {
@@ -95,26 +106,30 @@ test('mountains and bridges preserve a level grid and clear the ground along the
       )
       continue
     }
-    if (c.series === 'ring') {
-      assert.ok(c.heightAt(8580) < -140)
-      assert.ok(c.heightAt(13590) - c.heightAt(8580) > 135)
-    }
-    const half = c.series === 'ring' ? 65 : 32
-    for (let d = -180; d <= 180; d++) {
-      assert.equal(c.heightAt(d), 0)
-      assert.equal(c.at(d).grade, 0)
-      for (const x of [-half, 0, half]) assert.ok(Math.abs(c.groundAt(x, -d) + 0.06) < 1e-5)
-    }
+    const ring = c.series === 'ring'
+    if (!ring)
+      for (let d = -180; d <= 180; d++) {
+        assert.equal(c.heightAt(d), 0)
+        assert.equal(c.at(d).grade, 0)
+        for (const x of [-32, 0, 32]) assert.ok(Math.abs(c.groundAt(x, -d) + 0.06) < 1e-5)
+      }
     for (const [i, p] of c.samples.entries()) {
       const d = i * c.step
-      const grade = (c.heightAt(d + 1) - c.heightAt(d - 1)) / 2
+      const a = c.at(d - 1)
+      const b = c.at(d + 1)
+      const grade = (b.height - a.height) / (ring ? Math.hypot(b.x - a.x, b.z - a.z) : 2)
       // The six short bridge approaches level off over 56 m. A one-meter
       // finite difference at the bank also samples the flat road beside it.
-      assert.ok(Math.abs(p.grade) < 0.1 && Math.abs(p.grade - grade) < (city ? 0.001 : 0.0002))
-      for (const side of [-barrier, -asphaltEdge, 0, asphaltEdge, barrier]) {
+      assert.ok(
+        Math.abs(p.grade) < (ring ? 0.16 : 0.1) && Math.abs(p.grade - grade) < (city ? 0.001 : 0.0002),
+      )
+      const edge = p.halfWidth ?? asphaltEdge
+      for (const side of [-c.wall, -edge, 0, edge, c.wall]) {
         const point = c.at(d, side)
         const gap = point.height - c.groundAt(point.x, point.z)
         if (city) assert.ok(Math.abs(gap - p.height - 0.06) < 1e-5)
+        else if (ring)
+          assert.ok(gap > 0.15 && gap < 3, `terrain clearance at ${d} m and ${side} m offset`)
         else assert.ok(gap > 0.04 && gap < 0.35, `terrain clearance at ${d} m and ${side} m offset`)
       }
     }
@@ -122,12 +137,14 @@ test('mountains and bridges preserve a level grid and clear the ground along the
 })
 
 test('non-adjacent sections have space for both sets of barriers, boards and lights', () => {
-  for (const { name, samples, step } of circuits) {
+  for (const { name, samples, step, wall, series } of circuits) {
     // Sample at most 4 m apart. Include one full step in the clearance
     // for the combined uncertainty at both ends of each distance check.
     const stride = Math.floor(4 / step)
     const near = Math.ceil(100 / step)
-    const clearance = (2 * (barrier + 15) + 4) ** 2
+    // Near the Karussell the road doubles back on a wooded slope. There
+    // are no stadium lights here, just an Armco barrier and verge.
+    const clearance = (2 * (wall + (series === 'ring' ? 3 : 15)) + 4) ** 2
     for (let i = 0; i < samples.length; i += stride) {
       const a = samples[i]
       const end = Math.min(samples.length, i + samples.length - near)

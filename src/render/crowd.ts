@@ -21,7 +21,7 @@ const shirt = 0,
   mouth = 9,
   flag = 10
 const poses = ['seated', 'cheering', 'waving'] as const
-type Pose = (typeof poses)[number]
+type Pose = (typeof poses)[number] | 'watching'
 
 // Each pose is modelled once, in three levels of detail. Even at long range
 // the bodies have depth and the heads and flags stand clear of the bleachers.
@@ -171,7 +171,7 @@ function figure(pose: Pose, detail: number) {
       limb(foot, [foot[0], 0.061, foot[2] - 0.18], 0.061, 0.056, white)
     }
     const shoulder: XYZ = [sign * 0.193, 1.365 + lift, -0.032]
-    if (seated || (waving && sign === -1)) {
+    if (seated || pose === 'watching' || (waving && sign === -1)) {
       if (far) continue
       const elbow: XYZ = [sign * 0.23, 1.078 + lift, -0.094]
       if (!near) {
@@ -224,6 +224,7 @@ function figure(pose: Pose, detail: number) {
 }
 
 type HomeColours = Pick<FlagFabric, 'aspect' | 'primary'> & { texture: THREE.Texture }
+type Bank = { distance: number; rows: number; groundAt: (x: number, z: number) => number }
 function crowdMaterial(host?: HomeColours) {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
@@ -347,27 +348,37 @@ function instances(values: number[]) {
 export function spectators(parent: THREE.Group, host?: HomeColours) {
   const material = crowdMaterial(host)
   const models = poses.map((pose) => [0, 1, 2].map((detail) => figure(pose, detail)))
+  let standing: THREE.BufferGeometry[] | undefined
   const rand = seeded(497)
   const pick = (palette: number[]) => palette[Math.floor(rand() * palette.length)]
   const rgb = new THREE.Color()
   const home = host ? new THREE.Color(host.primary).getHex() : undefined
-  function fill(pt: Sample, side: number, bays: number) {
+  function fill(pt: Sample, side: number, bays: number, bank?: Bank) {
     for (let i = 0; i < bays; i += 2) {
       const count = Math.min(bays - i, 2)
       const block = new THREE.LOD()
-      block.position.fromArray(place(pt, side * centre, balcony, (i + count * 0.5 - bays * 0.5) * bay))
+      const along = (i + count * 0.5 - bays * 0.5) * bay
+      block.position.fromArray(place(pt, side * (bank?.distance ?? centre), balcony, along))
+      if (bank) block.position.y = bank.groundAt(block.position.x, block.position.z) + 1.3
       block.rotation.y = Math.atan2(-pt.tz * side, pt.tx * side)
       const people: number[][] = [[], [], []]
       for (let b = 0; b < count; b++) {
         const team = home !== undefined && rand() < 0.53 ? home : pick(colours)
-        for (let row = 0; row < rows; row++) {
+        for (let row = 0; row < (bank?.rows ?? rows); row++) {
           for (let seat = 0; seat < 11; seat++) {
-            if (rand() < 0.09) continue
+            if (rand() < (bank ? 0.34 : 0.09)) continue
             const x = side * ((b + 0.5 - count * 0.5) * bay + (seat - 5) * 0.7 + (rand() - 0.5) * 0.09)
-            const y = floor + row * rise - balcony
             const choice = rand()
-            const pose = choice < 0.071 ? 2 : choice < 0.275 ? 1 : 0
-            const z = edge + row * tread + (pose === 0 ? 0.725 : 0.327) - centre + (rand() - 0.5) * 0.072
+            const pose = choice < 0.071 ? 2 : choice < (bank ? 0.38 : 0.275) ? 1 : 0
+            let y = floor + row * rise - balcony
+            let z = edge + row * tread + (pose === 0 ? 0.725 : 0.327) - centre + (rand() - 0.5) * 0.072
+            if (bank) {
+              // The bank slopes both along and across the road. Ground each
+              // standing fan separately in the same space as the LOD block.
+              z = row - (bank.rows - 1) / 2 + (rand() - 0.5) * 0.43
+              const [wx, , wz] = place(pt, side * (bank.distance + z), 0, along + side * x)
+              y = bank.groundAt(wx, wz) - block.position.y - 0.035
+            }
             const fan = people[pose]
             const style = rand()
             fan.push(
@@ -396,7 +407,12 @@ export function spectators(parent: THREE.Group, host?: HomeColours) {
       for (const [pose, values] of people.entries()) {
         if (!values.length) continue
         const attrs = instances(values)
-        for (const [detail, template] of models[pose].entries()) {
+        let templates = models[pose]
+        if (bank && pose === 0) {
+          standing ??= [0, 1, 2].map((level) => figure('watching', level))
+          templates = standing
+        }
+        for (const [detail, template] of templates.entries()) {
           const geo = new THREE.InstancedBufferGeometry()
           geo.setIndex(template.index)
           for (const [k, v] of Object.entries({ ...template.attributes, ...attrs }))

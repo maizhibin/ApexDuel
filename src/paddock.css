@@ -126,38 +126,46 @@ body[data-mode="solo"] .position {
 }
 #order {
   position: absolute;
-  top: calc(var(--info-top) + var(--info-height) + clamp(14px, 1.18vw, 23px) * 2.9 + 15px);
+  pointer-events: none;
+  top: calc(var(--info-top) + var(--info-height) + 40px);
   left: var(--space);
+  width: 9.65em;
+  font-size: clamp(11px, min(1.3vw, 2.7dvh), 17px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
   display: grid;
-  gap: 3px;
-  width: clamp(142px, 12.25vw, 210px);
-  font-size: clamp(13px, 0.94vw, 18px);
+  row-gap: 2px;
+}
+#order[hidden] {
+  display: none;
 }
 #order div {
   display: grid;
-  grid-template-columns: 1.85em 2.86em 1fr;
+  grid-template-columns: 1.6em 2.7em 1fr;
   align-items: center;
-  gap: 6px;
-  background: #0e1423ca;
-  height: 2.18em;
+  gap: 0.32em;
+  background: #0e1423d4;
+  height: 1.77em;
   border-radius: 3px;
   overflow: hidden;
-  padding-right: 7px;
+  padding-right: 0.39em;
 }
 :where(#order) b {
   display: grid;
   place-items: center;
-  font: italic 800 1.13em var(--display);
+  font: italic 800 1.08em / 1 var(--display);
   background: #0b101c;
   width: 100%;
   height: 100%;
 }
 #order span {
-  border-left: 3px solid var(--team);
-  padding-left: 5px;
+  border-left: 0.23em solid var(--team);
+  padding-left: 0.29em;
   font-weight: 700;
+  white-space: nowrap;
 }
 :where(#order) strong {
+  display: none;
   font-weight: 550;
   white-space: nowrap;
   font-size: 0.91em;
@@ -165,11 +173,115 @@ body[data-mode="solo"] .position {
   text-overflow: ellipsis;
   color: #d9deeb;
 }
-#order [data-driver="0"] {
+#order .human {
   background: #101621ed;
 }
-:where(#order) [data-driver="0"] b {
+:where(#order) .human b {
   background: var(--team);
+}
+#order em {
+  font-style: normal;
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+}
+#order div:first-child em {
+  color: var(--yellow);
+  font-size: 0.89em;
+}
+@media (min-width: 841px) and (min-height: 500px) {
+  .p1 #order {
+    top: calc(var(--info-top) + var(--info-height) + clamp(14px, 1.18vw, 23px) * 2.9 + 15px);
+    width: 17.1em;
+    font-size: clamp(13px, 0.97vw, 18px);
+    row-gap: 3px;
+  }
+  .p1 #order div {
+    grid-template-columns: 1.85em 2.85em minmax(0, 1fr) 4.3em;
+    height: 2.12em;
+    gap: 0.42em;
+  }
+  .p1 #order strong {
+    display: block;
+  }
+}
+#map #order {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  translate: -50%;
+}
+@media (max-height: 445px) {
+  #order {
+    top: calc(var(--info-top) + var(--info-height) + 32px);
+    font-size: clamp(10px, 2.82dvh, 12px);
+    row-gap: 1px;
+  }
+  #order div {
+    height: 1.45em;
+  }
+}
+@media (max-height: 340px) {
+  #map.credited #order div {
+    height: 1.24em;
+  }
+}
+@media (orientation: landscape) and (max-height: 490px) {
+  body:not([data-touch]) .p1 #order {
+    top: calc(var(--info-top) + var(--info-height) + 40px);
+  }
+  body:not([data-touch]) #map #order {
+    font-size: 10px;
+  }
+  body:not([data-touch]) #map #order div {
+    height: 1.17em;
+  }
+}
+@media (orientation: landscape) and (max-height: 490px) and (min-width: 680px) {
+  body:not([data-touch]) #map #order {
+    width: 19.6em;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 0.3em;
+  }
+  body:not([data-touch]) #map #order div {
+    height: 1.37em;
+  }
+}
+@media (orientation: portrait) and (max-width: 840px) {
+  .p1 #order {
+    top: calc(var(--info-top) + var(--info-height) + 44px);
+    font-size: clamp(10px, 3vw, 13px);
+    row-gap: 1px;
+  }
+  .p1 #order div {
+    height: 1.5em;
+  }
+}
+@media (orientation: portrait) and (max-width: 416px) {
+  body[data-mode="solo"]:has(#order:not([hidden])) .turn {
+    left: calc(50% + 28px);
+  }
+}
+/* The controls sit directly above the map in portrait. Put the
+   two halves of the running order in the free space on either side. */
+@media (orientation: portrait) {
+  body:not([data-touch])[data-mode="duel"] #map {
+    bottom: 4dvh;
+  }
+  #map #order {
+    width: calc(100% + 16px);
+    bottom: min(7vw, 3.85dvh);
+    translate: -50% 50%;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(var(--pairs), auto);
+    grid-auto-columns: 9.65em;
+    column-gap: 100%;
+    justify-content: center;
+    font-size: clamp(10.5px, min(3.4vw, 1.8dvh), 16px);
+  }
+  #map #order div {
+    height: 1.42em;
+  }
 }
 .place {
   display: inline-block;
@@ -436,9 +548,6 @@ dialog[data-mode="garage"] {
   dialog[data-mode="garage"] {
     padding: 20px;
   }
-  #order {
-    width: 140px;
-  }
 }
 @media (max-width: 660px) {
   .modes {
@@ -506,9 +615,6 @@ dialog[data-mode="garage"] {
   .car-name {
     max-width: 31vw;
   }
-  #order {
-    display: none;
-  }
   .place {
     width: 1.31em;
   }
@@ -556,16 +662,6 @@ dialog[data-mode="garage"] {
   .modes button {
     height: 24px;
     font-size: 12px;
-  }
-  #order {
-    top: calc(var(--info-top) + var(--info-height) + 36px);
-    font-size: 11px;
-    width: 119px;
-    gap: 2px;
-  }
-  #order div {
-    height: 2em;
-    gap: 4px;
   }
   dialog[data-mode="garage"] {
     padding: 13px 18px;
@@ -736,12 +832,6 @@ dialog[data-mode="garage"] {
     height: 40px;
   }
 }
-@media (max-height: 446px) {
-  #order {
-    display: none;
-  }
-}
-
 @media (orientation: landscape) and (max-height: 554px) and (min-width: 510px) {
   dialog[data-mode="setup"] {
     padding: 12px 17px;

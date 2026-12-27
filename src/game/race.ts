@@ -1,9 +1,10 @@
 import { makeAI } from './ai.ts'
 import { stepBrakeHeat } from './brake-heat.ts'
-import { type Circuit, clamp, grid, type Point, smooth, wrap } from './circuit.ts'
+import { asphaltEdge, type Circuit, clamp, grid, type Point, smooth, wrap } from './circuit.ts'
 import { driverPose, enterStreet, type StreetState } from './city-drive.ts'
 import { makeTraffic, stepTraffic } from './city-traffic.ts'
-import { drive, wallLimit, yawInertia } from './dynamics.ts'
+import { drive, steeringInput, wallLimit, yawInertia } from './dynamics.ts'
+import { gapTrace, recordPassage } from './gaps.ts'
 import { liveryFor } from './livery.ts'
 import { type Conditions, conditions, equipment, factory, lampsOn } from './setup.ts'
 import { advanceTrial, createTrial, type RecordLap } from './trial.ts'
@@ -51,6 +52,8 @@ function driver(id: number, model: Model, rules: Rules, sky: Conditions, human: 
     street: undefined as StreetState | undefined,
     coast: 0,
     offset: id % 2 === 0 ? -2.8 : 2.8,
+    roadEdge: asphaltEdge,
+    kerb: true,
     speed: 0,
     yaw: 0,
     steer: 0,
@@ -69,6 +72,7 @@ function driver(id: number, model: Model, rules: Rules, sky: Conditions, human: 
     slip: 0,
     draft: 0,
     rack: 0,
+    guidedRack: 0,
     yawRate: 0,
     accel: 0,
     lateral: 0,
@@ -108,6 +112,10 @@ export function makeRace(
   const traffic = city ? makeTraffic(circuit, rules.city?.traffic, tour) : []
   const cars = (tour ? field.slice(0, humans) : field).map((model, i) => {
     const car = driver(i, model, rules, sky, i < humans)
+    if (circuit.series === 'ring') {
+      car.offset = i % 2 === 0 ? -2.65 : 2.65
+      car.roadEdge = circuit.at(car.distance).halfWidth ?? asphaltEdge
+    }
     if (circuit.series === 'city') car.offset = i % 2 === 0 ? 1.9 : 5.65
     if (tour) enterStreet(circuit, car)
     return car
@@ -131,6 +139,10 @@ export function makeRace(
     raceLaps: laps,
     phase: 'grid' as Phase,
     cars,
+    gaps:
+      !trial && !tour && cars.length > 1
+        ? cars.map((car) => gapTrace(car.distance, circuit.length))
+        : undefined,
     elapsed: 0,
     countdown: 3,
     firstFinish: null as number | null,
@@ -228,14 +240,15 @@ function contact(a: Car, b: Car, circuit: Circuit) {
     const p = hull.p
     const nx = -p.tz * normal.x + p.tx * normal.z
     const nz = p.tx * normal.x + p.tz * normal.z
-    const bound = wallLimit(car)
     const correction = sign * (penetration + 0.004) * weight
     if (car.street) {
       car.street.x += correction * normal.x
       car.street.z += correction * normal.z
     } else {
       car.distance += (correction * nz) / (1 - car.offset * p.bend)
-      car.offset = clamp(car.offset + correction * nx, -bound, bound)
+      const target = car.offset + correction * nx
+      const bound = wallLimit(car, circuit.vergeAt(car.distance, target).wall)
+      car.offset = clamp(target, -bound, bound)
     }
     const kick = impulse / car.spec.mass
     car.speed = clamp(car.speed + sign * dot(hull.forward, normal) * kick, -12, car.kit.limit)
@@ -261,6 +274,10 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
     // to launch revs without advancing either the clock or the wheels.
     for (const car of race.cars) {
       const input = inputs[car.id]
+      // The front wheels can steer on the grid without loading the tyres
+      // or carrying a held direction into the first physics tick.
+      if (car.id < race.humans)
+        car.rack = smooth(car.rack, steeringInput(input) * car.kit.lock, 11, timeStep)
       car.throttle =
         car.id >= race.humans ? 1 : clamp(input.pedal ?? Number(input.gas && !input.brake), 0, 1)
       car.pedal = car.throttle
@@ -270,6 +287,8 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
     if (race.countdown < 1e-8) {
       race.phase = 'racing'
       race.countdown = 0
+      // The trial's first ghost sample was allocated before grid steering.
+      if (race.trial) race.trial.recording[0].rack = race.cars[0].rack
     }
     return
   }
@@ -304,6 +323,7 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
       car.yaw = smooth(car.yaw, 0, 5, dt)
       car.steer = smooth(car.steer, 0, 6, dt)
       car.rack = smooth(car.rack, 0, 6, dt)
+      car.guidedRack = smooth(car.guidedRack, 0, 6, dt)
       car.throttle = 0
       car.revCut = false
       car.rejected = car.blip = 0
@@ -326,6 +346,7 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
   }
   for (const car of cars) {
     if (car.finish !== null) continue
+    if (race.gaps) recordPassage(race.gaps[car.id], before[car.id], car.distance, race.elapsed, dt)
     const next = (car.lapTimes.length + 1) * circuit.length
     if (car.distance < next) continue
     // The first crossing from the starting grid is only the start. Each subsequent

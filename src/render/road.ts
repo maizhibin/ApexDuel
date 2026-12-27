@@ -7,6 +7,7 @@ import {
   type Point,
   type Sample,
 } from '../game/circuit.ts'
+import { concreteJoint, crossHeight, hasKerb } from '../game/cross-section.ts'
 import type { Race } from '../game/race.ts'
 import { terrainSpan, terrainStep } from '../game/terrain.ts'
 import { type Batch, batch, lit, paintTexture, solid, type XYZ } from './graphics.ts'
@@ -20,18 +21,21 @@ export function trackPoint(circuit: Circuit, distance: number, side: number, hei
 export function place(pt: Sample, d: number, height = 0, forward = 0): XYZ {
   return [
     pt.x - pt.tz * d + pt.tx * forward,
-    height + (pt.height ?? 0) + forward * (pt.grade ?? 0),
+    height + (pt.height ?? 0) + forward * (pt.grade ?? 0) + crossHeight(pt, d),
     pt.z + pt.tx * d + pt.tz * forward,
   ]
 }
 
-function gridPaint(b: Batch, mat: Surfaces) {
+function gridPaint(b: Batch, mat: Surfaces, circuit: Circuit) {
+  const ring = circuit.series === 'ring'
+  const gridPoint = (x: number, s: number, y: number): XYZ =>
+    ring ? trackPoint(circuit, s, x, y) : [x, y, -s]
   function line(x: number, s: number, w: number, depth: number, color = '#f7f7f4') {
     b.quad(
-      [x, 0.019, -s],
-      [x + w, 0.019, -s],
-      [x + w, 0.019, -s - depth],
-      [x, 0.019, -s - depth],
+      gridPoint(x, s, 0.019),
+      gridPoint(x + w, s, 0.019),
+      gridPoint(x + w, s + depth, 0.019),
+      gridPoint(x, s + depth, 0.019),
       color,
       mat.paint,
       0,
@@ -40,12 +44,12 @@ function gridPaint(b: Batch, mat: Surfaces) {
       depth * 0.5,
     )
   }
-  const half = asphaltEdge
+  const half = circuit.at(0).halfWidth ?? asphaltEdge
   b.quad(
-    [-half, 0.018, 0.85],
-    [half, 0.018, 0.85],
-    [half, 0.018, -0.85],
-    [-half, 0.018, -0.85],
+    gridPoint(-half, -0.85, 0.018),
+    gridPoint(half, -0.85, 0.018),
+    gridPoint(half, 0.85, 0.018),
+    gridPoint(-half, 0.85, 0.018),
     '#ffffff',
     mat.finish,
     0,
@@ -55,6 +59,15 @@ function gridPaint(b: Batch, mat: Surfaces) {
   )
   for (const s of [-1, 0.87]) line(-half, s, 2 * half, 0.12)
   for (const side of [-1, 1]) {
+    if (ring) {
+      for (let i = 0; i < 3; i++) {
+        const x = 2.65 * side
+        const s = gridDistance + 2.4 + i * 10.8
+        line(x - 1.32, s, 2.64, 0.12)
+        for (const edge of [x - 1.32, x + 1.2]) line(edge, s - 1.15, 0.12, 1.15)
+      }
+      continue
+    }
     const cx = side * 2.8
     for (let i = 0; i < 11; i++) {
       const s = gridDistance + 2.4 + (4 - i) * 10.8
@@ -71,6 +84,7 @@ function gridPaint(b: Batch, mat: Surfaces) {
       for (const x of [cx - 1.38, cx + 1.26]) line(x, s - 1.12, 0.12, 1.12)
     }
   }
+  if (ring) return
   // The canopy shades the outside of the straight. Small gaps in the truss
   // break the shadow along its edge and give a stationary reference at speed.
   b.quad(
@@ -144,14 +158,17 @@ function sign(
   height: number,
   mat: THREE.Material,
   flip = false,
+  wall = barrier,
 ) {
-  // Mount the board beyond the fence so it cannot clip a camera on the verge.
+  // On narrow forest runs put the brake board just ahead of the mesh
+  // fence. The wire would otherwise run straight through its numbers.
+  const ring = !!pt.halfWidth
   const x = (-pt.tz * width) / 2,
     z = (pt.tx * width) / 2
-  const xOffset = side * (barrier + width / 2 + 0.23)
-  const pole = place(pt, xOffset, 1.13)
-  b.box(pole, 0.1, 1.55, 0.1, '#7a8699')
-  const start = place(pt, xOffset, 1.42, -0.08)
+  const xOffset = side * (wall + (ring ? -0.21 : width / 2 + 0.23))
+  const pole = place(pt, xOffset, ring ? 1.74 : 1.13)
+  b.box(pole, 0.1, ring ? 1.48 : 1.55, 0.1, '#7a8699')
+  const start = place(pt, xOffset, ring ? 2.26 : 1.42, -0.08)
   b.quad(
     [start[0] - x, start[1], start[2] - z],
     [start[0] + x, start[1], start[2] + z],
@@ -188,10 +205,10 @@ function meadow(circuit: Circuit, center: Point, grass: THREE.Material) {
 
 type CrossSection = (distance: number, height?: number) => XYZ
 
-function armco(b: Batch, p: CrossSection, q: CrossSection, i: number, base: THREE.Material) {
-  const w = barrier
+function armco(b: Batch, p: CrossSection, q: CrossSection, i: number, base: THREE.Material, w: number) {
   const silver = i % 6 < 3 ? '#a2b0bb' : '#93a1ab'
-  b.quad(p(w, -0.39), q(w, -0.39), q(w, 0.15), p(w, 0.15), '#47545d')
+  const footing = w === barrier ? -0.39 : -3
+  b.quad(p(w, footing), q(w, footing), q(w, 0.15), p(w, 0.15), '#47545d')
   // Three separate rolled steel strips. Both faces meet at the ridge.
   for (let j = 0; j < 3; j++) {
     const y = 0.17 + j * 0.3
@@ -221,84 +238,134 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
   const infield = circuit.theme === 'canyon' ? lit('#ffc68e', 3.85) : new THREE.Color(0xffffff)
   const { chevron, distances } = sideSigns()
   const grid = batch(mat.base)
-  gridPaint(grid, mat)
+  gridPaint(grid, mat, circuit)
   grid.addTo(parent)
   const b = batch(mat.base)
-  const pieces = Math.round(circuit.length / 2.55)
+  const ring = circuit.series === 'ring'
+  const pieces = Math.round(circuit.length / (ring ? 2 : 2.55))
+  const sand = lit('#efdac1', 4.9)
+  const slabs = ['#bbb5ac', '#c9c4b8', '#c1beb9', '#b8b3aa'].map((tone) => lit(tone, 4.4))
   const ds = circuit.length / pieces
   const { length, at } = circuit
   function panel(i: number) {
     const s = i * ds
-    const straight = s < 76 || s > length - 123
+    const straight = ring ? s < 54 || s > length - 54 : s < 76 || s > length - 123
     const start = at(s),
       end = at(s + ds)
     const v0 = s / 31.2
     const v1 = (s + ds) / 31.2
-    b.quad(
-      place(start, -asphaltEdge),
-      place(start, asphaltEdge),
-      place(end, asphaltEdge),
-      place(end, -asphaltEdge),
-      '#ffffff',
-      mat.road,
-      0,
-      v0,
-      1,
-      v1,
-    )
+    const edge = start.halfWidth ?? asphaltEdge
+    const next = end.halfWidth ?? asphaltEdge
+    const sideIn = (start.apron ?? 0) || (end.apron ?? 0)
+    const inside = -Math.sign(sideIn)
+    // Preserve metres across the full width. The shader also uses these
+    // coordinates for the tyre tracks in snow and the T13 light pools.
+    function lane(
+      left: number,
+      right: number,
+      endLeft: number,
+      endRight: number,
+      color: THREE.Color | string = '#ffffff',
+    ) {
+      const u = (d: number) => 0.5 + d / (2 * asphaltEdge)
+      b.quad(
+        place(start, left),
+        place(start, right),
+        place(end, endRight),
+        place(end, endLeft),
+        color,
+        mat.road,
+        u(left),
+        v0,
+        u(right),
+        v1,
+        color,
+        u(endRight),
+        u(endLeft),
+      )
+    }
+    if (inside) {
+      // Segmented, cambered concrete on the inside of both Karussells.
+      // Adjacent panels always share their endpoints, including in reverse.
+      const joint = inside * concreteJoint
+      const concrete = Math.abs(sideIn) > 0.018
+      const slab = concrete ? slabs[i % slabs.length] : undefined
+      lane(-edge, joint, -next, joint, inside < 0 ? slab : undefined)
+      lane(joint, edge, joint, next, inside > 0 ? slab : undefined)
+      if (concrete && i % 2 === 0) {
+        const a = inside < 0 ? -edge : joint
+        const b1 = inside < 0 ? joint : edge
+        b.quad(
+          place(start, a, 0.012),
+          place(start, b1, 0.012),
+          place(start, b1, 0.012, 0.046),
+          place(start, a, 0.012, 0.046),
+          '#53514d',
+          mat.paint,
+        )
+      }
+    } else lane(-edge, edge, -next, next)
     for (const side of [-1, 1]) {
       const p = (d: number, y = 0) => place(start, d * side, y)
-      const q = (d: number, y = 0) => place(end, d * side, y)
-      const edge = asphaltEdge
-      const w = barrier
-      const terrace = straight ? '#b6bbbf' : paved ? infield : '#e1e5f1'
+      const far = (d: number, y = 0) => place(end, d * side, y)
+      const { wall: w, sand: trap } = circuit.vergeAt(s, side)
+      const endWall = circuit.vergeAt(s + ds, side).wall
+      const terrace = trap ? sand : straight ? '#b6bbbf' : paved ? infield : '#e1e5f1'
+      const kerb = !trap && hasKerb(start, side)
       const stripe = i % 2 === 0 ? (style?.accent ?? '#f22a32') : '#ffffff'
       b.quad(
         p(edge - 0.19, 0.011),
         p(edge, 0.011),
-        q(edge, 0.011),
-        q(edge - 0.19, 0.011),
+        far(next, 0.011),
+        far(next - 0.19, 0.011),
         '#ffffff',
         mat.paint,
       )
+      if (kerb) {
+        b.quad(
+          p(edge, 0.009),
+          p(edge + 0.82, 0.072),
+          far(next + 0.82, 0.072),
+          far(next, 0.009),
+          stripe,
+          mat.paint,
+        )
+        b.quad(
+          p(edge + 0.82, 0.072),
+          p(edge + 0.93),
+          far(next + 0.93),
+          far(next + 0.82, 0.072),
+          lit(stripe, 0.65),
+        )
+        b.quad(
+          p(edge + 0.93),
+          p(edge + 1.23),
+          far(next + 1.23),
+          far(next + 0.93),
+          ring ? '#99958c' : (style?.wall ?? '#058964'),
+          mat.paint,
+        )
+      }
+      const shoulder = kerb ? 1.23 : 0
       b.quad(
-        p(edge, 0.009),
-        p(edge + 0.82, 0.072),
-        q(edge + 0.82, 0.072),
-        q(edge, 0.009),
-        stripe,
-        mat.paint,
-      )
-      b.quad(
-        p(edge + 0.82, 0.072),
-        p(edge + 0.93),
-        q(edge + 0.93),
-        q(edge + 0.82, 0.072),
-        lit(stripe, 0.65),
-      )
-      b.quad(
-        p(edge + 0.93),
-        p(edge + 1.23),
-        q(edge + 1.23),
-        q(edge + 0.93),
-        style?.wall ?? '#058964',
-        mat.paint,
-      )
-      b.quad(
-        p(edge + 1.23),
+        p(edge + shoulder),
         p(w + 0.1),
-        q(w + 0.1),
-        q(edge + 1.23),
+        far(endWall + 0.1),
+        far(next + shoulder),
         terrace,
-        straight ? mat.gravel : verge,
+        straight || trap ? mat.gravel : verge,
         0,
         s / 12,
-        0.28,
+        trap ? 1.08 : 0.28,
         (s + ds) / 12,
       )
+      // Fence and guardrail follow the outer edge of the runoff, even
+      // when its width changes independently of the tarmac.
+      const q: CrossSection = w === endWall ? far : (d, y) => far(endWall + (d - w), y)
       if (circuit.elevated && !straight) {
-        armco(b, p, q, i, mat.base)
+        armco(b, p, q, i, mat.base, w)
       } else {
+        if (ring) b.quad(p(w, -3), q(w, -3), q(w), p(w), '#535d64')
         const color = straight ? '#d9dce1' : i % 6 < 3 ? '#f4f4f5' : (style?.wall ?? '#e9333e')
         b.quad(
           p(w),
@@ -369,8 +436,8 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
       if (side < 0) {
         b.quad(p(w, 0.009), q(w, 0.009), q(w - 1.02, 0.009), p(w - 1.02, 0.009), '#1a2236', mat.shadow)
       }
-      if (!straight && side * start.bend < -0.005 && i % 4 === 0) {
-        sign(b, start, side, 1.58, 1.58, chevron, side === 1)
+      if (!ring && !straight && side * start.bend < -0.005 && i % 4 === 0) {
+        sign(b, start, side, 1.58, 1.58, chevron, side === 1, w)
       }
     }
   }
@@ -391,8 +458,18 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
     if (approach < 50) continue
     for (const [index, n] of brakingBoards.entries()) {
       if (approach < n || (n > 100 && approach < 250)) continue
-      const pt = at(i * circuit.step - n)
-      sign(b, pt, -Math.sign(sample.bend), 2.16, 1.35, distances[index])
+      const distance = i * circuit.step - n
+      const side = -Math.sign(sample.bend)
+      sign(
+        b,
+        at(distance),
+        side,
+        2.16,
+        1.35,
+        distances[index],
+        false,
+        circuit.vergeAt(distance, side).wall,
+      )
     }
   }
   b.addTo(parent)

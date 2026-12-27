@@ -64,6 +64,8 @@ Choose Easy, Normal or Pro AI. Rivals match your class (GT, endurance prototype 
 
 Each AI driver has a distinct [line, braking strategy and approach to overtaking](docs/en/AI.md). Rivals slipstream on straights, check for room to run side by side and brake earlier in rain or snow. They use the same vehicle physics as you and get no catch-up boost.
 
+The [live standings](docs/en/nordschleife-race.webp) show every driver’s gap to the leader, including AI. Gaps start in meters, switch to seconds when both cars have crossed the same point, and show laps when a car is lapped. Split-screen players share the standings and get their own drafting, TCS and ABS cues.
+
 ## Daily races
 
 [Play solo](https://maizhibin.github.io/ApexDuel/?lang=en#today/solo) · [Race split-screen](https://maizhibin.github.io/ApexDuel/?lang=en#today/duel) · [Try a timed lap](https://maizhibin.github.io/ApexDuel/?lang=en#today/trial)
@@ -205,7 +207,7 @@ Pair a Bluetooth controller or plug in its 2.4 GHz receiver. Bring the game tab 
 | --- | --- |
 | Left stick | Steer gently for small corrections or push to the edge for full lock. |
 | RT / LT | Accelerate / brake. Release RT, stop and hold LT deeply for about 0.32 seconds to reverse. |
-| Y / LB | Next / previous camera. |
+| Y / LB | Next / previous camera. Each press switches once, even when held. |
 | X / RB | Toggle headlights / shared racing line. |
 | Menu / View | Start, pause or resume / open Controls. |
 | D-pad / A / B | Navigate or adjust / confirm / go back. Start is the default selection on the grid. |
@@ -249,9 +251,9 @@ For a night race, try [Aurora Bay](docs/en/AURORA.md) under clear skies. Climb p
 
 Start with one lap on the [Nordschleife](docs/en/nordschleife.webp). Large screens show the elevation profile in the circuit picker. Corner signs and kilometer markers help you find your way. Watch for spectators waving flags in the [grandstands](docs/grandstand.webp) at the start.
 
-![Side-by-side racing on the Nordschleife starting straight](docs/en/nordschleife-race.webp)
+![Six cars at the Nordschleife with live gaps, TCS and drafting cues in split screen](docs/en/nordschleife-race.webp)
 
-The four Grand Prix circuits and the Nordschleife were drawn by hand from public references for route shape and lap length. Some tight turns, landmarks and grandstands were adapted for the game. The Nordschleife compresses the elevation of key sections, with gradients affecting acceleration and braking. The four Grand Prix layouts are flat. Exact elevations and banking are outside the model. See [circuit sources and design choices](docs/en/CIRCUITS.md).
+The [Nordschleife](docs/en/NORDSCHLEIFE.md) follows OpenStreetMap geometry and elevation data from Rhineland-Palatinate. The 20.832 km lap spans about 293 m of elevation. Crests, compressions and the concrete troughs at both Karussells affect grip. The four Grand Prix circuits are flat and hand-built from published maps. See [circuit sources and design choices](docs/en/CIRCUITS.md).
 
 | Circuit | Lap length | Difficulty or character |
 | --- | ---: | --- |

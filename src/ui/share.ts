@@ -87,7 +87,7 @@ export function sharePreview({ circuit, rules, laps }: SharedRace) {
     ${mapPath(circuit).svg}
     <div><strong>${trackText(circuit.name)}</strong>
     <span>${circuit.reversed ? tr('反向') : tr('正向')} · ${(circuit.length / 1000).toFixed(2)} km · ${rules.city?.tour ? tourTitle : lapCount(laps)}${rules.city && !rules.city.tour ? ` · ${pick('车流', 'Traffic')} ${trafficLabel[rules.city.traffic]}` : ''}</span>
-    ${circuit.series === 'city' ? osm : ''}</div>
+    ${circuit.series === 'city' || circuit.series === 'ring' ? osm : ''}</div>
   </div>
   <div class="shared-details">
     <span>${icon(mode === 'trial' ? 'timer' : mode)}${modeName}</span>

@@ -96,7 +96,7 @@ export function trialPanel(race: Race, map: string) {
       ${delta === undefined ? '' : `<strong class="${color(delta)}">${diff(delta)} s</strong>`}</div>${medals.progress}</div>
       ${map}
       ${medals.times}
-      ${race.circuit.series === 'city' ? osm : ''}
+      ${race.circuit.series === 'city' || race.circuit.series === 'ring' ? osm : ''}
     </section>
     ${
       lap

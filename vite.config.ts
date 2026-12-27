@@ -3,7 +3,9 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: './',
   build: {
-    modulePreload: false,
+    // The renderer and course data are static imports. Let the browser fetch
+    // them alongside the entry script on a cold visit.
+    modulePreload: { polyfill: false },
     chunkSizeWarningLimit: 650,
     target: 'es2022',
     rolldownOptions: {

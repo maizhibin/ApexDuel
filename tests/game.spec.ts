@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page, type Route, test } from '@playwright/test'
 import { garage, vehicles } from '../src/game/vehicles.ts'
 import { keyboardLap } from './drive-lap.ts'
 import { openGrid } from './navigation.ts'
@@ -303,6 +303,31 @@ test('racing line shows yellow then red and clears only for the driver who brake
   expect(await roadInk(0, 'green')).toBeLessThan(100)
   expect(await roadInk(1, 'red')).toBeLessThan(100)
   await status(page, 'racing')
+})
+
+test('late scenery refreshes the mirror on a stationary grid without user input', async ({ page }) => {
+  test.slow()
+  const held: Route[] = []
+  await page.setViewportSize({ width: 844, height: 480 })
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [] })
+    // An idle camera rehearsal must not supply the frame this test expects.
+    Object.defineProperty(window, 'requestIdleCallback', { value: undefined })
+    localStorage.setItem('apex.view.0', 'cockpit')
+  })
+  await page.route(/\/art\/(trees|summits)\.webp$/, (route) => {
+    held.push(route)
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await openGrid(page)
+  await expect.poll(() => held.length).toBe(2)
+  const before = await mirrorGlass(page, 0)
+  await Promise.all(held.map((route) => route.continue()))
+  await page.waitForLoadState()
+  await expect
+    .poll(async () => changedFraction(page, before, await mirrorGlass(page, 0)), { timeout: 30000 })
+    .toBeGreaterThan(0.01)
+  await expect(page.locator('body')).toHaveAttribute('data-status', 'grid')
 })
 
 test('restoring the graphics context redraws both mirrors and the parked showroom car', async ({

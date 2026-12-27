@@ -25,7 +25,7 @@ import { precipitation } from './precipitation.ts'
 import { replayCamera, type Shot } from './replay-camera.ts'
 import { ringMarkers } from './ring-markers.ts'
 import { addRoad } from './road.ts'
-import { makeSky, reflections, surfaceMaterials } from './surfaces.ts'
+import { makeSky, reflections, sceneryTextures, surfaceMaterials } from './surfaces.ts'
 import { addVenue } from './venue.ts'
 import { wetView } from './wet-view.ts'
 import { rollWheels, suspension, updateDiscs } from './wheels.ts'
@@ -48,7 +48,7 @@ function world(circuit: Circuit, trees: THREE.Texture) {
   return { root, circuit, mat, guide: addGuide(root, circuit), updateRoad, venue }
 }
 
-export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirrors: HTMLElement[]) {
+export function makeView(canvas: HTMLCanvasElement, mirrors: HTMLElement[]) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -58,11 +58,14 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
   renderer.setScissorTest(true)
   renderer.info.autoReset = false
   const scene = new THREE.Scene()
-  const loader = new THREE.TextureLoader()
-  const [sky, trees] = await Promise.all([
-    loader.loadAsync('./art/summits.webp'),
-    loader.loadAsync('./art/trees.webp'),
-  ])
+  const active = [false, false]
+  let refresh = false
+  const { sky, trees } = sceneryTextures(() => {
+    // The race clock stays at zero on the grid. Re-align the mirrors so
+    // their frame-rate limiter doesn't keep a reflection of the old sky.
+    active.fill(false)
+    refresh = true
+  })
   const panorama = makeSky(sky)
   scene.add(panorama)
   scene.fog = new THREE.FogExp2(0x95b8cc, 0.0031)
@@ -71,11 +74,10 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
   const light = new THREE.DirectionalLight(0xfff6e6, 2.45)
   light.position.set(-5, 8, 3)
   scene.add(light)
-  let course = world(circuit, trees)
+  // Build only the course the player actually takes to the grid.
+  let course: ReturnType<typeof world> | undefined
   const lighting = illumination(scene, panorama, light, ambient)
-  lighting.bind(course.root, circuit, course.mat)
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  scene.add(course.root)
   const env = reflections(renderer, scene)
   scene.environment = env.texture
   renderer.shadowMap.enabled = true
@@ -148,7 +150,6 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     return visual.group
   }
   let measured: Race | undefined
-  let refresh = false
   const prepared = [false, false]
   const rehearsal = new THREE.PerspectiveCamera(58, 1, 0.1, 515)
   canvas.addEventListener('webglcontextrestored', () => {
@@ -198,7 +199,6 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       detail[id] = race.cars.length > 1 ? raceDetail(models[id]) : undefined
     }
   }
-  const active = [false, false]
   let w = 0,
     h = 0
   function resize() {
@@ -222,9 +222,11 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     warm = false,
     shot?: Shot,
   ) {
-    if (course.circuit !== race.circuit) {
-      course.venue?.dispose()
-      disposeGroup(course.root)
+    if (course?.circuit !== race.circuit) {
+      if (course) {
+        course.venue?.dispose()
+        disposeGroup(course.root)
+      }
       course = world(race.circuit, trees)
       lighting.bind(course.root, race.circuit, course.mat)
       scene.add(course.root)
@@ -483,5 +485,5 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       draw(race, [], false, false, shot)
     }
   }
-  return { resize, draw, capture, preview, cancelPreview, glance }
+  return { resize, draw, capture, preview, cancelPreview, glance, needsRefresh: () => refresh }
 }

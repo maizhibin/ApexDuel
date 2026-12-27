@@ -318,12 +318,11 @@ test('late scenery refreshes the mirror on a stationary grid without user input'
   await page.route(/\/art\/(trees|summits)\.webp$/, (route) => {
     held.push(route)
   })
-  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.goto('/')
   await openGrid(page)
   await expect.poll(() => held.length).toBe(2)
   const before = await mirrorGlass(page, 0)
   await Promise.all(held.map((route) => route.continue()))
-  await page.waitForLoadState()
   await expect
     .poll(async () => changedFraction(page, before, await mirrorGlass(page, 0)), { timeout: 30000 })
     .toBeGreaterThan(0.01)

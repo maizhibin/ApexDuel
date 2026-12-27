@@ -1,7 +1,8 @@
 import { tr } from '../i18n.ts'
 import type { Circuit } from './circuit.ts'
+import type { Weather } from './setup.ts'
 import { referenceModels, referenceTimes, referenceWeather } from './trial-references.ts'
-import type { Rules } from './vehicles.ts'
+import type { Model, Rules } from './vehicles.ts'
 
 const tiers = [
   { id: 'gold', name: tr('金牌'), percent: 112 },
@@ -9,12 +10,15 @@ const tiers = [
   { id: 'bronze', name: tr('铜牌'), percent: 160 },
 ] as const
 
+export function referenceLap(circuit: Circuit, model: Model, weather: Weather) {
+  const row = referenceTimes[circuit.index * 2 + Number(circuit.reversed)]
+  return row[referenceModels.indexOf(model)][referenceWeather.indexOf(weather)]
+}
+
 // Targets depend on the car and conditions, never on assists, tuning or the driver's pace.
 // Match formatTime and isRecord: the displayed millisecond is the decision boundary.
 export function trialMedals(circuit: Circuit, rules: Rules, seconds?: number) {
-  const row = referenceTimes[circuit.index * 2 + Number(circuit.reversed)]
-  const reference =
-    row[referenceModels.indexOf(rules.vehicles[0])][referenceWeather.indexOf(rules.weather)]
+  const reference = referenceLap(circuit, rules.vehicles[0], rules.weather)
   const targets = tiers.map(({ id, name, percent }) => ({
     id,
     name,

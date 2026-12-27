@@ -132,7 +132,9 @@
   text-decoration: underline;
 }
 #options:not(:has([data-group="city"])) .city-options,
-#options:has([data-group="city"]):has([name="city-mode"][value="tour"]:checked) .race-fields > fieldset,
+#options:has([data-group="city"]):has([name="city-mode"][value="tour"]:checked)
+  .race-fields
+  > :is(fieldset, .difficulty-note),
 .city-options:where(:not(:has([name="city-mode"][value="tour"]:checked))) .tour-tip {
   display: none;
 }
@@ -151,16 +153,12 @@
 }
 #options:has([data-group="city"]) .race-fields:has([name="city-mode"][value="race"]:checked) fieldset {
   padding-left: 76px;
+  padding-top: 0;
   margin-top: 10px;
-  position: relative;
 }
 #options:has([data-group="city"]) .race-fields:has([name="city-mode"][value="race"]:checked) legend {
-  position: absolute;
   top: 50%;
-  left: 0;
   translate: 0 -50%;
-  margin: 0;
-  padding: 0;
   max-width: 74px;
   line-height: 1.12;
   font-size: 13px;

@@ -98,7 +98,10 @@ test('only allowlisted race choices reach the fixed production URL fragment', ()
 })
 
 test('a trial imports one lap without overwriting normal races, and inactive AI settings stay local', () => {
-  const local = { raceLaps: 3, rules: { ...defaults, opponents: 1, duelOpponents: 4 } as Rules }
+  const local = {
+    raceLaps: 3,
+    rules: { ...defaults, opponents: 1, duelOpponents: 4, difficulty: 'normal' } as Rules,
+  }
   const trial = selection('trial')
   assert.equal(trial.laps, 1)
   assert.deepEqual(trial.rules, { mode: 'trial', weather: 'showers', time: 'dusk' })

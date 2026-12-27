@@ -42,6 +42,17 @@ export const grace = 15
 
 function driver(id: number, model: Model, rules: Rules, sky: Conditions, human: boolean) {
   const setup = human ? rules.setup[id] : factory()
+  if (!human && (rules.difficulty === 'hard' || rules.difficulty === 'adaptive')) {
+    // When the player upgrades the engine in the garage, the matching
+    // column can enter with the same legal tune. Never change it in a race.
+    const slot = rules.mode === 'duel' ? id % 2 : 0
+    const max = rules.setup[slot].maximum
+    if (
+      max > Math.round(vehicles[rules.vehicles[slot]].top * 3.6) &&
+      max > Math.round(vehicles[model].top * 3.6)
+    )
+      setup.maximum = max
+  }
   const kit = equipment(vehicles[model], setup, rules.weather)
   return {
     id,
@@ -102,13 +113,18 @@ function driver(id: number, model: Model, rules: Rules, sky: Conditions, human: 
 export type Car = ReturnType<typeof driver>
 export type Phase = 'grid' | 'countdown' | 'racing' | 'finished'
 
+// In solo, put the steadier starter beside P1 so they don't block the
+// lane ahead. In split-screen, give both columns an attacker up front.
+const adaptiveSoloStyles = [1, 0, 2, 3, 4]
+const adaptiveDuelStyles = [0, 2, 1, 3]
+
 // Keep the original two-argument call available for a matched Formula duel.
 export function makeRace(
   circuit: Circuit,
   laps: number,
   rules: Rules = { ...defaults, vehicles: ['formula', 'formula'] },
   record?: RecordLap,
-  field: readonly Model[] = startingField(rules),
+  field: readonly Model[] = startingField(rules, circuit),
   sectors?: readonly Mark[],
 ) {
   const humans = rules.mode === 'duel' ? 2 : 1
@@ -128,11 +144,19 @@ export function makeRace(
   })
   const trial =
     rules.mode === 'trial' ? createTrial(cars[0], circuit.sectorEnds, record, sectors) : undefined
-  const brains = cars.map((car) =>
-    car.id < humans
-      ? null
-      : makeAI(circuit, car.spec, rules.difficulty, car.id - humans, car.offset, traffic),
-  )
+  const brains = cars.map((car) => {
+    if (car.id < humans) return null
+    const index = car.id - humans
+    if (rules.difficulty !== 'adaptive') return makeAI(circuit, car, rules.difficulty, index, traffic)
+    const pace = {
+      player: cars[car.id % humans],
+      finish: laps * circuit.length,
+      headToHead: cars.length === 2,
+    }
+    const styles = humans === 2 ? adaptiveDuelStyles : adaptiveSoloStyles
+    const style = pace.headToHead ? index : styles[index]
+    return makeAI(circuit, car, pace, style, traffic)
+  })
   return {
     circuit,
     sky,

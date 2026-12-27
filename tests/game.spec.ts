@@ -536,7 +536,7 @@ test('the 3D garage rotates and both selections survive cancellation and mode ch
   await page.locator('.difficulty label').last().click()
   await page.locator('.opponents label').first().click()
   await page.keyboard.press('Escape')
-  await expect(page.locator('#ai-settings')).toContainText('AI × 3 · 标准')
+  await expect(page.locator('#ai-settings')).toContainText('AI × 3 · 自适应')
   await page.locator('#duel').click()
   await expect(page.locator('#panel-1')).toBeVisible()
   await expect(red).toContainText('Mercedes-AMG GT3')

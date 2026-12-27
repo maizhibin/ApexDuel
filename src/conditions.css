@@ -469,12 +469,29 @@ dialog:has(.tuning) {
   margin-top: 5px;
 }
 
+/* Keep legends out of flow at both breakpoints. WebKit can otherwise
+   reclaim the old legend height between touchstart and the first click
+   after rotating the device, moving the button out from under the tap. */
+#options :is(.race-fields, .conditions) fieldset {
+  position: relative;
+  padding-top: 25px;
+}
+#options :is(.race-fields, .conditions) legend {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+}
+
 @media (max-height: 705px), (max-width: 790px) {
   dialog[data-mode="setup"] {
     padding: 16px 20px;
   }
   #options fieldset {
     margin-top: 10px;
+  }
+  #options :is(.race-fields, .conditions) fieldset {
+    padding-top: 20px;
   }
   #options legend {
     margin-bottom: 5px;
@@ -531,15 +548,12 @@ dialog:has(.tuning) {
     margin-top: 8px;
   }
   #options :is(.race-fields, .conditions) fieldset {
-    position: relative;
+    padding-top: 0;
     padding-left: 66px;
   }
   #options :is(.race-fields, .conditions) legend {
-    position: absolute;
-    left: 0;
     top: 50%;
-    transform: translateY(-50%);
-    margin: 0;
+    translate: 0 -50%;
     font-size: 13px;
     line-height: 1;
   }
@@ -963,5 +977,51 @@ dialog:has(.tuning) {
   #performance strong {
     font-size: 11px;
     min-width: 54px;
+  }
+}
+
+#options .difficulty {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+:lang(en) #options .difficulty {
+  grid-template-columns: 1fr 1.4fr 1.6fr 0.9fr;
+}
+#options .difficulty label {
+  padding-inline: 1px;
+  white-space: nowrap;
+}
+#options .difficulty-note {
+  color: #bdc6da;
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+#difficulty-field small,
+#difficulty-field:disabled + .difficulty-note {
+  display: none;
+}
+@media (max-width: 416px), (max-width: 660px) and (orientation: landscape) {
+  #options .difficulty label,
+  #options .difficulty-note {
+    font-size: 11px;
+  }
+  :lang(en) #options .difficulty label {
+    font-family: var(--digits);
+  }
+  #options .difficulty {
+    gap: 2px;
+  }
+}
+@media (max-width: 684px) and (max-height: 630px), (max-height: 360px) {
+  #options .difficulty-note {
+    display: none;
+  }
+  #difficulty-field:enabled:has([value="adaptive"]:checked) small {
+    display: block;
+    color: var(--yellow);
+    font-size: 10px;
+    line-height: 1.2;
+    margin-top: 1px;
   }
 }

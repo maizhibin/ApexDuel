@@ -33,7 +33,8 @@ export function dailyRace(mode: Rules['mode'], now = Date.now()): SharedRace {
   } else {
     rules.opponents = demanding || field < 3 ? 1 : challenge ? 5 : 3
   }
-  rules.difficulty = rules.opponents === 1 ? 'easy' : challenge ? 'hard' : 'normal'
+  const regular = field === 7 ? 'adaptive' : 'normal'
+  rules.difficulty = rules.opponents === 1 ? 'easy' : challenge ? 'hard' : regular
   return { circuit, laps, rules }
 }
 

@@ -1,3 +1,4 @@
+import { adaptivePace } from './ai-pace.ts'
 import { lateralSpeed, racecraft } from './ai-traffic.ts'
 import { type Circuit, clamp, mix, smooth, wrap } from './circuit.ts'
 import type { TrafficCar } from './city-traffic.ts'
@@ -6,13 +7,17 @@ import type { Car, Controls } from './race.ts'
 import { racingLine } from './racing-line.ts'
 import { cornerSpeed, wheelLoad } from './road-forces.ts'
 import { compounds } from './setup.ts'
-import { brakeForce, type Difficulty, tyreGrip, type Vehicle, vehicles } from './vehicles.ts'
+import { brakeForce, tyreGrip, type Vehicle, vehicles } from './vehicles.ts'
 
 const levels = {
   easy: { grip: 0.5, pace: 0.63, brake: 0.42, gas: 0.64, reaction: 0.65 },
   normal: { grip: 0.68, pace: 0.88, brake: 0.57, gas: 0.9, reaction: 0.32 },
-  hard: { grip: 0.8, pace: 1, brake: 0.71, gas: 1, reaction: 0.12 },
+  hard: { grip: 0.91, pace: 1, brake: 0.8, gas: 1, reaction: 0.12 },
+  // Frozen benchmark for the existing medal table. Keep the same extra
+  // margin around ordinary traffic and blind intersections in the city.
+  reference: { grip: 0.8, pace: 1, brake: 0.71, gas: 1, reaction: 0.12 },
 }
+type Level = (typeof levels)[keyof typeof levels]
 
 // The grid position fixes the driver's pace, braking point, use of the
 // available track and willingness to stay in a tow. No player gap enters it.
@@ -27,31 +32,34 @@ const styles = [
 // Four-metre speed knots, including the grade and the grip already needed
 // by a tightening turn. Two backwards passes cover the lap seam. A shower
 // can reuse the same tyre profile repeatedly as the surface dries.
-function trajectory(c: Circuit, difficulty: Difficulty, style: (typeof styles)[number]) {
+function trajectory(c: Circuit, level: Level, style: (typeof styles)[number], baseGrip: number) {
   const path = racingLine(c).path
   const n = Math.ceil(c.length / 4)
   const step = c.length / n
-  const level = levels[difficulty]
+  const pro = level === levels.hard
   const profiles = new WeakMap<Vehicle, Float32Array>()
   return (s: Vehicle) => {
     const cached = profiles.get(s)
     if (cached) return cached
     const speeds = new Float32Array(n)
+    // A wet line and short transitions onto a bank need some of the
+    // lateral reserve that a pro can use for corner speed in the dry.
+    const budget = pro ? level.grip - 0.32 * Math.max(0, 1 - s.grip / baseGrip) : level.grip
     const top = s.top * level.pace * style.pace
     for (let i = 0; i < n; i++) {
       const j = Math.floor((i * c.samples.length) / n)
       const k = Math.max(path[j].bend, Math.abs(c.samples[j].bend))
-      const v = cornerSpeed(s, k, level.grip * style.pace, top, path[j].forces)
+      const v = cornerSpeed(s, k, budget * style.pace, top, path[j].forces)
       // Leave a little extra grip to catch the rear in high-speed sweepers.
       const margin = 0.045 * clamp((v - 42) / 20, 0, 1)
-      speeds[i] = margin ? cornerSpeed(s, k, (level.grip - margin) * style.pace, top, path[j].forces) : v
+      speeds[i] = margin ? cornerSpeed(s, k, (budget - margin) * style.pace, top, path[j].forces) : v
       if (c.series === 'ring') {
         // The outer tyres have not reached the banking while crossing
         // the joint. Leave grip for the turn-in before the backward solve.
         const ahead = (j + Math.round(30 / c.step)) % c.samples.length
         const here = Math.abs(c.samples[j].apron ?? 0)
         const entry = Math.abs(c.samples[ahead].apron ?? 0)
-        speeds[i] *= 1 - 0.1 * Math.min(1, Math.max(here, entry) * 14)
+        speeds[i] *= 1 - (pro ? 0.2 : 0.1) * Math.min(1, Math.max(here, entry) * 14)
       }
     }
     for (let i = 2 * n - 1; i >= 0; i--) {
@@ -86,24 +94,31 @@ const snowGrip = compounds.winter.grip[2]
 
 export function makeAI(
   circuit: Circuit,
-  s: Vehicle,
-  difficulty: Difficulty,
+  driver: Car,
+  difficulty: keyof typeof levels | { player: Car; finish: number; headToHead: boolean },
   index: number,
-  lane: number,
   street: readonly TrafficCar[] = [],
 ) {
-  const level = levels[difficulty]
+  const lane = driver.offset
+  let s = driver.spec
+  const planLevel = typeof difficulty === 'string' ? difficulty : 'hard'
+  const level = planLevel === 'hard' && circuit.series === 'city' ? levels.reference : levels[planLevel]
+  const adapt =
+    typeof difficulty === 'string'
+      ? undefined
+      : adaptivePace(difficulty.player, index, difficulty.finish, difficulty.headToHead)
+  let pace = 1
   const style = styles[index % styles.length]
   const path = racingLine(circuit).path
-  const profile = trajectory(circuit, difficulty, style)
+  const profile = trajectory(circuit, level, style, vehicles[driver.model].grip)
   let speeds = profile(s)
   const stride = speeds.length / circuit.length
   function plan(d: number) {
     const u = wrap(d, circuit.length) * stride
     const i = Math.floor(u)
-    return mix(speeds[i % speeds.length], speeds[(i + 1) % speeds.length], u - i)
+    return pace * mix(speeds[i % speeds.length], speeds[(i + 1) % speeds.length], u - i)
   }
-  const launch = level.reaction + ((index * 7) % 4) * 0.046
+  const launch = (adapt ? 0.42 : level.reaction) + ((index * 7) % 4) * 0.046
   const traffic = racecraft(circuit, style.patience, plan, street)
   let aim: number | undefined
   let avoiding = false
@@ -112,6 +127,7 @@ export function makeAI(
   const input: Controls = { gas: false, brake: false, left: false, right: false, axis: 0, pedal: 0 }
   return (car: Car, cars: Car[], time: number, dt: number) => {
     if (time < launch) return input
+    if (adapt) pace = adapt(car, dt)
     if (s !== car.spec) {
       s = car.spec
       speeds = profile(s)
@@ -172,24 +188,47 @@ export function makeAI(
     const desired = pass.target * (1 - 0.16 * edge)
     const delta = (Math.abs(direction) > 0.85 ? Math.min(desired, 5.5) : desired) - speed
     let brake = pass.hazard ? (street.length ? 0.71 : 0.48) : 1
+    // Changing lanes reserves front grip, but a corner can require more
+    // braking than a gentle lift behind the car ahead. Use the free-line
+    // speed here so a slow rival alone cannot cause an abrupt brake.
+    if (level === levels.hard && pass.hazard && !pass.urgent)
+      brake = Math.max(brake, Math.min(level.brake, (speed - target) * 0.42))
+    // Lift instead of showing brake lights to meet a lower cruising pace.
+    // Leave the normal braking plan in charge of bends and traffic.
+    if (
+      adapt &&
+      !pass.hazard &&
+      pass.target === target &&
+      !edge &&
+      Math.abs(direction) < 0.3 &&
+      target >= s.top * style.pace * pace - 0.1
+    )
+      brake = 0
     if (emergency) brake = mix(0.9, 0.3, clamp((Math.abs(car.steer) - 0.75) * 6, 0, 1))
     const evade = emergency && pass.tight
     if (circuit.series === 'f1') input.pad = evade
     if (evade) {
-      // Use the analog rack's catch response. Unwind earlier on the outside
-      // of a bend, where the road itself is moving away from the car.
+      // Unwind earlier on a slippery surface, especially with weight over
+      // the rear axle. On the outside the road itself is turning away,
+      // so the curvature matters more than the weight distribution.
       const vx = lateralSpeed(car)
-      const load = near * Math.sign(intent) * speed * speed
-      const preview = mix(0.16, 0.3, wet) - clamp(load * (load > 0 ? 0.15 : 0.009), -0.055, 0.04)
+      const side = Math.sign(intent)
+      const load = near * side * speed * speed
+      const outside = clamp(-load, 0, 1)
+      const balance = (0.46 - s.frontWeight) * mix(0.48, 0.06, outside)
+      const preview =
+        mix(0.15, 0.29 + balance, wet) - clamp(load * (load > 0 ? 0.15 : 0.009), -0.055, 0.04)
       const lock = mix(0.7, 1, wet)
       axis = clamp((intent - car.offset - preview * vx) * 9, -lock, lock)
       // Trail off the brakes as the chassis rotates. Analog pedal input is
       // already filtered by drive(), so don't add another reaction delay.
       brake = clamp(
-        mix(0.8, 0.86, wet) - 5 * Math.abs(direction) - 0.055 * Math.abs(vx),
-        mix(0.05, 0.2, wet),
+        mix(0.8, 0.9, wet) - 4 * Math.abs(direction) - 0.055 * Math.abs(vx),
+        mix(0.05, 0.25, wet),
         0.85,
       )
+      // Free up front grip for countersteer before the outer verge.
+      brake *= 1 - wet * outside * clamp(-car.steer * side, 0, 1)
     }
     // A car pushed nose-first against the fence cannot steer at rest.
     // Back up under its own power until the nose has room to swing out.
@@ -197,7 +236,11 @@ export function makeAI(
       const room = wallLimit(car, circuit.vergeAt(d, car.offset).wall) - Math.abs(car.offset)
       backing = room < (backing ? 4.5 : 0.55)
     } else backing = false
-    let pedal = evade ? -brake : pedalFor(delta, input.pedal ?? 0, level.gas, brake, dt)
+    // Keep enough torque in reserve to climb out of a slow uphill turn.
+    let throttle = adapt ? Math.max(0.3, pace ** 1.5) : level.gas
+    // Let the car settle before powering away from a pass on the verge.
+    if (car.dirt > 0 && speed > 10 && car.offset * lateralSpeed(car) > 0) throttle = 0
+    let pedal = evade ? -brake : pedalFor(delta, input.pedal ?? 0, throttle, brake, dt)
     if (backing) {
       const blocked = cars.some((other) => {
         if (other === car || other.finish !== null) return false

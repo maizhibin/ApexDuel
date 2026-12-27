@@ -142,6 +142,9 @@ export function racecraft(
     bend: number,
   ) => {
     const speed = Math.max(0, car.speed)
+    // On narrow approaches two cars need most of the available width.
+    // Queue earlier, even into slow hairpins, until there's room to pass.
+    const narrow = !straight && car.roadEdge < 5
     const stopped = stationaryCars(car, cars, speed, freeSpeed)
     let target = stopped.target
     traffic.length = 0
@@ -185,13 +188,13 @@ export function racecraft(
         !alongside &&
         !slow &&
         gap > nose + 0.4 &&
-        closing < 8 &&
+        closing < (narrow ? 10 : 8) &&
         Math.abs(dx) < 4.8 &&
-        speed > 22
+        speed > (narrow ? 12 : 22)
       ) {
         sides[other.id] = 0
-        const cushion = 3.5 + clamp(-other.accel * 0.13, 0, 2) + wet * 0.5
-        target = Math.min(target, other.speed + (gap - nose - cushion) * 0.87)
+        const cushion = (narrow ? 4.5 : 3.5) + clamp(-other.accel * 0.13, 0, 2) + wet * 0.5
+        target = Math.min(target, other.speed + (gap - nose - cushion) * (narrow ? 0.68 : 0.87))
         continue
       }
       if (!alongside && !held && (gap > pullOut || (gap > 8.2 && approach < 0.32))) {

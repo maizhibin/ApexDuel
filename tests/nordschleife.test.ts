@@ -138,7 +138,7 @@ test('a dry, unimpeded AI actually puts both front tyres in each bowl in either 
         car.distance = target - 500
         car.offset = 0
         car.speed = 24
-        race.brains[0] = makeAI(c, car.spec, 'hard', 0, car.offset)
+        race.brains[0] = makeAI(c, car, 'hard', 0)
         race.phase = 'racing'
         while (car.distance < target && race.elapsed < 40) stepRace(race, [idle, idle])
         const inner = -sign * car.offset

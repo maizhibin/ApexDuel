@@ -152,7 +152,7 @@ test('solo reference drivers complete both street directions in each weather wit
       const model = weather === 'snow' ? 'formula' : weather === 'rain' ? 'nova' : 'm4'
       const race = makeRace(track, 1, { ...defaults, mode: 'trial', vehicles: [model, model], weather })
       const car = race.cars[0]
-      race.brains[0] = makeAI(track, car.spec, 'hard', 0, car.offset)
+      race.brains[0] = makeAI(track, car, 'hard', 0)
       race.phase = 'racing'
       while (!race.trial?.completed && race.elapsed < track.length / 14) stepRace(race, inputs)
       assert.ok(race.trial?.result?.clean, `${weather}, reversed=${track.reversed}`)

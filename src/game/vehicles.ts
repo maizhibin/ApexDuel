@@ -1,6 +1,7 @@
 import { tr } from '../i18n.ts'
-import { clamp, smooth } from './circuit.ts'
+import { type Circuit, clamp, smooth } from './circuit.ts'
 import type { TrafficDensity } from './city-traffic.ts'
+import { referenceLap } from './medals.ts'
 import { factory, type Setup, type TimeOfDay, type Weather } from './setup.ts'
 
 export type Prototype = 'orion' | 'nova'
@@ -31,7 +32,7 @@ export function isGT(model: Model): model is GT {
   return model !== 'formula' && !isPrototype(model)
 }
 
-export type Difficulty = 'easy' | 'normal' | 'hard'
+export type Difficulty = keyof typeof difficulties
 
 export type Rules = {
   mode: 'duel' | 'solo' | 'trial'
@@ -49,12 +50,17 @@ export const defaults: Rules = {
   vehicles: ['m4', 'huracan'],
   opponents: 3,
   duelOpponents: 0,
-  difficulty: 'normal',
+  difficulty: 'adaptive',
   weather: 'clear',
   time: 'day',
   setup: [factory(), factory()],
 }
-export const difficulties = { easy: tr('入门'), normal: tr('标准'), hard: tr('专业') }
+export const difficulties = {
+  easy: tr('入门'),
+  normal: tr('标准'),
+  adaptive: tr('自适应'),
+  hard: tr('专业'),
+}
 export { teams } from './livery.ts'
 export const marques: Record<Model, string> = {
   m4: tr('BMW 宝马'),
@@ -499,7 +505,7 @@ export const vehicles: Record<Model, Vehicle> = {
 export const garage = Object.keys(vehicles) as Model[]
 
 // Add a row at a time. Each column matches the human driver's class.
-export function startingField(rules: Rules) {
+export function startingField(rules: Rules, circuit?: Circuit) {
   if (rules.mode === 'trial') return [rules.vehicles[0]]
   const single = rules.mode === 'solo'
   const players = rules.vehicles.slice(0, single ? 1 : 2)
@@ -508,6 +514,19 @@ export function startingField(rules: Rules) {
   const gt = garage.filter(isGT)
   const start = gt.findIndex((model) => players.includes(model)) + 1
   const others = [...gt.slice(start), ...gt.slice(0, start)].filter((model) => !players.includes(model))
+  // With only one GT rival the next garage entry can be a poor match
+  // for the circuit. Aim for a factory lap about 1% quicker, before lights out.
+  if (
+    circuit &&
+    single &&
+    count === 1 &&
+    isGT(players[0]) &&
+    (rules.difficulty === 'adaptive' || rules.difficulty === 'hard')
+  ) {
+    const lap = (model: Model) => referenceLap(circuit, model, rules.weather)
+    const target = lap(players[0]) * 0.99
+    others.sort((a, b) => Math.abs(lap(a) - target) - Math.abs(lap(b) - target))
+  }
   let next = 0
   const rivals = Array.from({ length: count }, (_, i) => {
     const player = players[i % players.length]

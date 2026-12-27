@@ -116,7 +116,7 @@ test('representative standing starts still match the reference table', () => {
     assert.equal(r.traffic.length, 0)
     assert.equal(r.cars.length, 1)
     const car = r.cars[0]
-    r.brains[0] = makeAI(c, car.spec, 'hard', 0, car.offset)
+    r.brains[0] = makeAI(c, car, 'reference', 0)
     r.phase = 'racing'
     while (!r.trial?.completed && r.elapsed < c.length / 14) stepRace(r, inputs)
     assert.ok(r.trial?.result?.clean)

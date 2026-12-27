@@ -41,7 +41,7 @@ import { type Recording, raceRecorder } from './game/replay.ts'
 import { equipment, factory, type Lamps, lampsOn, type Weather } from './game/setup.ts'
 import { readShare, sharedGrid } from './game/share.ts'
 import { makeSound } from './game/sound.ts'
-import { isRecord, trialKey } from './game/trial.ts'
+import { trialKey } from './game/trial.ts'
 import { type Model, type Rules, vehicles } from './game/vehicles.ts'
 import { makeStudio } from './render/showroom.ts'
 import { makeView } from './render/view.ts'
@@ -85,9 +85,13 @@ async function run() {
   let cup: Championship | undefined
   let regularGrid: Pick<typeof initial, 'rules' | 'laps' | 'circuit'> | undefined
   function lineup(circuit: Circuit, laps: number, rules: Rules) {
-    const best = rules.mode === 'trial' ? records.find(trialKey(circuit, rules)) : undefined
-    const next = makeRace(circuit, laps, rules, best, cup?.lineUp)
-    if (next.trial) next.trial.visible = records.visible
+    const key = rules.mode === 'trial' ? trialKey(circuit, rules) : undefined
+    const history = key ? records.open(key) : undefined
+    const next = makeRace(circuit, laps, rules, history?.lap, cup?.lineUp, history?.sectors)
+    if (next.trial) {
+      next.trial.visible = records.visible
+      next.trial.bySector = records.bySector
+    }
     return next
   }
   let race = lineup(initial.circuit, initial.laps, initial.rules)
@@ -576,6 +580,12 @@ async function run() {
     if (cmd === 'atlas') return openAtlas()
     if (cmd === 'close') closeMenu()
     if (cmd === 'start') prepare('countdown')
+    if (cmd === 'end-trial' && modal === 'pause' && race.trial) {
+      race.phase = 'finished'
+      render()
+      openMenu('result')
+      return
+    }
     if (cmd === 'grid') prepare('grid')
     if (cmd === 'help') openMenu('help')
     if (cmd === 'inputs') openMenu('inputs')
@@ -643,6 +653,17 @@ async function run() {
       cups.choose({ ...cups.choice, difficulty: target.value as Rules['difficulty'] })
       return redrawCup(target.id)
     }
+    if (
+      (modal === 'pause' || modal === 'record') &&
+      target instanceof HTMLSelectElement &&
+      target.name === 'ghost-mode' &&
+      race.trial
+    ) {
+      race.trial.bySector = target.value === 'sector'
+      records.show(race.trial.visible, race.trial.bySector)
+      render()
+      return
+    }
     if (modal === 'pause' && target instanceof HTMLSelectElement)
       setLights(Number(target.dataset.driver) as Player, target.value as Lamps)
     if (!(target instanceof HTMLInputElement)) return
@@ -675,7 +696,7 @@ async function run() {
       setGuide(data.has('guide'))
       rules.weather = data.get('weather') as Weather
       rules.time = data.get('time') as Rules['time']
-      if (rules.mode === 'trial') records.show(data.has('ghost'))
+      if (rules.mode === 'trial') records.show(data.has('ghost'), data.get('ghost-mode') === 'sector')
       else if (rules.mode === 'solo') {
         rules.opponents = Number(data.get('opponents')) as Rules['opponents']
       } else rules.duelOpponents = Number(data.get('opponents')) as Rules['duelOpponents']
@@ -780,19 +801,22 @@ async function run() {
     const delta = Math.max(0, (now - previous) / 1000)
     previous = now
     accumulator += Math.min(delta, 0.25)
+    const trial = race.trial
+    const revision = trial?.revision
     while (accumulator >= timeStep) {
       stepRace(race, keys)
       recording?.capture()
       keys[0].change = keys[1].change = undefined
       accumulator -= timeStep
     }
+    // Save a personal improvement at the gate. Neither a reload nor
+    // abandoning an unfinished lap should discard an earlier flying lap.
+    if (trial && trial.revision !== revision) {
+      records.saveTrial(trialKey(race.circuit, race.rules), trial)
+    }
     pads.road(now)
     render()
     if (race.phase === 'finished') {
-      const trial = race.trial
-      if (trial?.result && isRecord(trial)) {
-        trial.persisted = records.save(trialKey(race.circuit, race.rules), trial.result)
-      }
       if (cup) {
         cup = scoreRound(cup, race)
         cups.save(cup)

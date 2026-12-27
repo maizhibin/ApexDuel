@@ -2,11 +2,13 @@
 
 # Time Trial medals
 
-Choose **Time Trial** on the grid and open **Personal best** to see the Gold, Silver and Bronze targets. Once you have a personal best, the button shows your time. During a lap, the timing panel at the top left shows the next target. Aim for Bronze on your first run. After Gold, race your own ghost.
+Choose **Time Trial** on the grid and open **Personal best** to see the three targets. Each lap begins with Gold. Pass its time and the panel switches to Silver, then Bronze. If you miss Bronze, you can keep driving. Crossing the line brings back Gold. Matching the displayed millisecond counts.
 
-![Silver on a first lap at Skywing Speedway, 3.933 seconds short of Gold](trial-medals.webp)
+![Two laps at Skywing Speedway. Lap two was fastest, but the best second sector came from lap one.](trial-medals.webp)
 
-The results screen awards a medal for the lap you just finished. **Personal best** uses your personal best, so a slower lap never costs you a medal. Both screens compare times to the displayed millisecond. Matching the target counts. A clean lap earns a separate mark. Older records can earn medals even if they have no ghost data. The game calculates medals from existing records and keeps the same record categories and save format.
+Timing starts from rest on lap one. Each flying lap begins the instant you cross the line. Pause and choose **End session** to review the fastest completed lap and its medal. Here lap two took 37.473 seconds, 0.031 seconds short of Gold. S1 and S3 came from lap two, S2 from lap one. The sectors keep independent records. Only a complete lap earns a medal. A clean lap earns a separate mark.
+
+Choose **Best lap** to follow the full lap or **Best sectors** to restart the ghost at each timing gate. Completed sectors can set records even if you stop before the end of the lap. Old lap records still work, and their recordings provide sector ghosts when available. A slower attempt never overwrites a faster record. Each trace holds up to about 24 minutes. Sessions have no time or lap limit.
 
 ## How targets are set
 

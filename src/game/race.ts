@@ -7,7 +7,7 @@ import { drive, steeringInput, wallLimit, yawInertia } from './dynamics.ts'
 import { gapTrace, recordPassage } from './gaps.ts'
 import { liveryFor } from './livery.ts'
 import { type Conditions, conditions, equipment, factory, lampsOn } from './setup.ts'
-import { advanceTrial, createTrial, type RecordLap } from './trial.ts'
+import { advanceTrial, createTrial, type Mark, type RecordLap } from './trial.ts'
 import {
   defaults,
   gearIndex,
@@ -104,6 +104,7 @@ export function makeRace(
   rules: Rules = { ...defaults, vehicles: ['formula', 'formula'] },
   record?: RecordLap,
   field: readonly Model[] = startingField(rules),
+  sectors?: readonly Mark[],
 ) {
   const humans = rules.mode === 'duel' ? 2 : 1
   const sky = conditions(rules.weather, rules.time, 0)
@@ -120,7 +121,8 @@ export function makeRace(
     if (tour) enterStreet(circuit, car)
     return car
   })
-  const trial = rules.mode === 'trial' ? createTrial(cars[0], circuit.length, record) : undefined
+  const trial =
+    rules.mode === 'trial' ? createTrial(cars[0], circuit.length, record, sectors) : undefined
   const brains = cars.map((car) =>
     car.id < humans
       ? null
@@ -135,7 +137,7 @@ export function makeRace(
     trial,
     traffic,
     tour,
-    laps: trial ? 1 : laps,
+    laps: trial ? Infinity : laps,
     raceLaps: laps,
     phase: 'grid' as Phase,
     cars,
@@ -288,7 +290,9 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
       race.phase = 'racing'
       race.countdown = 0
       // The trial's first ghost sample was allocated before grid steering.
-      if (race.trial) race.trial.recording[0].rack = race.cars[0].rack
+      if (race.trial) {
+        race.trial.recording[0].rack = race.trial.previous.rack = race.cars[0].rack
+      }
     }
     return
   }

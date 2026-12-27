@@ -58,7 +58,9 @@ export function instruments(parent: THREE.Group, m: Trim, model: Model) {
     const pedal = car.braking ? -Math.max(1, Math.round(-car.pedal * 24)) : Math.round(car.throttle * 24)
     const trip = car.street
       ? `${(car.street.travel / 1000).toFixed(2)} KM`
-      : `LAP  ${lap} / ${race.laps}`
+      : race.trial
+        ? `LAP  ${lap} / ∞`
+        : `LAP  ${lap} / ${race.laps}`
     const key = [speed, selected, rev, trip, pedal].join('/')
     if (key === previous) return
     previous = key

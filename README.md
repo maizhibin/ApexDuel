@@ -57,7 +57,7 @@ Select a saved car to load it, make any further changes and confirm to put it on
 | --- | --- | --- |
 | Solo | 1, 3 or 5, with 3 by default | Race until you cross the line. The results include AI finishers and the distance remaining for everyone else. |
 | Split Screen | None by default, or add 2 or 4 | Once the first human finishes, the other has 15 seconds to finish. An AI can win without starting that clock. |
-| Time Trial | None | One lap from a standing start. Track all three sectors, top speed and your personal best, then race your ghost. |
+| Time Trial | None | Unlimited laps. Start from rest, then race a ghost of your best lap or your best individual sectors. |
 | Cups | 5 in solo, 4 in split-screen | Three one-lap rounds. The highest points total wins. |
 
 Choose Easy, Normal or Pro AI. Rivals match your class (GT, endurance prototype or Formula). In a mixed-class duel, each column of the grid follows the player in that column. Pick the same car for both players to compare driving technique.
@@ -72,7 +72,7 @@ The [live standings](docs/en/nordschleife-race.webp) show every driver’s gap t
 
 Each link opens a preview. Apply the settings to switch races. You can also choose a mode on the grid, open [Race setup](docs/en/daily.webp) and select the daily pick at the top. The button has a [shorter label on phones](docs/en/daily-phone.webp). Adjust the weather, direction or other options before confirming. Cancel to keep the previous race. Your car, tuning, racing line and ghost settings stay yours.
 
-The schedule uses your device clock and changes at midnight Beijing time (UTC+8). Each mode gets a different circuit that day and covers all 26 routes in 26 days. Conditions change on the next rotation. Nordschleife runs are always one lap, and snow reduces the AI field. A race you've already confirmed stays put at midnight.
+The schedule uses your device clock and changes at midnight Beijing time (UTC+8). Each mode gets a different circuit that day and covers all 26 routes in 26 days. Conditions change on the next rotation. Daily Nordschleife races are one lap. Time trials have no lap limit. Snow reduces the AI field. A race you've already confirmed stays put at midnight.
 
 To race the same conditions with a friend tomorrow, copy the link from Race setup. That link stays fixed, while the three links above follow the daily schedule. Two-player races use local split-screen.
 
@@ -86,7 +86,7 @@ Open the link on another device to [preview the race](docs/en/share-preview.webp
 | --- | --- |
 | [Aurora Bay at night](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E6%9E%81%E5%85%89%E5%86%B0%E6%B9%BE%E8%B5%9B%E9%81%93/reverse/clear/night/duel/5/4/normal) | Five reverse laps under clear skies. Two players and four Normal AI drivers. |
 | [Nordschleife in the rain](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E7%BA%BD%E5%8D%9A%E6%A0%BC%E6%9E%97%E5%8C%97%E7%8E%AF/reverse/rain/night/solo/5/5/hard) | Five reverse laps at night against five Pro AI drivers. |
-| [Star Harbor at dusk](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E6%98%9F%E6%B8%AF%E6%BB%A8%E6%B5%B7%E8%B5%9B%E9%81%93/forward/clear/dusk/trial/1) | One timed lap in the forward direction, with clear skies. |
+| [Star Harbor at dusk](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E6%98%9F%E6%B8%AF%E6%BB%A8%E6%B5%B7%E8%B5%9B%E9%81%93/forward/clear/dusk/trial/1) | Unlimited timed laps in the forward direction under clear skies. |
 | [Skywing sprint](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E9%A3%9E%E7%BF%BC%E9%AB%98%E9%80%9F%E7%8E%AF%E9%81%93/forward/clear/day/duel/1/0) | A one-lap duel in clear daylight, forward direction, no AI. |
 | [Mirror Lake in shifting weather](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E9%95%9C%E6%B9%96%E5%B1%B1%E5%9C%B0%E8%B5%9B%E9%81%93/reverse/showers/dusk/duel/5/4/normal) | Five reverse laps at dusk with passing showers. Two players and four Normal AI drivers. |
 
@@ -109,15 +109,19 @@ Progress saves after each round. Reopen Cups to continue after a reload. Leaving
 
 ## Time trials and ghosts
 
-Choose Time Trial, pick a car and circuit, then start the timer. Timing runs from the standing start through your first full lap. Reversing across a timing point never scores it twice. The [finish panel](docs/en/trial-medals.webp) shows your medal, three sector times and peak speed. Stay on track for a clean lap.
+[Try Skywing Speedway](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E9%A3%9E%E7%BF%BC%E9%AB%98%E9%80%9F%E7%8E%AF%E9%81%93/forward/clear/day/trial/1). Choose **Apply** and **Start Trial**, or select **Time Trial** on the grid. The first lap starts from rest. Cross the line at speed to begin a flying lap. The clock resets each lap. Reversing across a timing point never awards a second split.
 
-Aim for bronze first. The next target appears at the top left once you've earned a medal. [Gold, silver and bronze times](docs/en/MEDALS.md) depend on the car, circuit, direction and weather. Matching a target counts. The finish screen shows the current lap's medal. Your records show the best one, including any earned by older laps.
+Each lap starts with the [Gold target](docs/en/MEDALS.md). The panel switches to Silver, then Bronze as each time expires. Matching a target counts. Even if you miss Bronze, finish the lap to start another attempt at Gold.
 
-On your next run, a blue ghost follows the actual path of your fastest lap. It fades up close and has no collision or slipstream. The upper-left delta compares your time at the same point on track. Green negative numbers mean you're ahead, red positive numbers mean you're behind. The colored bars compare individual sectors. Press **G** or use the pause menu to hide the ghost while keeping the timing comparison.
+- **Best lap** replays your fastest complete lap. The ghost updates on the next lap whenever you beat your personal best.
+- **Best sectors** restarts the ghost at each timing gate using your quickest run through that sector. Your three best sectors may come from different laps. Completed sectors count even if you stop before finishing the lap.
+- **Time delta** compares your time at the same point on track. Green negative numbers mean you're ahead, red positive numbers mean you're behind. Crossing a timing gate briefly shows your sector comparison. Press **G** or use the pause menu to hide the ghost while keeping the delta. The ghost fades up close and has no collision or slipstream.
+
+Pause and choose **End session** to [review your fastest complete lap, medal and sector bests](docs/en/trial-medals.webp). In the sector panel, S2 · L1 means you set your best second sector on lap one. Replay shows up to 20 seconds leading into your fastest finish. Slower attempts leave your personal records intact.
 
 Open your records or select your best time at the top right of the grid. Each circuit keeps separate times by direction, car, weather, time of day, transmission and ABS/TCS combination. Use automatic gears with both assists on to challenge the earliest records. Tires and steering lock can vary within a group.
 
-Times live in this browser. The most recently improved records have priority for ghost storage. Runs over 24 minutes keep the result only. If storage is restricted, keep racing in the same tab. Switching back to racing restores your previous lap and opponent counts.
+Times live in this browser. The most recently improved records have priority for ghost storage. A lap or sector lasting 24 minutes or more retains its time without a ghost. If storage is restricted, keep racing in the same tab. Switching back to racing restores your previous lap and opponent counts.
 
 ![Chasing a personal-best ghost from the cockpit with the time delta at the top left](docs/en/time-trial.webp)
 

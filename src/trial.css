@@ -521,3 +521,69 @@ dialog[data-mode="record"] .trial-report + footer {
     margin-top: 6px;
   }
 }
+
+.ghost-pref select {
+  margin-left: auto;
+  padding: 5px 6px;
+  border: 1px solid #ffffff24;
+  border-radius: 4px;
+  color: #d5e9ff;
+  background: #191f30;
+  font: 600 13px / 1.2 var(--display);
+}
+#options .guide-setting.ghost-pref {
+  display: flex;
+  gap: 6px;
+}
+.ghost-pref #ghost-option {
+  margin-left: 0;
+}
+.ghost-flag.sector-ghost {
+  color: #b4a1ff;
+}
+.hud-medal[data-medal="none"] {
+  color: #c5cbd9;
+}
+.lap-winner {
+  margin-top: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #a9d9ff;
+}
+.split-report small span {
+  color: #bdc9dc;
+  font-weight: 500;
+}
+.pause-list .end-trial {
+  color: var(--yellow);
+  border-color: #f7c71a66;
+}
+@media (max-height: 600px) {
+  .lap-winner {
+    font-size: 11px;
+    margin-top: 2px;
+  }
+}
+@media (max-width: 440px) {
+  .trial-report + footer .ghost-pref {
+    gap: 6px;
+  }
+  .trial-report + footer .action {
+    min-width: 50px;
+    flex: 1;
+    font-size: 13px;
+    padding-inline: 9px;
+  }
+  .ghost-pref select {
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+  .trial-report + footer .ghost-pref label {
+    font-size: 12px;
+  }
+}
+@media (max-width: 370px) {
+  .trial-report + footer .action svg {
+    display: none;
+  }
+}

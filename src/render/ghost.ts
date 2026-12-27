@@ -62,10 +62,10 @@ export function personalGhost(scene: THREE.Scene) {
         float edge=1.-min(1.,abs(dot(norm,normalize(eye))));
         float rim=edge*edge;
         float sky=clamp(.53+.47*norm.y,0.,1.);
-        vec3 color=mix(vec3(.003,.08,.39),vec3(.03,.72,1.),sky);
+        vec3 color=mix(vec3(.005,.15,.62),vec3(.05,.86,1.),sky);
         if(kind>.5) color*=.18;
         color=mix(color,vec3(.41,1.,1.),rim);
-        float opacity=.35+.46*rim;
+        float opacity=.43+.43*rim;
         if(kind>1.5) {
           color=mix(vec3(1.,.04,.14),vec3(1.,.57,.35),stop);
           opacity=.83;
@@ -108,7 +108,9 @@ export function personalGhost(scene: THREE.Scene) {
         source = undefined
       }
       const trial = race.trial
-      if (trial?.visible && trial.reference && !source) build(model)
+      // Prepare the mesh on the grid, including first-time drivers who
+      // will acquire their first ghost without loading another race.
+      if (trial?.visible && !source) build(model)
       if (!trial?.visible || race.phase !== 'racing') return
       const pose = ghostPose(trial, race.elapsed)
       if (!pose) return

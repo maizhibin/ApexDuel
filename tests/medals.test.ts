@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { makeAI } from '../src/game/ai.ts'
 import { circuitFor, circuits } from '../src/game/circuit.ts'
-import { trialMedals } from '../src/game/medals.ts'
+import { liveMedal, trialMedals } from '../src/game/medals.ts'
 import { formatTime, idleControls, makeRace, stepRace } from '../src/game/race.ts'
 import { weatherNames } from '../src/game/setup.ts'
 import { referenceModels, referenceTimes, referenceWeather } from '../src/game/trial-references.ts'
@@ -36,17 +36,20 @@ test('every car has attainable, ordered goals for each weather and direction', (
     }
 })
 
-test('a new driver chases bronze, ties count at the displayed millisecond and a miss targets the next medal', () => {
+test('a new driver chases gold, ties count at the displayed millisecond and a miss targets the next medal', () => {
   const c = circuits[0]
   const empty = trialMedals(c, trial)
   assert.equal(empty.earned, undefined)
-  assert.equal(empty.next?.id, 'bronze')
+  assert.equal(empty.next?.id, 'gold')
+  assert.equal(liveMedal(empty.targets, 0)?.id, 'gold')
   assert.equal(empty.gap, undefined)
   for (const [i, t] of empty.targets.entries()) {
     const equal = (t.ms + 0.49) / 1000
     assert.equal(formatTime(equal), formatTime(t.ms / 1000))
     const earned = trialMedals(c, trial, equal)
     assert.equal(earned.earned?.id, t.id)
+    assert.equal(liveMedal(empty.targets, equal)?.id, t.id)
+    assert.equal(liveMedal(empty.targets, (t.ms + 0.51) / 1000)?.id, empty.targets[i + 1]?.id)
     assert.equal(earned.next?.id, empty.targets[i - 1]?.id)
     const missed = trialMedals(c, trial, (t.ms + 0.51) / 1000)
     assert.equal(missed.earned?.id, empty.targets[i + 1]?.id)
@@ -82,8 +85,9 @@ test('existing records earn medals without a ghost or new fields, a slower resul
   const race = makeRace(c, 1, trial, best)
   assert.ok(race.trial)
   assert.match(trialPanel(race, ''), /已获金牌/)
+  race.phase = 'finished'
   race.trial.result = lap(bronze.ms)
-  assert.match(trialPanel(race, ''), /本圈铜牌/)
+  assert.match(trialPanel(race, ''), /最快圈铜牌/)
   assert.equal(race.trial.best, best)
 })
 
@@ -110,7 +114,7 @@ test('representative standing starts still match the reference table', () => {
     const car = r.cars[0]
     r.brains[0] = makeAI(c, car.spec, 'hard', 0, car.offset)
     r.phase = 'racing'
-    while (!car.finish && r.elapsed < c.length / 14) stepRace(r, inputs)
+    while (!r.trial?.completed && r.elapsed < c.length / 14) stepRace(r, inputs)
     assert.ok(r.trial?.result?.clean)
     const row = referenceTimes[index * 2 + Number(reversed)]
     assert.equal(

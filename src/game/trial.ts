@@ -1,8 +1,24 @@
-import { type Circuit, clamp, mix } from './circuit.ts'
+import { type Circuit, clamp } from './circuit.ts'
 import type { Car } from './race.ts'
+import {
+  decode,
+  encode,
+  type Frame,
+  frame,
+  hz,
+  interpolate,
+  limit,
+  type Mark,
+  type Pose,
+  playback,
+  sample,
+  splitDelta,
+} from './trial-trace.ts'
 import type { Rules } from './vehicles.ts'
 
-// One independent standing-start record per car, direction and set of
+export type { Mark, Pose } from './trial-trace.ts'
+
+// One independent record per car, direction and set of
 // conditions. Retain the original key for standard assists and old saves.
 // Tyres, steering and speed tuning can still be compared against the same run.
 export function trialKey(circuit: Circuit, rules: Rules) {
@@ -22,150 +38,225 @@ export function trialKey(circuit: Circuit, rules: Rules) {
   return groups.join('|')
 }
 
-export type RecordLap = {
-  time: number
+export type RecordLap = Mark & {
   splits: number[]
   speed: number
   clean: boolean
-  trace?: string
 }
 
-export type Pose = Pick<Car, 'distance' | 'offset' | 'yaw' | 'rack' | 'braking'>
-type Frame = Pose & { progress: number }
-const hz = 12
-const bytes = 8
-const limit = 24 * 60 * hz
-
-function frame(car: Pose, previous: number): Frame {
-  const { distance, offset, yaw, rack, braking } = car
-  return { distance, offset, yaw, rack, braking, progress: Math.max(previous, distance) }
+export function timeGap(seconds: number, reference: number) {
+  return (Math.round(seconds * 1000) - Math.round(reference * 1000)) / 1000
+}
+export function quicker(a: Mark, b?: Mark) {
+  return !b || timeGap(a.time, b.time) < 0
 }
 
-// Uniform 12 Hz samples plus an exact final crossing. Distances are in track
-// coordinates so the same recording works on hills and in a reversed world.
-function encode(frames: Frame[]) {
-  const data = new DataView(new ArrayBuffer(frames.length * bytes))
-  for (const [i, f] of frames.entries()) {
-    const p = i * bytes
-    data.setInt32(p, Math.round(f.distance * 50))
-    data.setInt16(p + 4, Math.round(f.offset * 100))
-    data.setInt8(p + 6, Math.round(f.yaw * 220))
-    data.setUint8(p + 7, (Math.round(f.rack * 84) + 64) | (f.braking ? 128 : 0))
-  }
-  const raw = new Uint8Array(data.buffer)
-  let result = ''
-  for (let i = 0; i < raw.length; i += 8192) result += String.fromCharCode(...raw.subarray(i, i + 8192))
-  return btoa(result)
+export function sectorTime(lap: RecordLap, i: number) {
+  return lap.splits[i] - (lap.splits[i - 1] ?? 0)
 }
 
-function decode(record: RecordLap, length: number) {
-  if (!record.trace || record.trace.length > limit * 12) return
-  try {
-    const raw = atob(record.trace)
-    const size = raw.length / bytes
-    if (
-      !Number.isInteger(size) ||
-      size < 2 ||
-      size > limit ||
-      Math.abs((size - 1) / hz - record.time) > 1 / hz + 0.001
-    )
-      return
-    const data = new DataView(Uint8Array.from(raw, (c) => c.charCodeAt(0)).buffer)
-    const frames: Frame[] = []
-    let progress = -Infinity
-    for (let p = 0; p < data.byteLength; p += bytes) {
-      const distance = data.getInt32(p) / 50
-      const offset = data.getInt16(p + 4) / 100
-      if (distance > length + 0.02 || Math.abs(offset) > 12) return
-      const yaw = data.getInt8(p + 6) / 220
-      const b = data.getUint8(p + 7)
-      const rack = ((b & 127) - 64) / 84
-      progress = Math.max(progress, distance)
-      frames.push({ distance, offset, yaw, rack, braking: !!(b & 128), progress })
+// Existing standing-start records can supply a sector target even if no
+// separate sector traces were saved. Keep the old lap and its splits intact.
+function references(best: RecordLap | undefined, sectors: readonly Mark[], length: number) {
+  const reference = best && decode(best, length)
+  const targets: Mark[] = []
+  const traces: (Frame[] | undefined)[] = []
+  for (let i = 0; i < 3; i++) {
+    const start = (length * i) / 3
+    const end = (length * (i + 1)) / 3
+    const lapMark = best && { time: sectorTime(best, i) }
+    const useLap = lapMark && (!sectors[i] || quicker(lapMark, sectors[i]))
+    const mark = useLap ? lapMark : sectors[i]
+    if (!mark) break
+    let target: Mark = mark
+    let frames = decode(mark, end, start)
+    if (!frames && reference && best && lapMark && Math.abs(lapMark.time - mark.time) < 1e-7) {
+      const from = best.splits[i - 1] ?? 0
+      frames = []
+      for (let n = 0; n / hz < mark.time - 1e-9; n++) {
+        const pose = playback(reference, best, from + n / hz)
+        if (i && !n) pose.distance = start
+        frames.push(frame(pose, frames.at(-1)?.progress ?? pose.distance))
+      }
+      frames.push(frame({ ...playback(reference, best, best.splits[i]), distance: end }, end))
+      // If a later lap wins overall without beating this sector, its
+      // original lap trace will be gone. Preserve the extracted path.
+      target = { time: mark.time, trace: encode(frames) }
     }
-    if (Math.abs(length - frames[size - 1].distance) < 0.02) return frames
-  } catch {
-    // A damaged recording must not prevent the next race from starting.
+    targets.push(target)
+    traces.push(frames)
   }
+  return { reference, targets, traces }
 }
 
-export function createTrial(car: Car, length: number, best?: RecordLap) {
+export function createTrial(car: Car, length: number, best?: RecordLap, sectors: readonly Mark[] = []) {
+  const first = frame(car, car.distance)
+  const history = references(best, sectors, length)
   return {
     length,
+    // best/targets are personal records. result/sectors belong only to
+    // this session, even if all its laps are slower than a previous one.
+    prior: best,
     best,
+    priorSectors: history.targets.slice(),
+    ...history,
     visible: true,
-    reference: best && decode(best, length),
-    recording: [frame(car, car.distance)],
+    bySector: false,
+    completed: 0,
+    lapStart: 0,
+    bestLap: 0,
+    previous: frame(car, car.distance),
+    recording: [first],
+    segment: [first],
     splits: [] as number[],
+    changes: [] as (number | undefined)[],
+    sectors: [] as Mark[],
+    sectorLaps: [] as number[],
     speed: 0,
     clean: true,
+    last: undefined as RecordLap | undefined,
     result: undefined as RecordLap | undefined,
+    revision: 0,
     persisted: false,
   }
 }
 export type Trial = ReturnType<typeof createTrial>
 
-export function advanceTrial(trial: Trial, car: Car, before: number, elapsed: number, dt: number) {
-  if (trial.result) return
-  const now = elapsed + dt
-  trial.speed = Math.max(trial.speed, Math.round(car.speed * 3.6))
-  if (car.dirt > 0.5 || car.jolt > 0.32) trial.clean = false
-  // Interpolate the first forward crossing only, including after reversing.
-  while (trial.splits.length < 2) {
-    const marker = (trial.length * (trial.splits.length + 1)) / 3
-    if (car.distance < marker) break
-    const fraction = clamp((marker - before) / Math.max(car.distance - before, 0.000001), 0, 1)
-    trial.splits.push(elapsed + fraction * dt)
+// Reconcile a faster lap set in another tab when saving, without changing
+// this session's lap or sector results.
+export function syncTargets(trial: Trial, lap: RecordLap | undefined, sectors: readonly Mark[]) {
+  const ahead = lap && quicker(lap, trial.best)
+  if (!ahead && !sectors.some((s, i) => quicker(s, trial.targets[i]))) return
+  if (ahead) trial.best = trial.prior = lap
+  const merged = sectors.map((s, i) => {
+    if (!quicker(s, trial.targets[i])) return trial.targets[i]
+    trial.priorSectors[i] = s
+    return s
+  })
+  Object.assign(trial, references(trial.best, merged, trial.length))
+}
+
+function closeSector(trial: Trial, split: number) {
+  const i = trial.splits.length
+  const time = split - (trial.splits[i - 1] ?? 0)
+  trial.splits.push(split)
+  const target = trial.targets[i]
+  trial.changes.push(target ? timeGap(time, target.time) : undefined)
+  const mark: Mark = { time }
+  if (quicker(mark, trial.sectors[i])) {
+    trial.sectors[i] = mark
+    trial.sectorLaps[i] = trial.completed + 1
   }
-  const frames = trial.recording
-  if (frames.length < limit && (car.finish !== null || now * hz >= frames.length - 1e-7))
-    frames.push(frame(car, frames[frames.length - 1].progress))
-  if (car.finish === null) return
-  trial.splits.push(car.finish)
-  const { speed, clean, splits } = trial
-  const time = car.finish
-  trial.result = { time, speed, clean, splits }
-  if (isRecord(trial) && frames.length < limit) trial.result.trace = encode(frames)
+  if (quicker(mark, target)) {
+    const frames = trial.segment.length < limit ? trial.segment : undefined
+    if (frames) mark.trace = encode(frames)
+    trial.targets[i] = mark
+    trial.traces[i] = frames
+    trial.revision++
+  }
+}
+
+function closeLap(trial: Trial, crossing: number, first: Frame) {
+  const { speed, clean, splits, recording } = trial
+  const lap: RecordLap = { time: crossing - trial.lapStart, splits, speed, clean }
+  trial.last = lap
+  trial.completed++
+  if (quicker(lap, trial.result)) {
+    trial.result = lap
+    trial.bestLap = trial.completed
+  }
+  if (quicker(lap, trial.best)) {
+    trial.best = lap
+    trial.reference = recording.length < limit ? recording : undefined
+    if (trial.reference) lap.trace = encode(trial.reference)
+    trial.revision++
+  }
+  trial.lapStart = crossing
+  trial.speed = 0
+  trial.splits = []
+  trial.changes = []
+  trial.clean = true
+  trial.recording = [first]
+}
+
+// Use exactly the same finish distance as race.ts. Multiplying by three
+// before dividing can land one floating-point step beyond the finish.
+function nextGate(trial: Trial) {
+  return (trial.completed + (trial.splits.length + 1) / 3) * trial.length
+}
+
+// A time trial has one continuous physics clock. Stop each timer on its
+// interpolated forward crossing, without moving the car or wasting the
+// remainder of the tick. Reversing never rearms a gate already crossed.
+export function advanceTrial(trial: Trial, car: Car, before: number, elapsed: number, dt: number) {
+  const previous = trial.previous
+  previous.distance = before
+  const speed = Math.round(car.speed * 3.6)
+  const dirty = car.dirt > 0.5 || car.jolt > 0.32
+  trial.speed = Math.max(trial.speed, speed)
+  if (dirty) trial.clean = false
+  let base = trial.completed * trial.length
+  let from: Pose = previous
+  let clock = elapsed
+  let start = trial.lapStart + (trial.splits.at(-1) ?? 0)
+  let gate = nextGate(trial)
+  while (car.distance >= gate && before < gate) {
+    const fraction = clamp((gate - before) / (car.distance - before), 0, 1)
+    const crossing = elapsed + dt * fraction
+    const pose = interpolate(previous, car, fraction)
+    const finish = { ...pose, distance: gate - base }
+    sample(trial.segment, from, pose, base, clock - start, crossing - clock, finish)
+    closeSector(trial, crossing - trial.lapStart)
+    if (trial.splits.length === 3) {
+      sample(trial.recording, previous, pose, base, elapsed - trial.lapStart, crossing - elapsed, finish)
+      finish.distance = 0
+      closeLap(trial, crossing, frame(finish, 0))
+      base = trial.completed * trial.length
+      trial.speed = speed
+      trial.clean = !dirty
+    }
+    trial.segment = [frame(finish, finish.distance)]
+    start = clock = crossing
+    from = pose
+    gate = nextGate(trial)
+  }
+  sample(trial.segment, from, car, base, clock - start, elapsed + dt - clock)
+  const lapTick = Math.max(elapsed, trial.lapStart)
+  sample(
+    trial.recording,
+    lapTick === elapsed ? previous : from,
+    car,
+    base,
+    lapTick - trial.lapStart,
+    elapsed + dt - lapTick,
+  )
+  previous.distance = car.distance
+  previous.offset = car.offset
+  previous.yaw = car.yaw
+  previous.rack = car.rack
+  previous.braking = car.braking
 }
 
 export function isRecord(trial: Trial) {
-  return (
-    !!trial.result &&
-    (!trial.best || Math.round(trial.result.time * 1000) < Math.round(trial.best.time * 1000))
-  )
+  return !!trial.result && quicker(trial.result, trial.prior)
 }
 
-// At the same position compare elapsed time to the earliest matching pass
-// in the record. The ghost itself still shows any reverse travel faithfully.
+function active(trial: Trial, elapsed: number) {
+  const i = trial.splits.length
+  const lapTime = elapsed - trial.lapStart
+  if (!trial.bySector) return { frames: trial.reference, mark: trial.best, time: lapTime }
+  return { frames: trial.traces[i], mark: trial.targets[i], time: lapTime - (trial.splits[i - 1] ?? 0) }
+}
+
 export function timeDelta(trial: Trial, distance: number, elapsed: number) {
-  const { reference, best } = trial
-  if (!reference || !best) return
-  let lo = 0
-  let hi = reference.length - 1
-  while (lo + 1 < hi) {
-    const mid = (lo + hi) >> 1
-    if (reference[mid].progress < distance) lo = mid
-    else hi = mid
-  }
-  const low = reference[lo].progress
-  const t = clamp((distance - low) / Math.max(0.001, reference[hi].progress - low), 0, 1)
-  const end = hi === reference.length - 1 ? best.time : hi / hz
-  return elapsed - mix(lo / hz, end, t)
+  const { frames, mark, time } = active(trial, elapsed)
+  if (frames && mark) return splitDelta(frames, mark, distance - trial.completed * trial.length, time)
 }
 
 export function ghostPose(trial: Trial, elapsed: number): Pose | undefined {
-  const { reference, best } = trial
-  if (!reference || !best || elapsed < 0 || elapsed >= best.time) return
-  const i = Math.min(reference.length - 2, Math.floor(elapsed * hz))
-  const a = reference[i]
-  const b = reference[i + 1]
-  const end = i + 2 === reference.length ? best.time : (i + 1) / hz
-  const t = clamp((elapsed - i / hz) / (end - i / hz), 0, 1)
-  return {
-    distance: mix(a.distance, b.distance, t),
-    offset: mix(a.offset, b.offset, t),
-    yaw: mix(a.yaw, b.yaw, t),
-    rack: mix(a.rack, b.rack, t),
-    braking: t < 0.5 ? a.braking : b.braking,
-  }
+  const { frames, mark, time } = active(trial, elapsed)
+  if (!frames || !mark || time < 0 || time >= mark.time) return
+  const pose = playback(frames, mark, time)
+  pose.distance += trial.completed * trial.length
+  return pose
 }

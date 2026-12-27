@@ -6,7 +6,7 @@ import { conditions } from '../src/game/setup.ts'
 import { spectators, terrace } from '../src/render/crowd.ts'
 import { homeFlag } from '../src/render/flags.ts'
 import { venueLayout } from '../src/render/grounds.ts'
-import { place } from '../src/render/road.ts'
+import { addRingVenue } from '../src/render/ring-venue.ts'
 
 function grandstand() {
   const root = new THREE.Group()
@@ -113,51 +113,84 @@ test('the race clock freezes poses on pause and reduced motion while lighting fo
   assert.ok(sun > rain && rain > daylight.value.r)
 })
 
-test('hillside stands have level terraces with buried footings and seated spectators above the terrain', () => {
-  for (const ring of circuits.filter((c) => c.series === 'ring')) {
-    for (const circuit of [ring, circuitFor(ring.index, true)]) {
-      let hillside = false
-      for (const { stand, side } of venueLayout(circuit).straights) {
-        if (!stand) continue
-        const { point, depth, bays } = stand
-        assert.equal(point.grade, 0)
-        const base = point.height ?? 0
-        const half = (bays * terrace.bay) / 2
-        for (let s = -half; s <= half; s += 1.5) {
-          for (let d = 14.8; d < 31.21; d += 0.82) {
-            const [x, , z] = place(point, side * d, 0, s)
-            const ground = circuit.groundAt(x, z)
-            assert.ok(ground >= base - depth && ground < base + terrace.floor)
-          }
-        }
-        if (hillside || Math.abs(base) < 4) continue
-        hillside = true
-        const root = new THREE.Group()
-        spectators(root).fill(point, side, bays)
-        const block = root.children[0]
-        assert.ok(block instanceof THREE.LOD)
-        const mesh = block.levels[0].object.children[0]
-        assert.ok(mesh instanceof THREE.Mesh)
-        const seats = mesh.geometry.getAttribute('seat')
-        for (let i = 0; i < seats.count; i++) {
-          const y = block.position.y + seats.getY(i)
-          const row = (y - base - terrace.floor) / terrace.rise
+test('T13, the Brünnchen bank and both overpasses follow the same terrain in either direction', () => {
+  const ring = circuits.find((c) => c.series === 'ring')
+  assert.ok(ring)
+  const positions: THREE.Vector3[] = []
+  for (const circuit of [ring, circuitFor(ring.index, true)]) {
+    const sign = circuit.reversed ? -1 : 1
+    const root = new THREE.Group()
+    const plain = new THREE.MeshBasicMaterial()
+    const atlas = new THREE.MeshBasicMaterial()
+    addRingVenue(root, circuit, plain, spectators(root), atlas)
+    root.updateMatrixWorld()
+    const layout = venueLayout(circuit)
+    assert.equal(layout.main, undefined)
+    assert.equal(layout.pit, false)
+    assert.equal(layout.straights.length, 0)
+    let count = 0,
+      banks = 0,
+      crossings = 0,
+      t13 = 0
+    for (const obj of root.children) {
+      if (obj instanceof THREE.LOD) {
+        if (sign === 1) positions.push(obj.position.clone())
+        else {
+          const start = positions[banks]
           assert.ok(
-            Math.abs(row - Math.round(row)) < 1e-5 &&
-              Math.round(row) >= 0 &&
-              Math.round(row) < terrace.rows,
+            Math.hypot(start.x + obj.position.x, start.z + obj.position.z, start.y - obj.position.y) <
+              0.001,
           )
         }
+        assert.equal(layout.canPlant(obj.position, 1), false)
+        banks++
+        for (const mesh of obj.levels[0].object.children) {
+          assert.ok(mesh instanceof THREE.Mesh)
+          const seats = mesh.geometry.getAttribute('seat')
+          for (let i = 0; i < seats.count; i++) {
+            const v = new THREE.Vector3(seats.getX(i), seats.getY(i), seats.getZ(i)).applyMatrix4(
+              mesh.matrixWorld,
+            )
+            const apron = Math.hypot(v.x, v.z) < 72
+            const ground = apron
+              ? circuit.at(-v.z, sign * circuit.wall).height + 0.08
+              : circuit.groundAt(v.x, v.z)
+            assert.ok(Math.abs(v.y - ground) < 0.045)
+            count++
+          }
+        }
+        continue
       }
-      assert.ok(hillside)
+      const paddock = obj.name === 'T13'
+      if (!paddock && obj.name !== 'scenery-bridge') continue
+      const bridge = circuit.at(sign * [17883, 18057][crossings])
+      for (const mesh of obj.children) {
+        assert.ok(mesh instanceof THREE.Mesh)
+        const p = mesh.geometry.getAttribute('position')
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i),
+            z = p.getZ(i)
+          const centre = paddock ? circuit.at(-z) : bridge
+          const lateral = sign * ((z - centre.z) * centre.tx - (x - centre.x) * centre.tz)
+          if (paddock) {
+            assert.ok(lateral > circuit.wall, 'T13 lies behind the right-hand rail on the forward lap')
+            assert.ok(p.getY(i) - centre.height < 11, 'no GP tower on the start line')
+            t13++
+          } else if (Math.abs(lateral) < circuit.wall) {
+            assert.ok(p.getY(i) - centre.height > 5.5)
+          }
+        }
+      }
+      if (!paddock) crossings++
     }
+    assert.ok(t13 > 0 && banks > 3 && count > 200)
+    assert.equal(crossings, 2)
   }
 })
 
 test('full grandstand and pit footprints, flags, wheel and trees clear all neighbouring track sections', () => {
   for (const circuit of circuits.flatMap((c) => [c, circuitFor(c.index, true)])) {
     const layout = venueLayout(circuit)
-    assert.ok(layout.main && layout.pit, circuit.name)
     function footprint(at: Sample, side: number, half: number) {
       for (const sample of circuit.samples) {
         const x = sample.x - at.x,
@@ -168,8 +201,11 @@ test('full grandstand and pit footprints, flags, wheel and trees clear all neigh
         assert.ok(along ** 2 + across ** 2 > barrier ** 2, circuit.name)
       }
     }
-    footprint(layout.main.point, -1, (layout.main.bays * terrace.bay) / 2)
-    footprint(circuit.at(-7), 1, 72)
+    if (circuit.series !== 'ring') {
+      assert.ok(layout.main && layout.pit, circuit.name)
+      footprint(layout.main.point, -1, (layout.main.bays * terrace.bay) / 2)
+      footprint(circuit.at(-7), 1, 72)
+    }
     for (const { side, stand, flags } of layout.straights) {
       if (stand) footprint(stand.point, side, (stand.bays * terrace.bay) / 2)
       for (const pole of flags) {
@@ -182,7 +218,7 @@ test('full grandstand and pit footprints, flags, wheel and trees clear all neigh
     if (circuit.country) {
       assert.equal(layout.wheel, undefined)
       assert.ok(homeFlag(circuit.country))
-      assert.equal(layout.canPlant({ x: -48, z: -112 }, 4), false)
+      if (circuit.series !== 'ring') assert.equal(layout.canPlant({ x: -48, z: -112 }, 4), false)
     } else if (circuit.theme) {
       assert.equal(layout.wheel, undefined)
       assert.equal(layout.canBuild(0, -115, 5), false)
@@ -193,7 +229,7 @@ test('full grandstand and pit footprints, flags, wheel and trees clear all neigh
       }
     }
     for (let i = 0; i < circuit.length; i += 23) {
-      assert.equal(layout.canPlant(circuit.at(i, barrier + 2.6), 3), false)
+      assert.equal(layout.canPlant(circuit.at(i, circuit.wall + 2.6), 3), false)
     }
     assert.ok(layout.straights.filter(({ stand }) => stand).length <= 12)
   }

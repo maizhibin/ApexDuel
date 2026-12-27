@@ -149,6 +149,9 @@ test('each category remembers its own track when switching between all three', a
   }
   const profile = page.locator('.layout .profile')
   await expect(profile).toBeVisible()
+  await expect(page.locator('.layout .relief')).toHaveText('高差 293 m')
+  await expect(page.locator('.ring-source a')).toHaveCount(3)
+  await expect(page.locator('.ring-source a').last()).toHaveAttribute('href', /docs\/NORDSCHLEIFE\.md$/)
   await expect(profile).toHaveCSS('transform', 'none')
   await choose(page, 'direction', 'reverse')
   await expect(profile).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)')
@@ -279,6 +282,7 @@ test.describe('touch garage and race directions', () => {
       [667, 375],
       [844, 390],
       [874, 292],
+      [932, 430],
       [768, 1024],
       [1280, 720],
     ]
@@ -310,7 +314,7 @@ test.describe('touch garage and race directions', () => {
     await page.tap('#setup')
     for (const group of ['original', 'f1', 'ring']) {
       await page.tap(`[data-cmd="${group}"]`)
-      await fits('.direction label,#circuits button,.layout')
+      await fits('.direction label,#circuits button,.layout,.ring-source a')
     }
   })
 })

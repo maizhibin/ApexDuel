@@ -1,7 +1,9 @@
+import { axleBank, crossHeight } from './cross-section.ts'
 import { grandPrixLayouts } from './grand-prix.ts'
 import { hangzhou, hangzhouElevation } from './hangzhou-course.ts'
-import { nordschleife, ringProfile } from './nordschleife.ts'
+import { nordschleife, ringGround } from './nordschleife.ts'
 import { fjordProfile, lakeProfile, originalRoutes, type Theme } from './original-routes.ts'
+import { ringVerge, ringWall } from './ring-verges.ts'
 import { applyElevation, hillside } from './terrain.ts'
 
 // World coordinates are metres. At the grid the car faces -Z and its right is +X.
@@ -12,19 +14,22 @@ export type Sample = Point & {
   bend: number
   height?: number
   grade?: number
+  bank?: number
+  halfWidth?: number
+  apron?: number
+  vertical?: number
 }
-type RoadSample = Required<Sample>
+export type RoadSample = Sample & { height: number; grade: number }
 type Corner = readonly [x: number, z: number, radius: number]
 type Series = 'original' | 'f1' | 'ring' | 'city'
 type Layout = {
   name: string
   difficulty: string
-  points: readonly Corner[]
   series?: Series
   theme?: Theme
   country?: string
   lapLength?: number
-}
+} & ({ points: readonly Corner[] } | { survey: () => RoadSample[]; lapLength: number })
 
 export const layouts: Layout[] = [
   {
@@ -99,7 +104,7 @@ function direction(a: Point, b: Point) {
 }
 
 // Tangent circular arcs keep the straights straight and make every bend measurable.
-function roundedPath(layout: Layout) {
+function roundedPath(layout: Layout & { points: readonly Corner[] }) {
   const points = layout.points.map(([x, z, radius]) => ({ x, z, radius }))
   const path: Point[] = [points[0]]
   for (let i = 1; i < points.length; i++) {
@@ -129,7 +134,7 @@ function roundedPath(layout: Layout) {
   return path
 }
 
-export function makeCircuit(layout: Layout, index = layouts.indexOf(layout)) {
+function standardSamples(layout: Layout & { points: readonly Corner[] }) {
   const path = roundedPath(layout)
   const cumulative = [0]
   for (let i = 1; i < path.length; i++) {
@@ -141,7 +146,6 @@ export function makeCircuit(layout: Layout, index = layouts.indexOf(layout)) {
   const length = layout.lapLength ?? measured
   const scale = length / measured
   const count = Math.ceil(length)
-  const step = length / count
   const samples: RoadSample[] = []
   let segment = 1
   for (let i = 0; i < count; i++) {
@@ -160,18 +164,31 @@ export function makeCircuit(layout: Layout, index = layouts.indexOf(layout)) {
       grade: 0,
     })
   }
+  return { samples, length }
+}
+
+export function makeCircuit(layout: Layout, index = layouts.indexOf(layout)) {
+  const { samples, length } =
+    'survey' in layout ? { samples: layout.survey(), length: layout.lapLength } : standardSamples(layout)
+  const count = samples.length
+  const step = length / count
   const sample = (i: number) => samples[wrap(i, count)]
   for (let i = 0; i < count; i++) {
     const d = direction(sample(i - 1), sample(i + 1))
     samples[i].tx = d.x
     samples[i].tz = d.z
   }
+  // The surveyed grid defines our axes. Remove the tiny direction error
+  // introduced by rounding the adjacent B-spline controls to millimetres.
+  if ('survey' in layout) {
+    samples[0].tx = 0
+    samples[0].tz = -1
+  }
   for (let i = 0; i < count; i++) {
     const a = sample(i - 4)
     const b = sample(i + 4)
     samples[i].bend = Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz) / (8 * step)
   }
-  if (layout.series === 'ring') applyElevation(samples, step, ringProfile)
   if (layout.theme === 'lake') applyElevation(samples, step, lakeProfile)
   if (layout.theme === 'fjord') applyElevation(samples, step, fjordProfile)
   if (layout.series === 'city') applyElevation(samples, step, hangzhouElevation)
@@ -189,7 +206,10 @@ function sampledCircuit(
   const count = samples.length
   const mountain = layout.series === 'ring' || layout.theme === 'lake' || layout.theme === 'fjord'
   const elevated = mountain || layout.series === 'city'
-  const groundAt = rotatedGround ?? (mountain ? hillside(samples, layout.theme) : () => -0.06)
+  const ring = layout.series === 'ring'
+  const groundAt =
+    rotatedGround ??
+    (mountain ? hillside(samples, layout.theme, ring ? ringGround : undefined) : () => -0.06)
   const step = length / count
   const sample = (i: number) => samples[wrap(i, count)]
   function heightAt(distance: number) {
@@ -205,7 +225,7 @@ function sampledCircuit(
     const b = sample(i + 1)
     const tx = mix(a.tx, b.tx, t)
     const tz = mix(a.tz, b.tz, t)
-    return {
+    const p: RoadSample = {
       x: mix(a.x, b.x, t) - tz * lateral,
       z: mix(a.z, b.z, t) + tx * lateral,
       tx,
@@ -214,9 +234,50 @@ function sampledCircuit(
       height: mix(a.height, b.height, t),
       grade: mix(a.grade, b.grade, t),
     }
+    if (a.halfWidth) {
+      p.halfWidth = mix(a.halfWidth, b.halfWidth ?? a.halfWidth, t)
+      p.bank = mix(a.bank ?? 0, b.bank ?? 0, t)
+      p.apron = mix(a.apron ?? 0, b.apron ?? 0, t)
+      p.vertical = mix(a.vertical ?? 0, b.vertical ?? 0, t)
+      if (lateral) {
+        p.height += crossHeight(p, lateral)
+        p.bank = axleBank(p, lateral)
+        // On a hairpin the inside lane is shorter. Also include the
+        // rise of the outer tyre as the track progressively banks.
+        const rise = mix(
+          crossHeight(b, lateral) - crossHeight(sample(i - 1), lateral),
+          crossHeight(sample(i + 2), lateral) - crossHeight(a, lateral),
+          t,
+        )
+        p.grade = (p.grade + rise / (2 * step)) / Math.max(0.45, 1 - lateral * p.bend)
+      }
+    }
+    return p
   }
   const series: Series = layout.series ?? 'original'
-  return { ...layout, series, index, reversed, length, step, samples, at, heightAt, groundAt, elevated }
+  const wall = ring ? ringWall : barrier
+  const standardVerge = { wall, sand: false }
+  function vergeAt(distance: number, lateral: number) {
+    if (!ring) return standardVerge
+    return reversed
+      ? ringVerge(wrap(-distance, length), -lateral)
+      : ringVerge(wrap(distance, length), lateral)
+  }
+  return {
+    ...layout,
+    series,
+    index,
+    reversed,
+    length,
+    step,
+    samples,
+    at,
+    heightAt,
+    groundAt,
+    elevated,
+    wall,
+    vergeAt,
+  }
 }
 export type Circuit = ReturnType<typeof makeCircuit>
 export const circuits = layouts.map(makeCircuit)
@@ -232,22 +293,29 @@ export function circuitFor(index: number, reversed = false): Circuit {
   // shared grid still faces -Z. Both operations flip the tangent, so it
   // keeps its original value. Only the traversal flips signed curvature.
   const samples = forward.samples.map((_, i, all) => {
-    const { x, z, tx, tz, bend, height, grade } = all[i ? all.length - i : 0]
-    return { x: -x, z: -z, tx, tz, bend: -bend, height, grade: -grade }
+    const p = all[i ? all.length - i : 0]
+    const { x, z, tx, tz, bend, height, grade } = p
+    const point: RoadSample = { x: -x, z: -z, tx, tz, bend: -bend, height, grade: -grade }
+    if (p.halfWidth) {
+      point.halfWidth = p.halfWidth
+      point.bank = -(p.bank ?? 0)
+      point.apron = -(p.apron ?? 0)
+      point.vertical = p.vertical
+    }
+    return point
   })
   const layout = layouts[forward.index]
-  const points = layout.points
-    .slice(1)
-    .reverse()
-    .map(([x, z, radius]): Corner => [-x, -z, radius])
-  points.unshift(layout.points[0])
-  const reverse = sampledCircuit(
-    { ...layout, points },
-    forward.index,
-    true,
-    forward.length,
-    samples,
-    (x, z) => forward.groundAt(-x, -z),
+  let reversedLayout = layout
+  if ('points' in layout) {
+    const points = layout.points
+      .slice(1)
+      .reverse()
+      .map(([x, z, radius]): Corner => [-x, -z, radius])
+    points.unshift(layout.points[0])
+    reversedLayout = { ...layout, points }
+  }
+  const reverse = sampledCircuit(reversedLayout, forward.index, true, forward.length, samples, (x, z) =>
+    forward.groundAt(-x, -z),
   )
   reversedCircuits.set(forward.index, reverse)
   return reverse

@@ -15,14 +15,13 @@ type Traffic = {
   drift: number
 }
 
-const edge = 6.35
 function lateralSpeed(car: Car) {
   return car.speed * Math.sin(car.yaw) + car.slip * Math.cos(car.yaw)
 }
 
 // Check the free side of every projected car and the midpoint of any gap
 // between two. Preserve an overlapping rival's lane before making a pass.
-function chooseLane(car: Car, traffic: Traffic[], line: number, left: number) {
+function chooseLane(car: Car, traffic: Traffic[], line: number, left: number, edge: number) {
   const lanes = [line, left, edge]
   for (const t of traffic) {
     lanes.push(t.left, t.right)
@@ -90,7 +89,8 @@ export function racecraft(
   function passTraffic(car: Car, speed: number, line: number, target: number, wet: number) {
     const vx = lateralSpeed(car)
     // Leave the oncoming lane clear, including around a blind turn.
-    line = chooseLane(car, traffic, line, street.length ? -1.72 : -edge)
+    const edge = car.roadEdge - 1.45
+    line = chooseLane(car, traffic, line, street.length ? -1.72 : -edge, edge)
     let urgent = false,
       hazard = false
     for (const t of traffic) {

@@ -48,6 +48,10 @@ export const buttons = {
 }
 export type Command = keyof typeof buttons
 export const commands = Object.keys(buttons) as Command[]
+const cameraKeys = ['camera', 'previous'] as const
+const otherKeys = commands.filter((key) => key !== 'camera' && key !== 'previous')
+const pressThreshold = 0.55
+const releaseThreshold = 0.2
 export type Layout = {
   steer: Axis
   gas: Pedal
@@ -77,9 +81,23 @@ export function shapeStick(x: number, { dead, feel }: Preferences) {
   const t = unit((Math.abs(x) * 100 - dead) / (98 - dead))
   return t ? Math.sign(x) * t * (1 - (1 - t) * (0.9 - feel * 0.009)) : 0
 }
-export function readPad(pad: Hardware, layout: Layout, options: Preferences) {
+// Some pressure buttons cross the threshold used by calibration before the
+// driver raises "pressed". Wait for release to avoid retriggering on jitter.
+export function cameraButtons(pad: Hardware, layout: Layout, previous = 0) {
   let held = 0
-  for (const key of commands) {
+  for (const key of cameraKeys) {
+    const index = layout.keys[key]
+    if (index === undefined) continue
+    const button = pad.buttons[index]
+    const bit = 1 << buttons[key]
+    const threshold = previous & bit ? releaseThreshold : pressThreshold
+    if (button?.pressed || unit(button?.value) >= threshold) held |= bit
+  }
+  return held
+}
+export function readPad(pad: Hardware, layout: Layout, options: Preferences, previous = 0) {
+  let held = cameraButtons(pad, layout, previous)
+  for (const key of otherKeys) {
     const index = layout.keys[key]
     if (index !== undefined && pad.buttons[index]?.pressed) held |= 1 << buttons[key]
   }
@@ -138,11 +156,11 @@ export function calibration(pad: Hardware) {
   function sample(raw: Hardware) {
     if (step >= steps.length && !releasing) return layout as Layout
     const axis = raw.axes.findIndex((v, i) => Math.abs(v - rest[i]) > 0.62)
-    const button = raw.buttons.findIndex((b) => b.value >= 0.55)
+    const button = raw.buttons.findIndex((b) => b.value >= pressThreshold)
     if (releasing) {
       if (
         raw.axes.every((v, i) => Math.abs(v - rest[i]) < 0.24) &&
-        raw.buttons.every((b) => b.value < 0.2)
+        raw.buttons.every((b) => b.value < releaseThreshold)
       )
         releasing = false
       return

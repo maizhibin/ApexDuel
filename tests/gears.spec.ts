@@ -104,7 +104,7 @@ test('standard and calibrated controllers shift together, ignore held buttons an
         steer: { axis: 0, center: 0, sign: 1 },
         gas: { axis: 1, center: -1, sign: 1 },
         brake: { axis: 2, center: -1, sign: 1 },
-        keys: { confirm: 6, back: 7, menu: 9, lights: 2 },
+        keys: { confirm: 6, back: 7, menu: 9, lights: 2, camera: 16 },
       }),
     )
     Object.defineProperty(navigator, 'getGamepads', { value: () => pads })
@@ -137,9 +137,11 @@ test('standard and calibrated controllers shift together, ignore held buttons an
   await expect(page.locator('.gear')).toHaveText(['1', '1'])
   await set([7], [])
   await ticks(page, 1)
-  await set([7, 0], [6])
+  await set([7, 0, 3], [6, 16])
   await ticks(page, 9)
   await expect(page.locator('.gear')).toHaveText(['2', '2'])
+  await expect(page.locator('#panel-0')).toHaveAttribute('data-view', 'windshield')
+  await expect(page.locator('#panel-1')).toHaveAttribute('data-view', 'cockpit')
   await set([7], [])
   await ticks(page, 1)
   await set([7, 1], [7])

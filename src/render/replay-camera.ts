@@ -1,5 +1,5 @@
 import type { PerspectiveCamera } from 'three'
-import { barrier, clamp } from '../game/circuit.ts'
+import { clamp } from '../game/circuit.ts'
 import { driverPose } from '../game/city-drive.ts'
 import type { Race } from '../game/race.ts'
 import { gapTo, type shotAt } from '../game/replay-director.ts'
@@ -32,7 +32,7 @@ function station(race: Race, distance: number) {
   const anchor = start + (section + 0.78) * span
   const curve = at(anchor - span * 0.36).bend
   const side = Math.abs(curve) > 0.003 ? -Math.sign(curve) : (zone + section) % 2 ? 1 : -1
-  return at(anchor, (barrier - 0.8) * side)
+  return at(anchor, (race.circuit.vergeAt(anchor, side).wall - 0.8) * side)
 }
 
 // Lift a virtual camera crane just enough to see over the roof of a car
@@ -112,7 +112,8 @@ export function replayCamera(
       const range = cut.line - distance
       const reach = Math.abs(range)
       const travel = reach < 28 ? reach : 28 + 16 * Math.tanh((reach - 28) / 16)
-      eye = at(distance + Math.sign(range) * travel + 1.4, (barrier - 0.65) * sign)
+      const along = distance + Math.sign(range) * travel + 1.4
+      eye = at(along, (race.circuit.vergeAt(along, sign).wall - 0.65) * sign)
       const gap = Math.hypot(eye.x - target.x, eye.z - target.z)
       height = 3.7 + Math.max(0, 6 - gap)
       width = 10.4 + 0.03 * gap

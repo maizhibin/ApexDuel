@@ -1,6 +1,6 @@
 import { type Circuit, circuits } from '../game/circuit.ts'
 import { english, pick, tr, trackText } from '../i18n.ts'
-import { cityCard } from './city.ts'
+import { cityCard, osm } from './city.ts'
 import { el, mapPath } from './hud.ts'
 import { icon } from './icons.ts'
 
@@ -17,8 +17,11 @@ type Series = keyof typeof groups
 function elevation(c: Circuit) {
   if (!c.elevated) return ''
   const samples = Array.from({ length: 201 }, (_, i) => c.heightAt((i * c.length) / 200))
-  const top = Math.max(...samples)
-  const range = top - Math.min(...samples)
+  // Find the actual high and low points. The 200-pixel sparkline skips
+  // up to 104 m at a time, including the bottom of Breidscheid.
+  const heights = c.series === 'ring' ? c.samples.map((p) => p.height) : samples
+  const top = Math.max(...heights)
+  const range = top - Math.min(...heights)
   if (c.series === 'original')
     return `<em class="relief">${pick('高差', 'Δ')} ${Math.round(range)} m</em>`
   const line = samples.map((h, x) => `${x},${(1 + ((top - h) * 19) / range).toFixed(1)}`).join(' ')
@@ -41,7 +44,13 @@ function cards(group: Series, selected: Circuit) {
       <strong>${trackText(c.name)}${group === 'ring' && !english ? '<small>NORDSCHLEIFE</small>' : ''}</strong>
       <span>${trackText(c.country || c.difficulty)} · ${distance} km${elevation(c)}</span>
       ${fjord ? `<em class="night-tip">${icon('night')}${tr('推荐夜晚')}</em>` : ''}
-    </label>`
+    </label>${
+      group === 'ring'
+        ? `<div class="ring-source">${osm}
+      <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener noreferrer">© GeoBasis-DE / LVermGeoRP · dl-de/by-2-0</a>
+      <a href="https://github.com/maizhibin/ApexDuel/blob/main/docs/${english ? 'en/' : ''}NORDSCHLEIFE.md" target="_blank" rel="noopener noreferrer">${pick('数据处理说明', 'Data notes')}</a></div>`
+        : ''
+    }`
     })
     .join('')
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { barrier, type Circuit } from '../game/circuit.ts'
+import type { Circuit } from '../game/circuit.ts'
 import { streetNetwork } from '../game/city-streets.ts'
 import type { Race } from '../game/race.ts'
 import { auroraNoise } from './aurora.ts'
@@ -20,6 +20,9 @@ function floodlights(root: THREE.Group, circuit: Circuit, mat: Surfaces) {
   const pairs = Math.round(circuit.length / 46)
   const spacing = circuit.length / pairs
   for (let i = 0; i < pairs; i++) {
+    // Keep the T13 grid visible. Out in the forest rely on headlights
+    // and the moon rather than lining twenty kilometres with floodlights.
+    if (circuit.series === 'ring' && i > 2 && i < pairs - 1) continue
     const pt = circuit.at(i * spacing - 22)
     for (const sign of [-1, 1]) {
       if (city) {
@@ -55,7 +58,7 @@ function floodlights(root: THREE.Group, circuit: Circuit, mat: Surfaces) {
         positions.push(...place(pt, side - sign * 2.52, 7.81))
         continue
       }
-      const post = sign * (barrier + 0.31)
+      const post = sign * (circuit.wall + 0.31)
       const lamp = post - sign * 1.74
       const base = place(pt, post, 0),
         top = place(pt, post, 9.4)
@@ -114,7 +117,7 @@ function floodlights(root: THREE.Group, circuit: Circuit, mat: Surfaces) {
 }
 
 const lighting = `
-  uniform float afterDark,dusk,overcast,ice,wetness,spacing;
+  uniform float afterDark,dusk,overcast,ice,wetness,spacing,ringLength;
   uniform vec3 lightDir;
   uniform float canopyStrength;
   uniform mat4 canopyProjection;
@@ -185,7 +188,7 @@ const roadLight = `
     float lateral=dot(lightDir,right);
     float along=dot(lightDir,cross(up,right));
     float across=max(abs(lateral),.001);
-    float reach=(11.71-sign(lateral)*lane.x)/across;
+    float reach=((ringLength>0.?8.91:11.71)-sign(lateral)*lane.x)/across;
     float level=reach*dot(lightDir,up);
     float delta=mod(lane.y+22.+along*reach+.5*spacing,spacing)-.5*spacing;
     float penumbra=.055+.005*reach;
@@ -224,13 +227,14 @@ const surface = `
   #endif
   #ifdef RACING_SURFACE
     vec2 lane=vec2((vMapUv.x-.5)*15.6,vMapUv.y*31.2);
+    float flood=ringLength>0.?1.-smoothstep(70.,93.,min(lane.y,ringLength-lane.y)):1.;
     float grain=outgoingLight.g;
     float pools=.5+.5*cos((lane.y+22.)*6.2831853/spacing);
-    float pool=pools*pools*(.35+abs(lane.x)*.08);
+    float pool=flood*pools*pools*(.35+abs(lane.x)*.08);
     if(ice>.0){
       float tracks=abs(abs(abs(lane.x)-2.8)-.81);
       float rub=smoothstep(.03,.64,tracks+grain*.8);
-      float edge=smoothstep(3.6,7.6,abs(lane.x));
+      float edge=ringLength>0.?smoothstep(3.2,4.6,abs(lane.x)):smoothstep(3.6,7.6,abs(lane.x));
       float dust=.30*rub+.064+edge*.5+(grain-.1)*1.64;
       dust+=.125*(moisture(trackPoint.xz*.83)-.5);
       outgoingLight=mix(outgoingLight*.8,vec3(.66,.77,.89),clamp(dust,.01,.92));
@@ -270,7 +274,7 @@ const surface = `
     }
   #endif
   #ifdef RACING_SURFACE
-    shadow=max(shadow,.29*postShade(lane,face)*(1.-afterDark));
+    shadow=max(shadow,.29*flood*postShade(lane,face)*(1.-afterDark));
   #endif
   vec3 shade=mix(sunlit,sunset,dusk)*(1.-shadow);
   shade=mix(shade,mix(vec3(.575,.674,.787),vec3(.384,.347,.429),dusk),overcast);
@@ -323,6 +327,7 @@ export function illumination(
     ice: { value: 0 },
     wetness: { value: 0 },
     spacing: { value: 46 },
+    ringLength: { value: 0 },
     beams: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
     beamSlope: { value: Array.from({ length: 6 }, () => new THREE.Vector2()) },
     fixtures: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
@@ -349,6 +354,7 @@ export function illumination(
     scenery.bind(root)
     lamps = floodlights(root, circuit, mat)
     u.spacing.value = lamps.spacing
+    u.ringLength.value = circuit.series === 'ring' ? circuit.length : 0
     const bound = new Set<THREE.Material>()
     root.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return
@@ -489,9 +495,13 @@ export function illumination(
     spot.intensity = driver.lights ? (race.sky.night ? 92 : race.sky.dusk ? 60 : 33) : 0
     // As each driver passes a fixture, lift the cool skylight on the paint
     // in step with the light pool on the road. No extra shadow-casting lights.
-    const phase = ((driver.distance + driver.coast + 22) * Math.PI) / lamps.spacing
+    const distance = driver.distance + driver.coast
+    const phase = ((distance + 22) * Math.PI) / lamps.spacing
+    const lap = u.ringLength.value
+    const nearGrid = lap ? Math.abs(distance - lap * Math.round(distance / lap)) : 0
+    const flood = 1 - THREE.MathUtils.smoothstep(nearGrid, 70, 93)
     ambient.intensity =
-      fill + 0.43 * lamps.halos.material.uniforms.lampPower.value * Math.cos(phase) ** 4
+      fill + 0.43 * flood * lamps.halos.material.uniforms.lampPower.value * Math.cos(phase) ** 4
   }
   // Each view reflects about its driver's local road plane. Split-screen
   // drivers can be on different slopes and at very different elevations.

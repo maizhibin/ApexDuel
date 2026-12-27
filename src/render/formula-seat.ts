@@ -1,14 +1,21 @@
 import * as THREE from 'three'
 import { clamp } from '../game/circuit.ts'
-import { wheelAngle } from '../game/dynamics.ts'
 import type { Car, Race } from '../game/race.ts'
 import type { Tyre } from '../game/setup.ts'
 import { glass } from './dashboard.ts'
+import type { XYZ } from './graphics.ts'
 import { body, box, combine, paints, rod, wheel } from './parts.ts'
 import { inscription, type Trim, tube } from './trim.ts'
-import { updateDiscs } from './wheels.ts'
+import { steerWheel, suspension, tyreRadius, updateDiscs } from './wheels.ts'
 
-export function openCabin(g: THREE.Group, m: Trim, id: number, texture: THREE.Texture, compound: Tyre) {
+export function openCabin(
+  g: THREE.Group,
+  m: Trim,
+  id: number,
+  seat: XYZ,
+  texture: THREE.Texture,
+  compound: Tyre,
+) {
   // Wheel rims use the same accent as the exterior. No body wrap is needed.
   const exterior = paints(id, compound, { ...m.livery, pattern: 0 })
   const front = new THREE.Group()
@@ -16,7 +23,7 @@ export function openCabin(g: THREE.Group, m: Trim, id: number, texture: THREE.Te
   g.add(front, shell)
   const tyres = [-1, 1].map((side) => {
     const tyre = wheel(side, true, exterior)
-    tyre.position.set(0.864 * side, -0.502, -1.918)
+    tyre.position.z -= seat[2]
     front.add(tyre)
     for (const z of [-1.72, -2.04]) {
       for (const y of [-0.314, -0.552]) {
@@ -39,20 +46,20 @@ export function openCabin(g: THREE.Group, m: Trim, id: number, texture: THREE.Te
       shell,
       m.paint,
       [
-        [side * 0.28, -0.146, -1.12],
-        [side * 0.319, -0.162, -0.799],
-        [side * 0.31, -0.15, -0.41],
+        [side * 0.254, -0.198, -1.12],
+        [side * 0.272, -0.222, -0.799],
+        [side * 0.298, -0.187, -0.41],
         [side * 0.234, -0.163, -0.13],
       ],
-      0.069,
+      0.054,
     )
     tube(
       shell,
       m.rubber,
       [
-        [side * 0.259, -0.175, -1.04],
-        [side * 0.248, -0.167, -0.729],
-        [side * 0.24, -0.14, -0.34],
+        [side * 0.233, -0.208, -1.04],
+        [side * 0.224, -0.212, -0.729],
+        [side * 0.24, -0.181, -0.34],
         [side * 0.208, -0.16, -0.09],
       ],
       0.029,
@@ -61,8 +68,8 @@ export function openCabin(g: THREE.Group, m: Trim, id: number, texture: THREE.Te
       shell,
       m.carbon,
       [
-        [side * 0.42, -0.268, -1.08],
-        [side * 0.452, -0.25, -0.788],
+        [side * 0.42, -0.328, -1.08],
+        [side * 0.452, -0.294, -0.788],
         [side * 0.505, -0.253, -0.48],
         [side * 0.521, -0.18, -0.239],
       ],
@@ -87,7 +94,7 @@ export function openCabin(g: THREE.Group, m: Trim, id: number, texture: THREE.Te
   // The monocoque continues all the way to the seat under the arms.
   box(shell, m.deep, [0, -0.675, -0.56], [1.37, 0.115, 1.28], 0.035)
   for (const side of [-1, 1]) {
-    box(shell, m.carbon, [side * 0.36, -0.441, -0.605], [0.212, 0.548, 1.065], 0.035).rotation.z =
+    box(shell, m.carbon, [side * 0.36, -0.478, -0.605], [0.212, 0.474, 1.065], 0.035).rotation.z =
       -side * 0.135
     box(shell, m.rubber, [side * 0.522, -0.481, -0.738], [0.177, 0.4, 0.52], 0.042)
   }
@@ -129,12 +136,11 @@ export function openCabin(g: THREE.Group, m: Trim, id: number, texture: THREE.Te
     const width = clamp(aspect / 1.68, 0.135, 1.15)
     shell.scale.x = width
     front.scale.x = width
-    for (const tyre of tyres)
-      tyre.rotation.set(
-        -car.spin / 0.356,
-        -wheelAngle(car.rack, car.spec, Math.sign(tyre.position.x)),
-        0,
-        'YXZ',
-      )
+    const ride = suspension(race.circuit, car.distance + car.coast, car.offset, false)
+    const radius = tyreRadius(undefined, true)
+    for (const tyre of tyres) {
+      tyre.position.y = radius - seat[1] - (ride?.travel ?? 0)
+      steerWheel(tyre, car.spec, car.rack, car.spin / radius)
+    }
   }
 }

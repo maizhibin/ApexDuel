@@ -175,14 +175,14 @@
 #options .city-options .traffic label {
   font-size: 13px;
 }
-[data-city] #map small {
+#map.credited small {
   display: block;
   color: #c0d1df;
   font: 9px / 1.2 system-ui;
   white-space: nowrap;
   text-align: center;
 }
-[data-city] #map {
+#map.credited {
   min-width: 148px;
 }
 [data-tour] :is(.lap-label, .slash, .lap-progress, #solo i) {
@@ -282,16 +282,19 @@
   .osm-credit {
     font-size: 10px;
   }
-  [data-city] #map {
+  [data-city] .position {
+    font-size: 11px;
+  }
+}
+@media (max-width: 760px), (max-height: 580px), (orientation: portrait) {
+  #map.credited {
     min-width: 0;
   }
-  [data-city] #map small {
+  #map.credited small {
     font-size: 7px;
     letter-spacing: -0.035em;
     white-space: normal;
-  }
-  [data-city] .position {
-    font-size: 11px;
+    margin-inline: -3px;
   }
 }
 @media (max-width: 660px) and (orientation: portrait) {

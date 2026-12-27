@@ -2,13 +2,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { stepBrakeHeat } from '../src/game/brake-heat.ts'
-import { circuits } from '../src/game/circuit.ts'
+import { circuitFor, circuits } from '../src/game/circuit.ts'
+import { wheelAngle } from '../src/game/dynamics.ts'
 import { idleControls, makeRace, stepRace, timeStep } from '../src/game/race.ts'
 import { raceRecorder, replayStep } from '../src/game/replay.ts'
 import { conditions, type Weather } from '../src/game/setup.ts'
 import { defaults, type Model } from '../src/game/vehicles.ts'
 import { carEffects } from '../src/render/effects.ts'
-import { brakeDiscs, updateDiscs } from '../src/render/wheels.ts'
+import { brakeDiscs, halfTrack, updateDiscs } from '../src/render/wheels.ts'
 
 function scenario(model: Model = 'm4', weather: Weather = 'clear', abs = true, index = 8) {
   const race = makeRace(circuits[index], 1, {
@@ -85,6 +86,56 @@ test('individual tyre patches match the front and rear widths, axle centres and 
     assert.ok(Math.abs(centre.x - p.x - d * p.tx) < 0.001)
     assert.ok(Math.abs(centre.z - p.z - d * p.tz) < 0.001)
     assert.ok(Math.abs(centre.y - race.circuit.heightAt(500 + d) - 0.023) < 0.002)
+  }
+})
+
+test('steered tyre marks follow both levels of the banked concrete in either direction', () => {
+  const ring = circuits.find((c) => c.series === 'ring')
+  assert.ok(ring)
+  for (const reversed of [false, true]) {
+    const circuit = circuitFor(ring.index, reversed)
+    const peak = circuit.samples.reduce(
+      (best, p, i, samples) => (Math.abs(p.apron ?? 0) > Math.abs(samples[best].apron ?? 0) ? i : best),
+      0,
+    )
+    const distance = peak * circuit.step
+    const p = circuit.at(distance)
+    assert.ok(p.apron && p.halfWidth)
+    const side = -Math.sign(p.apron)
+    const race = makeRace(circuit, 1, { ...defaults, mode: 'trial' })
+    race.phase = 'racing'
+    const car = race.cars[0]
+    car.speed = 26
+    car.distance = distance
+    car.offset = side * 2.2
+    car.roadEdge = p.halfWidth
+    car.frontLock = 1
+    car.rack = side * 0.16
+    const fx = batch()
+    for (let i = 0; i < 2; i++) {
+      race.elapsed += 0.04
+      fx.draw(race, true)
+      car.distance += 1
+    }
+    assert.equal(fx.count(), 2)
+    const points = fx.marks.geometry.getAttribute('position')
+    for (const i of [0, 1]) {
+      const hub = (i * 2 - 1) * halfTrack(car.spec, true)
+      const offset = car.offset + hub
+      const s = distance + car.spec.front / (1 - p.bend * offset)
+      const road = circuit.at(s, offset)
+      const a = new THREE.Vector3().fromBufferAttribute(points, 4 * i)
+      const b = new THREE.Vector3().fromBufferAttribute(points, 4 * i + 1)
+      assert.ok(Math.abs((a.y + b.y) * 0.5 - road.height - 0.023) < 0.001)
+      const angle = Math.atan2(a.z - b.z, a.x - b.x) - Math.atan2(p.tx, -p.tz)
+      assert.ok(Math.abs(Math.sin(angle - wheelAngle(car.rack, car.spec, hub))) < 0.003)
+      const dx = (a.x - b.x) / 2
+      const dz = (a.z - b.z) / 2
+      const ds = (dx * road.tx + dz * road.tz) / (1 - road.bend * offset)
+      const dw = dz * road.tx - dx * road.tz
+      assert.ok(Math.abs(a.y - circuit.at(s + ds, offset + dw).height - 0.023) < 0.012)
+      assert.ok(Math.abs(b.y - circuit.at(s - ds, offset - dw).height - 0.023) < 0.012)
+    }
   }
 })
 

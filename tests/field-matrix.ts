@@ -1,7 +1,7 @@
 // Optional long run. Keeping both player inputs neutral makes the traffic
 // lap one or two parked cars on every circuit, including the grid straight.
 import assert from 'node:assert/strict'
-import { barrier, circuitFor, circuits } from '../src/game/circuit.ts'
+import { circuitFor, circuits } from '../src/game/circuit.ts'
 import { idleControls, makeRace, stepRace } from '../src/game/race.ts'
 import { type Weather, weatherNames } from '../src/game/setup.ts'
 import { defaults, garage, type Rules } from '../src/game/vehicles.ts'
@@ -63,7 +63,7 @@ for (const circuit of circuits.flatMap((c) => [c, circuitFor(c.index, true)]))
         for (const c of r.cars) {
           if (
             !Number.isFinite(c.distance + c.offset + c.speed + c.yaw + c.slip) ||
-            Math.abs(c.offset) > barrier
+            Math.abs(c.offset) > circuit.vergeAt(c.distance, c.offset).wall
           )
             assert.fail(describe())
         }

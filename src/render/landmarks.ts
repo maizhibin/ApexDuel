@@ -3,7 +3,7 @@ import type { Circuit } from '../game/circuit.ts'
 import { type Batch, batch, lit, paintTexture, solid, type XYZ } from './graphics.ts'
 import type { Surfaces } from './surfaces.ts'
 
-// Original, stylised trackside structures. All venues use a common straight
+// Original, stylised trackside structures. The GP venues share a straight
 // at the origin, including the world-space rotation of reverse layouts.
 // The tiny details below are batched by material, not individual meshes.
 const pearl = '#eef6fa'
@@ -271,31 +271,8 @@ function spielberg(b: Batch) {
   lettering(b, 'SPIELBERG', point(0, 0.24, 6.02), 16, 1.8, ['#e72c3a', pearl, '#e72c3a'])
 }
 
-function nordschleife(b: Batch) {
-  // The T13 bridge and striped forest-side boards frame the very long loop.
-  for (const side of [-1, 1]) {
-    b.box([side * 15, 4.3, -91], 2.6, 8.6, 6.4, '#697465')
-    b.box([side * 15, 5.1, -91], 2.68, 2.3, 6.48, '#e8e8df')
-    b.beam([side * 15, 4, -91], [side * 7, 7.61, -91], 0.85, steel)
-    for (let i = 0; i < 8; i++) {
-      b.box([side * 14, 1.26, -105 - i * 5], 0.48, 2.52, 5, i % 2 ? '#e2e2dc' : '#2a5145')
-    }
-  }
-  b.box([0, 8.2, -91], 34.5, 2.4, 6.5, graphite)
-  b.box([0, 9.52, -91], 35, 0.23, 7.08, '#ea4335')
-  lettering(b, 'NORDSCHLEIFE', [0, 7.06, -87.72], 22.8, 2.33, ['#16171c', '#e01a1d', '#f8c821'])
-  for (let i = -8; i <= 8; i++) {
-    b.beam([i * 2, 9.5, -87.6], [i * 2, 10.74, -87.6], 0.09, steel)
-  }
-  b.beam([-16, 10.7, -87.6], [16, 10.7, -87.6], 0.07, steel)
-  b.box([18, 9, -72], 5.7, 18, 4, graphite)
-  lettering(b, 'T13', [18, 14, -69.91], 5.4, 3.4, ['#f23134', pearl])
-  for (let i = 0; i < 4; i++)
-    b.box([18, 10 - i * 0.86, -69.88], 4.25, 0.27, 0.4, i % 2 ? '#ea3929' : pearl)
-}
-
 export function addLandmarks(parent: THREE.Group, circuit: Circuit, materials: Surfaces) {
-  if (!circuit.country) return
+  if (circuit.series !== 'f1') return
   const b = batch(materials.base)
   switch (circuit.country) {
     case '中国':
@@ -309,9 +286,6 @@ export function addLandmarks(parent: THREE.Group, circuit: Circuit, materials: S
       break
     case '奥地利':
       spielberg(b)
-      break
-    case '德国':
-      nordschleife(b)
       break
   }
   b.addTo(parent)

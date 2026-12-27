@@ -1,5 +1,5 @@
 import type { PerspectiveCamera } from 'three'
-import { barrier, clamp } from '../game/circuit.ts'
+import { clamp } from '../game/circuit.ts'
 import { driverPose } from '../game/city-drive.ts'
 import type { Car, Race } from '../game/race.ts'
 
@@ -53,7 +53,7 @@ export function photoCamera(
   const dz = floor * Math.cos(bearing)
   // Orbit in road coordinates. When pushed against the rail, trade the
   // unavailable lateral travel for height instead of passing through it.
-  const edge = barrier - 0.65
+  const edge = race.circuit.vergeAt(distance, car.offset + dx).wall - 0.65
   const lane = car.street ? car.offset + dx : clamp(car.offset + dx, -edge, edge)
   const s = distance + dz / clamp(1 - p.bend * (lane + car.offset) * 0.5, 0.55, 1.5)
   const eye = driverPose(race.circuit, car, s - distance, lane - car.offset)

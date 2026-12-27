@@ -73,6 +73,8 @@ export function batch(base: THREE.Material) {
     u1 = 1,
     v1 = 1,
     topColor: Paint = color,
+    u2 = u1,
+    u3 = u0,
   ) {
     let data = buffers.get(material)
     if (!data) {
@@ -97,7 +99,7 @@ export function batch(base: THREE.Material) {
       high.g,
       high.b,
     )
-    data.uv.push(u0, v0, u1, v0, u1, v1, u0, v1)
+    data.uv.push(u0, v0, u1, v0, u2, v1, u3, v1)
     data.indices.push(i, i + 1, i + 2, i, i + 2, i + 3)
   }
 

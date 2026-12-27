@@ -1,5 +1,6 @@
-import { barrier, type Circuit, type Point, type Sample } from '../game/circuit.ts'
+import type { Circuit, Point, Sample } from '../game/circuit.ts'
 import { terrace } from './crowd.ts'
+import { ringClearings } from './ring-venue.ts'
 
 type Zone = Point & { radius: number }
 export type Stand = { point: Sample; depth: number; bays: number }
@@ -13,6 +14,7 @@ export function venueLayout({
   at,
   country,
   series,
+  vergeAt,
   groundAt,
   elevated,
   theme,
@@ -46,7 +48,9 @@ export function venueLayout({
   // between these disks and the backs of the safety barriers.
   for (let i = 0; i < samples.length; i += 3) {
     const { x, z } = samples[i]
-    reserve({ x, z, radius: barrier + 1 })
+    const s = (i * length) / samples.length
+    const radius = Math.max(vergeAt(s, -1).wall, vergeAt(s, 1).wall) + 1
+    reserve({ x, z, radius })
   }
 
   // Both building types fit between 13.8 and 32.2 m from the centreline.
@@ -86,8 +90,20 @@ export function venueLayout({
     if (depth > 5 || height - base > 2.7 || !building(p, side, half)) return
     return { point: { ...p, height, grade: 0 }, depth, bays }
   }
-  const main = platform(at(0), -1, 14)
-  const pit = building(at(-7), 1, 72)
+  const ring = series === 'ring'
+  if (ring) {
+    const sign = reversed ? -1 : 1
+    for (const [start, end, left, right] of ringClearings) {
+      for (let s = start; s <= end; s += 9) {
+        for (let d = left; d <= right; d += 10) {
+          const { x, z } = at(sign * s, sign * d)
+          reserve({ x, z, radius: 7.5 })
+        }
+      }
+    }
+  }
+  const main = ring ? undefined : platform(at(0), -1, 14)
+  const pit = !ring && building(at(-7), 1, 72)
   const wheel = country || theme ? undefined : { x: -44, z: -137, radius: 23 }
   if (wheel) {
     while (intersects(wheel, wheel.radius)) wheel.x -= 18
@@ -97,10 +113,8 @@ export function venueLayout({
   const straights: Straight[] = []
   const spacing = Math.max(162, length / 13)
   let last = 0
-  for (let s = 128; s < length - 133; s += 54) {
-    // Leave longer stretches of uninterrupted woodland on the Nordschleife.
+  for (let s = 128; !ring && s < length - 133; s += 54) {
     const standSite = s % 162 < 54
-    if (series === 'ring' && !standSite) continue
     if ([s, s - 22, s + 22].some((d) => Math.abs(at(d).bend) >= 0.003)) continue
     // Leave room for the bridge cables and an open view of the docks.
     if (theme && Math.abs(at(s).x) < 38) continue
@@ -124,7 +138,8 @@ export function venueLayout({
       if (x < radius + 28 || (Math.abs(p.z) < 345 && x + radius > 41 && x - radius < 85)) return false
     }
     // The GP rounds have their own landmarks on the grid and to turn one.
-    if (country && Math.abs(p.x) < 52 + radius && p.z > -155 - radius && p.z < 48 + radius) return false
+    if (!ring && country && Math.abs(p.x) < 52 + radius && p.z > -155 - radius && p.z < 48 + radius)
+      return false
     return !intersects(p, radius + 1.6)
   }
   function canBuild(x: number, z: number, radius: number) {

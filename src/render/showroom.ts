@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { clamp } from '../game/circuit.ts'
-import { wheelAngle } from '../game/dynamics.ts'
 import { type Model, vehicles } from '../game/vehicles.ts'
 import { pick } from '../i18n.ts'
 import { studioLights } from './finish.ts'
+import { steerWheel, tyreRadius } from './wheels.ts'
 
 // Keep the racing view intact behind the modal. The small studio renderer only
 // draws on selection, drag and resize, never continuously while the car is idle.
@@ -139,8 +139,10 @@ export function makeStudio() {
     if (replaced || turn !== lastTurn || lights !== lastLights) {
       current?.traverse((part) => {
         if (part.name === 'headlamps') part.visible = lights
-        if (part.name === 'front-wheel')
-          part.rotation.set(0, -wheelAngle(turn, vehicles[model], Math.sign(part.position.x)), 0)
+        const front = part.name === 'front-wheel'
+        if (front || part.name === 'rear-wheel')
+          part.position.y = tyreRadius(model === 'formula' ? undefined : vehicles[model], front)
+        if (front) steerWheel(part, vehicles[model], turn)
       })
       renderer.shadowMap.needsUpdate = true
       lastTurn = turn

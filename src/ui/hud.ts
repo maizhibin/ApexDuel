@@ -1,14 +1,14 @@
 import { type CameraMode, cameraNames, nextCamera } from '../game/camera.ts'
-import { type Circuit, clamp } from '../game/circuit.ts'
+import { type Circuit, clamp, type Point } from '../game/circuit.ts'
 import { followsRoute } from '../game/city-drive.ts'
 import { approachSignal } from '../game/city-signals.ts'
 import { type Championship, calendar } from '../game/cup.ts'
 import { shiftCue } from '../game/gearbox.ts'
 import { numberText, patterns } from '../game/livery.ts'
+import { ringMap } from '../game/nordschleife.ts'
 import {
   type Car,
   type Controls,
-  driverName,
   finishDeadline,
   formatTime,
   gear,
@@ -25,6 +25,7 @@ import { cityEntry, cityMap, mapTitle, roadName, sightseeing, tourTitle, traffic
 import { type Icon, icon } from './icons.ts'
 import { bindSpotter, sideSignals } from './spotter.ts'
 import { mapHeading } from './street-map.ts'
+import { duelTied, timingTower } from './tower.ts'
 import { timingHUD } from './trial-panel.ts'
 
 export function el<T extends HTMLElement = HTMLElement>(id: string) {
@@ -46,43 +47,46 @@ export function setIcon(button: HTMLElement, name: Icon, label: string) {
 export function mapPath(c: Circuit, count = 0) {
   if (c.series === 'city') return cityMap(c, count)
   const stride = Math.max(5, Math.floor(c.samples.length / 1500))
-  const points = c.samples.filter((_, index) => index % stride === 0)
-  const minX = Math.min(...points.map((p) => p.x)),
-    maxX = Math.max(...points.map((p) => p.x))
-  const minZ = Math.min(...points.map((p) => p.z)),
-    maxZ = Math.max(...points.map((p) => p.z))
-  const w = maxZ - minZ,
-    h = maxX - minX
+  const project = c.series === 'ring' ? ringMap : ({ x, z }: Point) => [-z, x]
+  const points = c.samples.filter((_, index) => index % stride === 0).map(project)
+  const minX = Math.min(...points.map((p) => p[0]))
+  const maxX = Math.max(...points.map((p) => p[0]))
+  const minY = Math.min(...points.map((p) => p[1]))
+  const maxY = Math.max(...points.map((p) => p[1]))
   // The inverse circuit rotates the world to face down the grid. Undo
   // that rotation on the map so the start arrow and dots change direction
-  // while landmarks stay put. The North Loop starts at the southern end.
-  const sign = c.reversed !== (c.series === 'ring') ? -1 : 1
-  const scale = sign * Math.min(154 / w, 102 / h)
+  // while landmarks stay put.
+  const sign = c.reversed ? -1 : 1
+  const scale = sign * Math.min(154 / (maxX - minX), 102 / (maxY - minY))
+  function screen([x, y]: number[]) {
+    return [88 + (x - (maxX + minX) / 2) * scale, 62 + (y - (minY + maxY) / 2) * scale]
+  }
   function pos(distance: number, offset = 0) {
-    const { x, z } = c.at(distance, offset)
-    return [88 + ((minZ + maxZ) / 2 - z) * scale, 62 + (x - (minX + maxX) / 2) * scale]
+    return screen(project(c.at(distance, offset)))
   }
   const path = points
-    .map((_, i) =>
-      pos(i * c.step * stride)
+    .map((p) =>
+      screen(p)
         .map((v) => v.toFixed(1))
         .join(' '),
     )
     .join('L')
   const [x, y] = pos(0)
+  const [dx, dy] = project({ x: 0, z: -1 })
+  const origin = `translate(${x} ${y}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI}) scale(${sign})`
   const width = c.length > 10000 ? 2.4 : c.country ? (count ? 3.1 : 4.2) : count ? 5.5 : 8
   const svg = `<svg class="circuit" viewBox="0 0 176 124" aria-hidden="true">
     <path d="M${path}Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="${width}"/>
     ${
       count
-        ? `<path d="M${x} ${y - 7}v14" stroke="var(--yellow)" stroke-width="4"/>
+        ? `<path transform="${origin}" d="M0 -7v14" stroke="var(--yellow)" stroke-width="4"/>
     ${Array.from({ length: count }, (_, i) => count - 1 - i)
       .map(
         (i) =>
           `<circle id="dot-${i}" style="fill:${teams[i].color}" r="${i === 0 || count === 2 ? 7 : 5.4}"/>`,
       )
       .join('')}`
-        : `<g transform="translate(${x} ${y}) scale(${sign})"><path class="map-origin" d="M0 -6 V6 M4 -5 L10 0 L4 5" fill="none" stroke="var(--yellow)" stroke-width="3"/></g>`
+        : `<g transform="${origin}"><path class="map-origin" d="M0 -6 V6 M4 -5 L10 0 L4 5" fill="none" stroke="var(--yellow)" stroke-width="3"/></g>`
     }</svg>`
   return { svg, pos }
 }
@@ -266,9 +270,9 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
       ? english
         ? `P${placeIndex + 1} / ${ranked.length}`
         : `第 ${placeIndex + 1} / ${ranked.length} 名`
-      : delta < 0.08
+      : duelTied(race)
         ? tr('并列')
-        : `${finishPlace(gap > 0 ? 1 : 2)}${delta > 1 ? ` · ${Math.round(delta)} m` : ''}`
+        : `${finishPlace(placeIndex + 1)}${delta > 1 ? ` · ${Math.round(delta)} m` : ''}`
   const street = race.circuit.series === 'city' ? roadName(car, race.circuit) : ''
   const near = race.tour ? sightseeing(car, race.circuit) : ''
   text(
@@ -283,15 +287,17 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
     // visible shift light. Hold it on the same clock as the simulation.
     const lock = Math.max(car.frontLock, car.rearLock) > 0.24
     const spin = car.wheelspin > 0.17 || (car.wheelspin > 0.08 && Math.abs(car.slip) > 1.5)
-    const intervention = lock
-      ? tr('抱死 · 松刹车')
-      : spin
-        ? tr('空转 · 收油')
-        : car.abs > 0.1
-          ? tr('ABS 介入')
-          : car.tc > 0.12
-            ? tr('TCS 介入')
-            : ''
+    let intervention = ''
+    if (lock) intervention = tr('抱死 · 松刹车')
+    else if (spin) intervention = tr('空转 · 收油')
+    else if (car.abs > 0.1) intervention = tr('ABS 介入')
+    else if (car.tc > 0.12) intervention = tr('TCS 介入')
+    else if (
+      car.draft > 0.36 &&
+      car.pedal > 0 &&
+      (race.elapsed >= panel.assistUntil || panel.assist === tr('尾流跟车'))
+    )
+      intervention = tr('尾流跟车')
     if (intervention) {
       panel.assist = intervention
       panel.assistUntil = race.elapsed + 0.4
@@ -313,7 +319,6 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
       notice = `${english ? `Lap ${car.lapTimes.length}` : `第 ${car.lapTimes.length} 圈`}  ${formatTime(car.lapTimes.at(-1) ?? 0)}`
     } else if (change && !(panel.warning && race.elapsed < panel.assistUntil)) notice = change
     else if (race.elapsed < panel.assistUntil) notice = panel.assist
-    else if (car.draft > 0.36 && keys.gas) notice = tr('尾流跟车')
     else if (car.cruising && !keys.gas && car.speed < car.kit.cruise + 0.4)
       notice = `${tr('巡航')}  ${Math.round(car.kit.cruise * 3.6)} km/h`
   }
@@ -369,6 +374,7 @@ export function makeHUD() {
   el('drivers').innerHTML = playerPanel(0) + playerPanel(1)
   const ai = el('ai-settings')
   const order = el('order')
+  const tower = timingTower(order)
   const timing = timingHUD(el('trial-timing'))
   const trial = el('trial')
   const solo = el('solo'),
@@ -384,7 +390,6 @@ export function makeHUD() {
   pause.innerHTML = icon('pause')
   let last: Race | undefined
   let previous = ''
-  let lineup = ''
   let outline: ReturnType<typeof mapPath>
   let dots: SVGCircleElement[] = []
   let headings: SVGPathElement[] = []
@@ -451,6 +456,7 @@ export function makeHUD() {
               : `${pick('双人分屏赛车，左侧 P1', 'Split screen, left P1')} ${race.cars[0].palette.name}${pick('，右侧 P2', ', right P2')} ${race.cars[1].palette.name}${rivals ? `${pick('，对战', ', vs')} ${rivals} ${tr('名 AI')}` : ''}`,
       )
       for (const [id, panel] of panels.entries()) {
+        panel.assistUntil = 0
         const car = race.cars[id]
         if (!car) continue
         const button = el(`garage-${id}`)
@@ -489,9 +495,12 @@ export function makeHUD() {
             : `${pick('设置 AI 对手，', 'AI setup, ')}${race.rules.opponents} ${pick('名，', 'AI, ')}${difficulties[race.rules.difficulty]}`,
       )
       outline = mapPath(c, race.cars.length)
-      map.innerHTML =
-        outline.svg + (c.series === 'city' ? '<small>© OpenStreetMap contributors</small>' : '')
-      map.setAttribute('aria-hidden', String(!race.tour))
+      const credit = c.series === 'city' || c.series === 'ring'
+      map.classList.toggle('credited', credit)
+      map.innerHTML = outline.svg + (credit ? '<small>© OpenStreetMap contributors</small>' : '')
+      map.setAttribute('aria-hidden', String(single && !race.tour))
+      const host = single ? panels[0].panel : map
+      host.append(order)
       if (race.tour)
         map.insertAdjacentHTML(
           'beforeend',
@@ -510,7 +519,6 @@ export function makeHUD() {
         dots[0].before(ghostDot)
       }
       if (!single) dots[1].setAttribute('r', '7')
-      lineup = ''
       last = race
     }
     if (document.body.dataset.status !== race.phase) {
@@ -533,19 +541,7 @@ export function makeHUD() {
     const ranked = standings(race)
     for (let i = 0; i < race.humans; i++) info(panels[i], race.cars[i], race, keys[i], ranked)
     timing(race)
-    order.hidden = !racing || race.humans !== 1 || !!race.trial || race.tour
-    if (!order.hidden) {
-      const nextOrder = ranked.map((car) => car.id).join('')
-      if (nextOrder !== lineup) {
-        lineup = nextOrder
-        order.innerHTML = ranked
-          .map(
-            (car, i) =>
-              `<div data-driver="${car.id}" style="--team:${teams[car.id].color}"><b>${i + 1}</b><span>${driverName(race, car)}</span><strong>${car.spec.short}</strong></div>`,
-          )
-          .join('')
-      }
-    }
+    tower(race, ranked)
     if (racing) {
       if (ghostDot && race.trial) {
         const pose = race.trial.visible && ghostPose(race.trial, race.elapsed)
@@ -574,6 +570,13 @@ export function makeHUD() {
             a[1] -= amount * dy
             b[0] += amount * dx
             b[1] += amount * dy
+            // T13 is near the bottom of the north-up map. Move a close
+            // pair together so neither dot is pushed into the attribution.
+            if (race.circuit.series === 'ring') {
+              const shift = clamp(0, 8 - Math.min(a[1], b[1]), 116 - Math.max(a[1], b[1]))
+              a[1] += shift
+              b[1] += shift
+            }
           }
         }
       for (const [i, p] of points.entries()) {

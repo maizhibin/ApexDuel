@@ -206,10 +206,7 @@ export function raceDetail(model: Pick<Visual, 'frame' | 'wheels'>) {
     tyre.geometry.computeBoundingBox()
     const bounds = tyre.geometry.boundingBox
     const width = Math.abs(bounds.max.x - bounds.min.x) / 2
-    const mesh = new THREE.Mesh(
-      distanceWheel(wheel.position.y, width, Math.sign(wheel.position.x)),
-      rubber,
-    )
+    const mesh = new THREE.Mesh(distanceWheel(bounds.max.y, width, Math.sign(wheel.position.x)), rubber)
     mesh.visible = false
     mesh.castShadow = mesh.receiveShadow = true
     full.push(...wheel.children.filter((part) => part.visible))

@@ -4,15 +4,9 @@ import type { TrafficCar } from './city-traffic.ts'
 import { maxTurnRate } from './dynamics.ts'
 import type { Car, Controls } from './race.ts'
 import { racingLine } from './racing-line.ts'
+import { cornerSpeed, wheelLoad } from './road-forces.ts'
 import { compounds } from './setup.ts'
-import {
-  brakeForce,
-  type Difficulty,
-  speedInBend,
-  tyreGrip,
-  type Vehicle,
-  vehicles,
-} from './vehicles.ts'
+import { brakeForce, type Difficulty, tyreGrip, type Vehicle, vehicles } from './vehicles.ts'
 
 const levels = {
   easy: { grip: 0.5, pace: 0.63, brake: 0.42, gas: 0.64, reaction: 0.65 },
@@ -47,17 +41,26 @@ function trajectory(c: Circuit, difficulty: Difficulty, style: (typeof styles)[n
     for (let i = 0; i < n; i++) {
       const j = Math.floor((i * c.samples.length) / n)
       const k = Math.max(path[j].bend, Math.abs(c.samples[j].bend))
-      const v = speedInBend(s, k, level.grip * style.pace, top)
+      const v = cornerSpeed(s, k, level.grip * style.pace, top, path[j].forces)
       // Leave a little extra grip to catch the rear in high-speed sweepers.
       const margin = 0.045 * clamp((v - 42) / 20, 0, 1)
-      speeds[i] = margin ? speedInBend(s, k, (level.grip - margin) * style.pace, top) : v
+      speeds[i] = margin ? cornerSpeed(s, k, (level.grip - margin) * style.pace, top, path[j].forces) : v
+      if (c.series === 'ring') {
+        // The outer tyres have not reached the banking while crossing
+        // the joint. Leave grip for the turn-in before the backward solve.
+        const ahead = (j + Math.round(30 / c.step)) % c.samples.length
+        const here = Math.abs(c.samples[j].apron ?? 0)
+        const entry = Math.abs(c.samples[ahead].apron ?? 0)
+        speeds[i] *= 1 - 0.1 * Math.min(1, Math.max(here, entry) * 14)
+      }
     }
     for (let i = 2 * n - 1; i >= 0; i--) {
       const knot = i % n
       const p = path[Math.floor((knot * c.samples.length) / n)]
       const v2 = speeds[(i + 1) % n] ** 2
-      const lateral = p.bend * v2
-      const available = Math.sqrt(Math.max(0, tyreGrip(s, v2) ** 2 - lateral * lateral))
+      const lateral = p.bend * v2 - (p.forces?.assist ?? 0)
+      const grip = tyreGrip(s, v2) + s.grip * (wheelLoad(p.forces, v2) - 1)
+      const available = Math.sqrt(Math.max(0, grip ** 2 - lateral * lateral))
       const brakes = Math.min(available, brakeForce(s, v2)) * level.brake * style.brake
       const decel = Math.max(0, brakes + p.slope)
       speeds[knot] = Math.min(speeds[knot], Math.sqrt(v2 + 2 * decel * step))
@@ -124,8 +127,18 @@ export function makeAI(
     const ideal = mix(path[i % path.length].offset, path[(i + 1) % path.length].offset, probe - i)
     const turn = clamp(near * 100, -1, 1)
     const middle = circuit.series === 'city' ? 3.3 : 0
-    const line =
+    const preferred =
       middle + style.bias + (ideal - middle) * style.width * (1 - 0.57 * wet) - 0.48 * wet * turn
+    let line = preferred
+    if (circuit.series === 'ring') {
+      // Begin the lane change before the concrete starts. Waiting for
+      // the normal line preview leaves the outside tyre over the lip.
+      const ahead = wrap(d + Math.min(60, speed * 1.2), circuit.length) / circuit.step
+      const entry = circuit.samples[Math.floor(ahead)].apron ?? 0
+      const here = circuit.samples[i].apron ?? 0
+      const bowl = Math.min(1, Math.max(Math.abs(here) * 10, Math.abs(entry) * 14))
+      line = mix(preferred, -Math.sign(entry || here) * 2.85, bowl * (1 - wet))
+    }
     const target = plan(d + 3 + speed * 0.105)
     const straight = speed > 23 && Math.abs(near) < 0.0035 && plan(d + speed * 1.25) > speed - 2
     const pass = traffic(car, cars, line, target, wet, straight)
@@ -134,7 +147,8 @@ export function makeAI(
     emergency = pass.urgent && (emergency || !avoiding)
     avoiding = pass.hazard
     const rate = pass.urgent ? 55 : pass.hazard ? 9 : 4.9
-    const intent = time < 1.6 ? lane : clamp(pass.line, -6.55, 6.55)
+    const bound = car.roadEdge - 1.25
+    const intent = time < 1.6 ? lane : clamp(pass.line, -bound, bound)
     aim = smooth(aim ?? car.offset, intent, rate, dt)
 
     // Feed in the road curvature and steer towards the requested lateral
@@ -152,7 +166,7 @@ export function makeAI(
     const damping = 2.45 + (pass.urgent ? 0 : wet * clamp(-car.pedal * 2, 0, 1))
     const demand = feed + (4.5 * lateral) / Math.max(speed, 12) - heading * damping + correction - yaw
     const axis = clamp(demand / (maxTurnRate(speed) * clamp(0.3 + 0.7 * grip, 0.68, 1)), -1, 1)
-    const edge = clamp((Math.abs(car.offset) - 5.5) / 2, 0, 1)
+    const edge = clamp((Math.abs(car.offset) - (car.roadEdge - 2.3)) / 2, 0, 1)
     const delta = pass.target * (1 - 0.16 * edge) - speed
     let brake = pass.hazard ? (street.length ? 0.71 : 0.48) : 1
     if (emergency) brake = mix(0.9, 0.3, clamp((Math.abs(car.steer) - 0.75) * 6, 0, 1))

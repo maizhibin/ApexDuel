@@ -39,9 +39,12 @@ const libraries = ['three', '@fontsource/barlow', '@fontsource/barlow-condensed'
 // Retain geographic and photographic credits when the portable copy is
 // separated from the web build and the repository documentation.
 const credits = [
-  'West Lake • https://github.com/maizhibin/ApexDuel/blob/main/docs/en/HANGZHOU-DATA.md',
   '© OpenStreetMap contributors • https://www.openstreetmap.org/copyright',
   'Geographic database under ODbL 1.0 • https://opendatacommons.org/licenses/odbl/1-0/',
+  'Nordschleife • https://github.com/maizhibin/ApexDuel/blob/main/docs/en/NORDSCHLEIFE.md',
+  '© GeoBasis-DE / LVermGeoRP, dl-de/by-2-0, www.lvermgeo.rlp.de [Daten bearbeitet]',
+  'https://www.govdata.de/dl-de/by-2-0',
+  'West Lake • https://github.com/maizhibin/ApexDuel/blob/main/docs/en/HANGZHOU-DATA.md',
   'Mapzen Terrain Tiles • https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
   'SRTM by NASA and NGA, courtesy of the U.S. Geological Survey.',
   'West Lake photographs by miyou_ 77 and Ninh Tien Dat on Pexels • https://www.pexels.com/license/',

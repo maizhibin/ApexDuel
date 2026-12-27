@@ -1,5 +1,5 @@
 import type { CameraMode } from './camera.ts'
-import { asphaltEdge, clamp, wrap } from './circuit.ts'
+import { clamp, wrap } from './circuit.ts'
 import type { Car, Race } from './race.ts'
 import type { Conditions } from './setup.ts'
 
@@ -38,17 +38,22 @@ export function rival(race: Race, keep?: Car) {
 
 // Contact with the red/white panels, using the same tyre centres as drive().
 // Either side of the car can hit the strip when rejoining from the grass.
-function panel(x: number) {
-  const d = Math.abs(x) - asphaltEdge
+function panel(x: number, edge: number) {
+  const d = Math.abs(x) - edge
   return unit(Math.min(d + 0.13, 1.06 - d) / 0.26)
 }
 
 export function kerbContact(car: Car) {
+  if (!car.kerb) return 0
   const sin = Math.sin(car.yaw)
   const w = 0.402 * car.spec.width * Math.cos(car.yaw)
   const front = car.offset + car.spec.front * sin
   const rear = car.offset - car.spec.rear * sin
-  return (panel(front + w) + panel(front - w) + panel(rear + w) + panel(rear - w)) * 0.5
+  const edge = car.roadEdge
+  return (
+    (panel(front + w, edge) + panel(front - w, edge) + panel(rear + w, edge) + panel(rear - w, edge)) *
+    0.5
+  )
 }
 
 // The physics engine also raises jolt on kerbs. Exclude that sustained
@@ -56,7 +61,7 @@ export function kerbContact(car: Car) {
 export function impact(car: Car, previous: number) {
   const vibration = Math.abs(car.speed) * 0.003
   const offset = Math.abs(car.offset)
-  const edge = offset > asphaltEdge - 0.62 && offset < asphaltEdge + 1.35
+  const edge = car.kerb && offset > car.roadEdge - 0.62 && offset < car.roadEdge + 1.35
   return car.jolt > previous + 0.067 && car.jolt > (edge ? vibration + 0.02 : 0.095) ? car.jolt : 0
 }
 

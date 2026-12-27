@@ -271,11 +271,13 @@ export function steering(parent: THREE.Group, m: Trim, model: Model) {
   rod(wheel, m.rim, [0, 0, -0.071], [0, 0, -0.027], 0.04)
   controls(wheel, m, model)
   combine(wheel)
-  wheel.position.set(0, -0.255, -0.485)
-  wheel.rotation.x = -0.255
+  // Keep the top glove below the speed and gear digits at high lock.
+  wheel.position.set(0, -0.322, -0.508)
+  wheel.scale.setScalar(0.84)
+  wheel.rotation.x = -0.12
   return (rack: number) => {
     // Smoothly compress the last part of the steering range at parking speed.
-    wheel.rotation.z = -1.57 * Math.tanh(rack * 8)
+    wheel.rotation.z = -1.4 * Math.tanh(rack * 5)
     wheel.updateMatrix()
     for (const pose of arms) pose()
   }

@@ -1,6 +1,7 @@
 import { asphaltEdge, type Circuit, clamp, mix, slopeAcceleration, wrap } from './circuit.ts'
 import type { Car } from './race.ts'
-import { brakeForce, speedInBend, tyreGrip, type Vehicle, vehicles } from './vehicles.ts'
+import { cornerSpeed, roadForces, wheelLoad } from './road-forces.ts'
+import { brakeForce, tyreGrip, type Vehicle, vehicles } from './vehicles.ts'
 
 // Fit the entire lap at once. A turn's exit is also the next turn's approach.
 // Vary lateral offsets at 7 m knots, leaving room for the body and a correction.
@@ -9,13 +10,22 @@ function fitLine(circuit: Circuit) {
   const h = circuit.length / n
   // Keep the route guide on the right half of two-way city roads.
   const city = circuit.series === 'city'
-  const edge = city ? 2.15 : asphaltEdge - 3.8
+  const edge = city ? 2.15 : circuit.series === 'ring' ? 2.4 : asphaltEdge - 3.8
   const knots = Array.from({ length: n }, (_, i) => circuit.at(h * i))
   // Adjacent arcs of a tightening bend can have the same sign. Minimising
   // curvature alone can put the whole second apex on the outside. Anchor
   // the two knots around each sustained apex while fitting the entire lap.
   const lower = new Float64Array(n).fill(-edge)
   const upper = new Float64Array(n).fill(edge)
+  // Leave room for the outside wheels and a steering correction on
+  // narrow approaches, especially when braking across a grade change.
+  if (circuit.series === 'ring') {
+    for (const [i, p] of knots.entries()) {
+      const room = Math.min(edge, (p.halfWidth ?? asphaltEdge) - 2.1)
+      if (p.bend < 0.004) upper[i] = room
+      if (p.bend > -0.004) lower[i] = -room
+    }
+  }
   const { samples, step } = circuit
   let entry = 0
   while (entry < samples.length) {
@@ -28,6 +38,17 @@ function fitLine(circuit: Circuit) {
       bound[knot] = bound[(knot + 1) % n] = inside * edge * 0.85
     }
     entry = Math.max(end, entry + 1)
+  }
+  // Drop the whole car into the concrete bowl. A least-curvature
+  // solve alone wants to straddle its lip and misses the extra banking.
+  if (circuit.series === 'ring') {
+    for (const [i, p] of knots.entries()) {
+      const bank = p.apron ?? 0
+      if (Math.abs(bank) < 0.07 || Math.abs(p.bend) < 0.016) continue
+      const inside = -Math.sign(bank)
+      lower[i] = inside > 0 ? 2.72 : -2.94
+      upper[i] = inside > 0 ? 2.94 : -2.72
+    }
   }
   const bend = knots.map(({ x, z, tx, tz }, i) => {
     const a = knots[wrap(i - 1, n)]
@@ -68,15 +89,15 @@ function fitLine(circuit: Circuit) {
         (4 - 6 * (1 - t) ** 2 + 3 * (1 - t) ** 3) * offsets[(i + 1) % n] +
         t ** 3 * offsets[(i + 2) % n]) /
         6
-    const { x, z } = circuit.at(index * circuit.step, offset)
-    return { x, z, offset }
+    const p = circuit.at(index * circuit.step, offset)
+    return { x: p.x, z: p.z, offset, forces: roadForces(p), grade: p.grade }
   })
 }
 
 function describeLine(circuit: Circuit) {
   const path = fitLine(circuit)
   const n = path.length
-  return path.map(({ x, z, offset }, i) => {
+  return path.map(({ x, z, offset, forces, grade }, i) => {
     // Signed circumcircle curvature of the actual line, across a 24 m chord.
     const a = path[wrap(i - 12, n)]
     const b = path[(i + 12) % n]
@@ -92,8 +113,9 @@ function describeLine(circuit: Circuit) {
     let road = 0
     for (let j = -10; j <= 10; j++) road += circuit.samples[wrap(i + j, n)].bend
     const k = Math.max(Math.abs(bend), Math.abs(road / 21))
-    const slope = slopeAcceleration(circuit.samples[i].grade)
-    return { x, z, offset, bend: k, slope, ds: Math.hypot(next.x - x, next.z - z) }
+    const slope = slopeAcceleration(grade)
+    const ds = Math.hypot(next.x - x, next.z - z) * (forces ? Math.hypot(1, grade) : 1)
+    return { x, z, offset, bend: k, slope, forces, ds }
   })
 }
 type Line = ReturnType<typeof describeLine>
@@ -119,13 +141,15 @@ function speedProfile(
   // alone is never a reason to brake.
   const free = Math.max(90, spec.top * 1.3)
   const limits = new Float64Array(n)
-  for (let i = 0; i < n; i++) limits[i] = speedInBend(spec, line[i].bend, margin.grip, free)
+  for (let i = 0; i < n; i++)
+    limits[i] = cornerSpeed(spec, line[i].bend, margin.grip, free, line[i].forces)
   // Two passes carry the next braking zone over the lap seam.
   for (let j = 2 * n - 1; j >= 0; j--) {
     const i = j % n
     const v2 = limits[(i + 1) % n] ** 2
-    const load = tyreGrip(spec, v2)
-    const side = v2 * line[i].bend
+    const { forces } = line[i]
+    const load = tyreGrip(spec, v2) + spec.grip * (wheelLoad(forces, v2) - 1)
+    const side = v2 * line[i].bend - (forces?.assist ?? 0)
     const available = Math.sqrt(Math.max(0, load * load - side * side))
     // Gravity changes the stopping distance even while coasting. Reuse
     // the projection for both cues and every tyre or weather profile.

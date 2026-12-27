@@ -91,7 +91,7 @@ The next test uses the same BMW M4 and the same straight-line method with full b
 
 - **Top speed** ranges from 80 to 360 km/h and defaults to the selected car's top speed. Raising it also adjusts power and shift points. The surface and length of the straight affect whether you can reach the limit.
 - **Minimum cruise speed** is off at 0. You can set it up to 150 km/h, at least 5 km/h below the top speed. Apply throttle to get moving. When you lift, the car maintains the set minimum. Braking cancels cruise. Keep braking to stop and reverse.
-- **Steering lock** ranges from 20° to 40° and defaults to 32°. Try a larger angle on tight turns. The inside front wheel turns farther than the outside wheel. Steering input has less effect at high speed to keep the car stable.
+- **Steering lock** sets the low-speed angle at the center of the front axle, from 20° to 40° with a default of 32°. Ackermann geometry uses wheelbase and track width to turn the inside wheel farther than the outside one. You can turn the wheels at rest. Steering travel tapers off with speed. On assisted circuits the wheel animation blends your input with steering corrections. Tyre grip still limits how tightly you can turn.
 - **Headlights** can be set to **Auto**, **On** or **Off**. Automatic lights come on at night and respond to precipitation and standing water during the day. Use H or J to switch the lights manually. Pause the race to return to automatic.
 
 ## Cornering and passing

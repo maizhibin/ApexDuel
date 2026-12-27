@@ -2,7 +2,7 @@
 
 # Circuits and driving directions
 
-Apex Duel has seven original circuits, four Formula 1 Grand Prix layouts, the Nürburgring Nordschleife and the West Lake street loop. Drive each of the 13 circuits forward or in reverse for 26 routes in all. The game measures lap length along the centerline on a flat map. Your line, speed and the weather all affect your lap time.
+Apex Duel has seven original circuits, four Formula 1 Grand Prix layouts, the Nürburgring Nordschleife and the West Lake street loop. Drive each of the 13 circuits forward or in reverse for 26 routes in all. The Nordschleife uses 3D centerline distance. Other circuits use horizontal centerline distance. Your line, speed and the weather all affect your lap time.
 
 ## Original circuits
 
@@ -35,21 +35,21 @@ The game includes the [control points and elevation profiles for the original ro
 
 ## The Nordschleife and reverse races
 
-The full 20.832 km Nordschleife lap starts and finishes at T13 and stays clear of the Grand Prix circuit to the south. [Part 5 of the Nürburgring's official history](https://nuerburgring.de/news/roadto100-teil-5-nordschleife-sektion-1-nordkehre-hatzenbach-hocheichen?locale=de) informed the elevation profile. The game scales down the elevation changes. Breidscheid sits 153 m below T13, and the route climbs back about 145 m by Hohe Acht. The grid is level, and the steepest grade is about 8.2%.
+The full 20.832 km lap starts and finishes at T13. The climb off the grid reaches the highest point on the lap. Descend through the compression at Fuchsröhre and on to the low point at Breidscheid, then climb back toward Hohe Acht. The elevation range is about 293 m. See the [lap guide and data notes](NORDSCHLEIFE.md) for corner locations, grades and modeling choices.
 
 Reverse races are a game mode. The start/finish line stays in place, and you drive the same layout in the opposite direction. Left turns become right turns, climbs become descents, and the game recalculates corner cues, braking distance boards and AI plans. At the same speed and grip, the dynamic racing line calls for earlier braking downhill and slightly later braking uphill.
 
 ## How the game models a circuit
 
-The five real-world layouts were built by hand from published maps, using the starting direction, sequence of major corners and their relative positions. The [Grand Prix control points](../../src/game/grand-prix.ts) and [Nordschleife control points](../../src/game/nordschleife.ts) define the intersections of adjacent straights and the radius of each turn. The [circuit generator](../../src/game/circuit.ts) joins the straights with tangent arcs and scales the layout uniformly to match the published lap length. The map, track surface, physics, racing line and AI all use the same sampled points. The game runs without loading official circuit maps or third-party game models.
+The four Grand Prix layouts follow the starting direction, sequence of major corners and relative positions on published maps. The [Grand Prix control points](../../src/game/grand-prix.ts) define the intersections of adjacent straights and the radius of each turn. The [circuit generator](../../src/game/circuit.ts) connects them with tangent arcs and scales the layout to the reference lap length. The Nordschleife uses [road and terrain data](../../src/game/nordschleife.ts) to reconstruct a 3D path. Maps, road surfaces, physics, racing lines and AI share the same samples.
 
-The main racing surface has a constant width. Side streets in Hangzhou vary by road class. The game omits banking and separate pit lanes. The Nordschleife, Mirror Lake, Aurora Bay and the six bridges on Yanggong Causeway have elevation changes. The other circuits are flat. To make the routes easier to drive with a keyboard or touchscreen, some tight corners have wider radii and compound turns use several arcs. Segment lengths, braking points and lap times apply only in Apex Duel.
+The Nordschleife varies in width, gradient and banking. Each Karussell has a separately banked concrete inside line. The other racing surfaces use a constant width. Side streets in Hangzhou vary by road class. Mirror Lake, Aurora Bay and the six bridges on Yanggong Causeway also have elevation changes. The game omits separate pit lanes and opens up some tight turns for keyboard and touch controls. Braking points and lap times apply only in Apex Duel.
 
 ## Scenery and landmarks
 
 The game uses original, stylized models. Landmark sizes and positions are adjusted so you can recognize each venue from the driver's view. Visual references include the [grandstand tower at Monza](https://www.monzanet.it/media/2023/03/Monza-Hospitality.pdf#page=9), [Silverstone's Wing building](https://populous.com/showcases/silverstone-circuit), [the oval bridge over the track at Shanghai](https://tilke.de/wp-content/uploads/2025/05/2025-Tilke-Portfolio-Architecture-LQ-1.pdf#page=32) and [the steel bull and arch at Spielberg](https://www.redbullring.com/en/history/).
 
-Sections of metal guardrail line the Nordschleife. Grassy banks, forests and trackside buildings share [one terrain mesh](../../src/game/terrain.ts). The game loads nearby sections of track and terrain around each player, including parallel stretches of road.
+The Nordschleife has 35 section signs and kilometer markers in each direction. Guardrails leave room for gravel runoffs at corners such as Aremberg. Grassy banks, forests and trackside buildings share [one terrain mesh](../../src/game/terrain.ts). The game loads nearby sections of track and terrain around each player, including parallel stretches of road.
 
 ## Verification
 

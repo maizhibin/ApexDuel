@@ -129,6 +129,88 @@ test('two identical controllers in sparse slots start a duel, modulate speed and
   await expect(page.locator('dialog')).toBeHidden()
 })
 
+async function slowCameraFrames(page: Page) {
+  await page.clock.install({ time: new Date(2026, 0, 1) })
+  await page.clock.pauseAt(new Date(2026, 0, 1, 0, 0, 2))
+  await page.addInitScript(() => {
+    // Force a long interval between frames without blocking Gamepad API updates.
+    window.requestAnimationFrame = (fn) => window.setTimeout(() => fn(performance.now()), 100)
+    window.cancelAnimationFrame = window.clearTimeout
+  })
+  await load(page)
+  await page.evaluate(() => {
+    window.connectPad(0)
+    window.connectPad(2)
+  })
+  await page.clock.runFor(200)
+  await expect(page.locator('#inputs')).toHaveAttribute('data-count', '2')
+  return () =>
+    page.locator('.player').evaluateAll((els) => els.map((el) => el.getAttribute('data-view')))
+}
+
+test('quick camera taps between slow frames count once, held buttons and other seats stay independent', async ({
+  page,
+}) => {
+  const views = await slowCameraFrames(page)
+  await page.evaluate(() => window.changePad(2, { buttons: { 4: 1 } }))
+  for (const next of ['windshield', 'bumper', 'chase', 'cockpit']) {
+    await page.evaluate(() => window.changePad(0, { buttons: { 3: 1, 7: 0.6 } }))
+    await page.clock.runFor(36)
+    await page.evaluate(() => window.changePad(0, { buttons: { 3: 0 } }))
+    await page.clock.runFor(64)
+    expect(await views()).toEqual([next, 'bumper'])
+  }
+  await page.evaluate(() => window.changePad(0, { buttons: { 3: 1, 4: 1 } }))
+  await page.clock.runFor(200)
+  expect(await views()).toEqual(['windshield', 'bumper'])
+  await page.keyboard.press('Shift+c')
+  await page.keyboard.press('m')
+  expect(await views()).toEqual(['cockpit', 'chase'])
+  // A tap waiting for the next frame must not leak across a pause.
+  await page.keyboard.press('Space')
+  await page.evaluate(() => window.changePad(0, { buttons: { 3: 0, 4: 0 } }))
+  await page.clock.runFor(30)
+  await page.evaluate(() => window.changePad(0, { buttons: { 3: 1 } }))
+  await page.clock.runFor(30)
+  await page.evaluate(() => window.changePad(0, { buttons: { 3: 0 } }))
+  await page.keyboard.press('Escape')
+  await expect(page.locator('dialog')).toHaveAttribute('data-mode', 'pause')
+  await page.keyboard.press('Escape')
+  await page.clock.runFor(200)
+  await expect(page.locator('dialog')).toBeHidden()
+  expect(await views()).toEqual(['cockpit', 'chase'])
+})
+
+test('resume ignores camera buttons held in pause and catches new taps before the first frame', async ({
+  page,
+}) => {
+  const views = await slowCameraFrames(page)
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('dialog')).toHaveAttribute('data-mode', 'pause')
+  // P1 holds Y after the last menu frame. P2 taps LB just after Escape.
+  await page.evaluate(() => window.changePad(0, { buttons: { 3: 1 } }))
+  await page.keyboard.press('Escape')
+  await expect(page.locator('dialog')).toBeHidden()
+  await page.evaluate(() => window.changePad(2, { buttons: { 4: 1 } }))
+  await page.clock.runFor(36)
+  await page.evaluate(() => window.changePad(2, { buttons: { 4: 0 } }))
+  await page.clock.runFor(164)
+  expect(await views()).toEqual(['cockpit', 'bumper'])
+
+  // Resume from inside the gamepad poll itself. A fresh 36 ms tap must
+  // count once, even though there is no driving frame until 100 ms later.
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => window.changePad(0, { buttons: { 3: 0, 9: 1 } }))
+  await page.clock.runFor(100)
+  await expect(page.locator('dialog')).toBeHidden()
+  await page.evaluate(() => window.changePad(0, { buttons: { 9: 0, 3: 1 } }))
+  await page.clock.runFor(36)
+  await page.evaluate(() => window.changePad(0, { buttons: { 3: 0 } }))
+  await page.clock.runFor(164)
+  expect(await views()).toEqual(['windshield', 'bumper'])
+})
+
 test('a new trigger press immediately after settings closes works while a held preview stays blocked', async ({
   page,
 }) => {

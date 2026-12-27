@@ -24,7 +24,9 @@ test('lines use the inside of circuit turns and stay on the right half of city r
     const city = c.series === 'city'
     assert.equal(path.length, c.samples.length)
     for (const [i, p] of path.entries()) {
-      assert.ok(Math.abs(p.offset) + vehicles.formula.width / 2 < asphaltEdge)
+      assert.ok(
+        Math.abs(p.offset) + vehicles.formula.width / 2 < (c.samples[i].halfWidth ?? asphaltEdge),
+      )
       if (city) assert.ok(p.offset - vehicles.formula.width / 2 > 0)
       assert.ok(p.ds > 0.8 && p.ds < 1.2)
       assert.ok(Math.abs(p.offset - path[wrap(i - 1, path.length)].offset) < 0.3)
@@ -36,6 +38,14 @@ test('lines use the inside of circuit turns and stay on the right half of city r
       } else if (entry >= 0) {
         const apex = Math.round((entry + i) / 2)
         const inside = Math.sign(c.samples[apex].bend)
+        if (c.series === 'ring') {
+          // Tarmac can be as narrow as 8.5 m. Short curvature peaks
+          // inside a compound turn are not independent apexes.
+          if ((i - entry) * c.step >= 28)
+            assert.ok(path[apex].offset * inside > 1.9, `${c.name} at ${apex}`)
+          entry = -1
+          continue
+        }
         if (city) {
           // The street line aims for the inside of sustained turns relative
           // to its own lane. Short kinks can be part of a longer approach.
@@ -68,7 +78,9 @@ test('there is room to lift before braking and faster approaches move the zone u
     const line = racingLine(c)
     // Test the same tight turn on Nanshan Road from either long approach.
     // The gentler Beishan sweeper only calls for a lift at 175 km/h.
-    const from = c.series === 'city' ? (c.reversed ? c.length - 4660 : 4000) : 0
+    // Use the climb to Flugplatz for a rolling approach on the Nordschleife.
+    const from =
+      c.series === 'city' ? (c.reversed ? c.length - 4660 : 4000) : c.series === 'ring' ? 1800 : 0
     const start = Math.ceil(from / c.step)
     const entry = c.samples.findIndex((p, i) => i >= start && Math.abs(p.bend) > 0.004)
     function approach(kmh: number) {
@@ -81,7 +93,7 @@ test('there is room to lift before braking and faster approaches move the zone u
       return brake
     }
     assert.ok(approach(220) + 30 < approach(175))
-    for (const speed of [-12, 0, 18]) {
+    for (const speed of [-12, 0, c.series === 'ring' ? 10 : 18]) {
       const { risk } = line.forCar({ speed, spec: vehicles.m4, distance: 0 })
       assert.ok(line.path.every((_, i) => risk(i) === 0))
     }
@@ -108,7 +120,13 @@ test('a moderate approach to the first Beishan sweeper calls for a lift without 
 test('brake cues move earlier downhill and later uphill relative to a flat Nordschleife', () => {
   const ring = circuits.find((c) => c.series === 'ring')
   assert.ok(ring)
-  const level = makeCircuit({ ...layouts[ring.index], series: 'original' })
+  const layout = layouts[ring.index]
+  assert.ok('survey' in layout)
+  // Isolate longitudinal gravity, keeping the bank and normal load fixed.
+  const level = makeCircuit({
+    ...layout,
+    survey: () => layout.survey().map((p) => ({ ...p, grade: 0, height: 0 })),
+  })
   const car = makeRace(ring, 1, { ...defaults, weather: 'snow' }).cars[0]
   car.speed = 220 / 3.6
   function brakePoints(c: Circuit) {
@@ -117,7 +135,7 @@ test('brake cues move earlier downhill and later uphill relative to a flat Nords
       for (let d = start; d < start + 400; d++) if (risk(d - 1) < 0.78 && risk(d) >= 0.78) return d
       assert.fail(`no braking prompt after ${start} m`)
     }
-    return { climb: nextBrake(5000), descent: nextBrake(6800) }
+    return { climb: nextBrake(10500), descent: nextBrake(3920) }
   }
   const actual = brakePoints(ring)
   const flat = brakePoints(level)
@@ -158,13 +176,15 @@ test('small throttle changes near a colour boundary do not flicker the turn prom
 function follow(c: Circuit, model: Model, heed: boolean, weather: Weather = 'clear') {
   const car = makeRace(c, 1, { ...defaults, mode: 'trial', weather, vehicles: [model, model] }).cars[0]
   const { path, forCar } = racingLine(c)
-  const firstTurn = c.samples.findIndex((p) => Math.abs(p.bend) > 0.004) * c.step
+  const narrow = c.series === 'ring'
+  const firstTurn =
+    c.samples.findIndex((p) => Math.abs(p.bend) > (c.series === 'ring' ? 0.015 : 0.004)) * c.step
   // Some reverse laps open with a flat-out sweeper before the first braking zone.
   const probe = c.series === 'city' ? 2000 : c.reversed ? 1000 : Math.max(320, firstTurn + 140)
   const goal = heed ? c.length : probe
   const ticks = Math.max(1000, Math.ceil(c.length / 2.3))
   let cue: Cue = 'clear'
-  let maxOffset = 0
+  let maxOver = -Infinity
   let firstLift = Infinity
   let firstBrake = Infinity
   let firstRunoff = Infinity
@@ -174,16 +194,21 @@ function follow(c: Circuit, model: Model, heed: boolean, weather: Weather = 'cle
     cue = turnCue(urgency, cue)
     if (cue === 'lift') firstLift = Math.min(firstLift, distance)
     if (cue === 'brake') firstBrake = Math.min(firstBrake, distance)
-    const target = path[Math.floor(wrap(distance + speed * 0.39, c.length) / c.step)]
-    const lateral = clamp((target.offset - offset) * 1.9, -12, 12)
-    const bend = c.at(distance + speed * 0.19).bend
+    // For narrow linked bends look a little farther ahead and allow for
+    // the rotation already in progress during the next 100 ms key press.
+    const target = path[Math.floor(wrap(distance + speed * (narrow ? 0.65 : 0.39), c.length) / c.step)]
+    const lateral = clamp((target.offset - offset) * (narrow ? 1.45 : 1.9), -12, 12)
+    const bend = c.at(distance + speed * (narrow ? 0.24 : 0.19)).bend
     const v = Math.max(speed, 12)
     const heading = yaw + Math.atan2(slip, v)
+    const yawCorrection = narrow
+      ? (heading + 0.1 * (car.yawRate - c.at(distance).bend * speed)) * 2
+      : heading * 0.78
     // Account for steering already applied when entering the new routes'
     // long braking zones at top speed. Inputs remain discrete key presses.
-    const damping = c.reversed || c.lapLength ? car.steer * 0.33 : 0
+    const damping = narrow ? car.steer * 0.35 : c.reversed || c.lapLength ? car.steer * 0.33 : 0
     const steer =
-      (bend * speed * 0.36 + (5 * lateral) / v - heading * 0.78 - damping) / maxTurnRate(speed)
+      (bend * speed * 0.36 + (5 * lateral) / v - yawCorrection - damping) / maxTurnRate(speed)
     const keys = {
       left: steer < -0.265,
       right: steer > 0.265,
@@ -192,37 +217,34 @@ function follow(c: Circuit, model: Model, heed: boolean, weather: Weather = 'cle
     }
     for (let j = 0; j < 12; j++) {
       drive(c, car, keys, timeStep)
-      maxOffset = Math.max(maxOffset, Math.abs(car.offset))
-      if (Math.abs(car.offset) > asphaltEdge) firstRunoff = Math.min(firstRunoff, car.distance)
+      maxOver = Math.max(maxOver, Math.abs(car.offset) - car.roadEdge)
+      if (maxOver > 0) firstRunoff = Math.min(firstRunoff, car.distance)
     }
   }
   assert.ok(car.distance >= goal)
-  return { maxOffset, firstLift, firstBrake, firstRunoff }
+  return { maxOver, firstLift, firstBrake, firstRunoff }
 }
 
 test('recommended wet and snow tyres can follow the live cues for a complete lap', () => {
   for (const weather of ['rain', 'snow'] as const)
     for (const c of routes)
       for (const model of garage)
-        assert.ok(
-          follow(c, model, true, weather).maxOffset < asphaltEdge,
-          `${weather} · ${model} · ${c.name}`,
-        )
+        assert.ok(follow(c, model, true, weather).maxOver < 0, `${weather} · ${model} · ${c.name}`)
 })
 
 test('all cars can follow a lap in both directions, ignoring the braking cue runs wide', () => {
   for (const c of routes) {
     // Beishan Street opens with fast sweepers before the first tight bend.
-    const threshold = c.series === 'city' ? 0.015 : 0.004
+    const threshold = c.series === 'city' || c.series === 'ring' ? 0.015 : 0.004
     const entry = c.samples.findIndex((p) => Math.abs(p.bend) > threshold) * c.step
     for (const model of garage) {
       const name = `${model} · ${c.name} · ${c.reversed ? 'reverse' : 'forward'}`
       const guided = follow(c, model, true)
-      assert.ok(guided.maxOffset < asphaltEdge, name)
+      assert.ok(guided.maxOver < 0, name)
       const flat = follow(c, model, false)
       assert.ok(flat.firstLift < flat.firstBrake && flat.firstBrake < flat.firstRunoff, name)
       if (!c.reversed || c.series === 'city') assert.ok(flat.firstBrake < entry, name)
-      assert.ok(flat.maxOffset > asphaltEdge, name)
+      assert.ok(flat.maxOver > 0, name)
     }
   }
 })

@@ -2,6 +2,7 @@ import {
   buttons,
   type Command,
   calibration,
+  cameraButtons,
   commands,
   type DeviceMode,
   drivingInput,
@@ -33,6 +34,7 @@ function device(raw: Gamepad) {
     layout,
     motor: feedback(raw.vibrationActuator),
     held: 0,
+    cameraTaps: [] as number[],
     repeatAt: 0,
     engaged: false,
     blocked: false,
@@ -41,8 +43,20 @@ function device(raw: Gamepad) {
 }
 type Device = ReturnType<typeof device>
 const arrows = (1 << buttons.up) | (1 << buttons.down) | (1 << buttons.left) | (1 << buttons.right)
+const nextView = 1 << buttons.camera
+const cameraMask = nextView | (1 << buttons.previous)
+const cameraInterval = 16
+function sampleCamera(pad: Device, held: number, baseline = false) {
+  const edge = held & ~pad.held & cameraMask
+  // A single sample reporting both directions must not switch twice and end
+  // up back where it started. Distinct taps can span consecutive frames.
+  if (baseline) pad.cameraTaps.length = 0
+  else if (edge) pad.cameraTaps.push(edge & nextView ? nextView : edge)
+  pad.held = (pad.held & ~cameraMask) | (held & cameraMask)
+}
 function presses(pad: Device, held: number, now: number, navigating: boolean) {
-  let edge = held & ~pad.held
+  sampleCamera(pad, held)
+  let edge = (held & ~pad.held) | (pad.cameraTaps.shift() ?? 0)
   pad.held = held
   if (edge & arrows) pad.repeatAt = now + 390
   else if (navigating && held & arrows && now >= pad.repeatAt) {
@@ -66,10 +80,40 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
   let setup: { device: Device; wizard: ReturnType<typeof calibration> } | undefined
   let inspectAt = 0
   let revision = 0
+  let cameraTimer = 0
+
+  // Gamepad buttons expose levels. A short tap (or a release between two
+  // taps) can fit entirely between slow frames. Only sample camera keys in
+  // that gap. All commands, driving inputs and DOM updates stay on the frame.
+  function betweenFrames(baseline = false) {
+    if (document.hidden || !document.hasFocus() || setup || !hooks.driving()) return
+    let raw: (Gamepad | null)[]
+    try {
+      raw = navigator.getGamepads()
+    } catch {
+      return // The next normal scan handles revoked permissions.
+    }
+    for (const pad of slots) {
+      if (!pad?.layout) continue
+      const item = raw[pad.raw.index]
+      if (item?.connected && item.id === pad.raw.id)
+        sampleCamera(pad, cameraButtons(item, pad.layout, pad.held), baseline)
+    }
+    cameraTimer = window.setTimeout(betweenFrames, cameraInterval)
+  }
+
+  // A dialog can close between polls, or inside the menu poll itself.
+  // Ignore its held camera keys and catch new taps before the first frame.
+  function resumeCameras() {
+    window.clearTimeout(cameraTimer)
+    if (slots.some((pad) => pad?.layout)) betweenFrames(true)
+  }
 
   function release() {
+    window.clearTimeout(cameraTimer)
     if (setup) revision++
     for (const pad of devices.values()) {
+      pad.cameraTaps.length = 0
       // A stick or trigger held in the preview must return to neutral, but
       // the first fresh press after the dialog closes should work immediately.
       pad.blocked = !pad.input || pad.engaged || setup?.device === pad
@@ -113,6 +157,7 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
     for (const p of players) {
       const before = slots[p]
       if (before !== next[p]) {
+        if (before) before.cameraTaps.length = 0
         before?.motor.stop()
         if (inputs.active[p] === 'pad') inputs.release(p)
         slots[p] = next[p]
@@ -187,6 +232,7 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
     revision++
   }
   function poll(now: number) {
+    window.clearTimeout(cameraTimer)
     if (document.hidden || !document.hasFocus()) return
     scan(now)
     if (setup) {
@@ -208,12 +254,14 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
     }
     let action: [Player, Command] | undefined
     const driving = hooks.driving()
+    if (driving && slots.some((pad) => pad?.layout))
+      cameraTimer = window.setTimeout(betweenFrames, cameraInterval)
     let guide = false
     for (const id of players) {
       const pad = slots[id]
       if (!pad?.layout) continue
       const prefs = inputs.prefs[id]
-      const state = readPad(pad.raw, pad.layout, prefs)
+      const state = readPad(pad.raw, pad.layout, prefs, pad.held)
       const connecting = !pad.input
       pad.input = state
       const edge = presses(pad, state.held, now, !driving)
@@ -248,7 +296,7 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
     // device settings. It must not interfere with another driver's race.
     for (const pad of devices.values()) {
       if (slots.includes(pad) || !pad.layout) continue
-      const { held } = readPad(pad.raw, pad.layout, inputs.prefs[0])
+      const { held } = readPad(pad.raw, pad.layout, inputs.prefs[0], pad.held)
       const pressed = presses(pad, held, now, !driving)
       if (!pressed || action) continue
       const key = commands.find((k) => pressed & (1 << buttons[k]))
@@ -273,6 +321,7 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
     poll,
     road,
     assign,
+    resumeCameras,
     release,
     setMode,
     configure,

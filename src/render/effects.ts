@@ -258,13 +258,16 @@ export function carEffects(scene: THREE.Scene, map: THREE.Texture = mistTexture(
           const lateral = track * side
           const offset = car.offset + lateral * cos + forward * sin
           const edge = car.street ? asphaltEdge + car.street.edge : Math.abs(offset)
-          const paint = edge + width * 0.5 < asphaltEdge && mark > 0.012
+          const paint = edge + width * 0.5 < car.roadEdge && mark > 0.012
           if (!paint) tracks.stop(id)
           if (!paint && !puff) continue
           const along = (forward * cos - lateral * sin) / (1 - p.bend * offset)
           const progress = wrap(car.distance + along, circuit.length)
           const verge =
-            grassy && edge > asphaltEdge + 1.23 && progress > 76 && progress < circuit.length - 123
+            grassy &&
+            edge > car.roadEdge + (car.kerb ? 1.23 : 0) &&
+            progress > 76 &&
+            progress < circuit.length - 123
           const powder = sky.snow || (verge && theme === 'fjord')
           // Rolling snow and water throw a plume even under no braking.
           // Low, wet mist supplants hot rubber as puddles build up.
@@ -277,12 +280,15 @@ export function carEffects(scene: THREE.Scene, map: THREE.Texture = mistTexture(
           if (!paint && plume < 0.036) continue
           const x = p.x + co * lateral + si * forward
           const z = p.z + si * lateral - co * forward
-          const y = car.street ? p.height + p.grade * along : circuit.heightAt(progress)
+          const road = circuit.series === 'ring' ? circuit.at(progress, offset) : undefined
+          const y = car.street
+            ? p.height + p.grade * along
+            : (road?.height ?? circuit.heightAt(progress))
           if (paint) {
-            const angle = heading + (front ? wheelAngle(car.rack, car.spec, side) : 0)
+            const angle = heading + (front ? wheelAngle(car.rack, car.spec, lateral) : 0)
             const dx = Math.cos(angle) * width * 0.46
             const dz = Math.sin(angle) * width * 0.46
-            const dy = (dx * p.tx + dz * p.tz) * p.grade
+            const dy = (dx * p.tx + dz * p.tz) * p.grade + (dz * p.tx - dx * p.tz) * (road?.bank ?? 0)
             tracks.mark(id, x, y + 0.023, z, dx, dy, dz, mark)
           }
           if (puff && plume >= 0.036) {

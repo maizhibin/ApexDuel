@@ -2,10 +2,10 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { CameraMode } from '../game/camera.ts'
 import { clamp } from '../game/circuit.ts'
-import { wheelAngle } from '../game/dynamics.ts'
 import type { Race } from '../game/race.ts'
 import { ghostPose } from '../game/trial.ts'
 import type { Visual } from './cars.ts'
+import { rollWheels, suspension } from './wheels.ts'
 
 // Flatten each rigid part into one buffer. Keep just positions, normals and
 // the type of surface. Bodywork plus four spinning wheels cost ten draws.
@@ -121,17 +121,12 @@ export function personalGhost(scene: THREE.Scene) {
       fade.value = clamp((separation - 2) / 4, 0, 1) * clamp((230 - separation) / 65, 0, 1)
       stop.value = Number(pose.braking)
       const p = race.circuit.at(pose.distance, pose.offset)
-      root.position.set(p.x, p.height, p.z)
-      root.rotation.set(Math.atan(p.grade), -Math.atan2(p.tx, -p.tz), 0, 'YXZ')
+      const gt = car.model !== 'formula'
+      const ride = suspension(race.circuit, pose.distance, pose.offset, gt)
+      root.position.set(p.x, ride?.height ?? p.height, p.z)
+      root.rotation.set(Math.atan(p.grade), -Math.atan2(p.tx, -p.tz), Math.atan(p.bank ?? 0), 'YXZ')
       root.rotateY(-pose.yaw)
-      for (const [i, wheel] of wheels.entries()) {
-        wheel.rotation.set(
-          -pose.distance / wheel.position.y,
-          i % 2 === 0 ? -wheelAngle(pose.rack, car.spec, Math.sign(wheel.position.x)) : 0,
-          0,
-          'YXZ',
-        )
-      }
+      rollWheels(wheels, car, pose.rack, pose.distance, pose.distance, ride?.travel)
       root.visible = true
     },
     hide() {

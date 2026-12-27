@@ -1,8 +1,10 @@
 import { stepBrakeHeat } from './brake-heat.ts'
 import { asphaltEdge, barrier, type Circuit, clamp, slopeAcceleration, smooth } from './circuit.ts'
 import { driveStreet } from './city-drive.ts'
+import { hasKerb } from './cross-section.ts'
 import { manualDrive, selectGear } from './gearbox.ts'
 import type { Car, Controls } from './race.ts'
+import { roadForces, wheelLoad } from './road-forces.ts'
 import {
   brakeForce,
   gearIndex,
@@ -14,9 +16,9 @@ import {
   vehicles,
 } from './vehicles.ts'
 
-export function wallLimit(car: Car) {
+export function wallLimit(car: Car, wall = barrier) {
   return (
-    barrier -
+    wall -
     0.058 -
     0.5 * (car.spec.width * Math.cos(car.yaw) + car.spec.length * Math.abs(Math.sin(car.yaw)))
   )
@@ -26,11 +28,44 @@ export function maxTurnRate(speed: number) {
   return Math.min(1.37, 38 / (Math.abs(speed) + 5))
 }
 
-// Ackermann steering: the inside tyre follows the shorter radius. The
-// exterior, open cockpit and garage all draw the same steering geometry.
-export function wheelAngle(rack: number, spec: Vehicle, side: number) {
+// Ackermann steering: use the hub's actual signed distance from the centre
+// in metres. Both front wheels share a turn centre on the rear axle.
+export function wheelAngle(rack: number, spec: Vehicle, lateral: number) {
   const tangent = Math.tan(rack)
-  return Math.atan(tangent / (1 - (side * 0.406 * spec.width * tangent) / (spec.front + spec.rear)))
+  return Math.atan(tangent / (1 - (lateral * tangent) / (spec.front + spec.rear)))
+}
+
+export function steeringInput(input: Controls) {
+  return clamp(input.axis ?? Number(input.right) - Number(input.left), -1, 1)
+}
+
+// Wheel angle at the centre of the front axle, also recorded by both replay
+// formats. On a circuit the lane assist can be centring the car while the
+// driver is still turning. Blend its correction with the requested turn
+// radius. Free driving already follows the driver's steering directly.
+function roadWheels(
+  car: Car,
+  axis: number,
+  requested: number,
+  guided: number,
+  limit: number,
+  dt: number,
+) {
+  const speed = Math.abs(car.speed)
+  const wheelbase = car.spec.front + car.spec.rear
+  const direct = Math.atan2(requested * wheelbase, Math.max(6, speed))
+  const driver = car.street ? 0 : 0.52 * clamp(2 * Math.abs(car.steer), 0, 1)
+  const tracking = guided + driver * (clamp(direct, -limit, limit) - guided)
+  // Bound a sharp correction at speed, but retain the selected parking lock.
+  const travel = Math.min(limit, 0.024 + Math.atan2(1.55 * wheelbase * maxTurnRate(speed), speed))
+  const parking = clamp((6 - speed) / 5, 0, 1)
+  const target = tracking + parking * (axis * limit - tracking)
+  car.rack = smooth(car.rack, clamp(target, -travel, travel), 22 - 11 * parking, dt)
+  // In free drive a half-stick parking manoeuvre really uses half the lock.
+  // Keep the loaded rack separate so pre-start steering can't move a car.
+  const freeParking = car.street ? parking : 0
+  const contact = guided + freeParking * (axis * limit - guided)
+  car.guidedRack = smooth(car.guidedRack, contact, 22 - 11 * freeParking, dt)
 }
 
 // Yaw inertia divided by mass. Impacts and steering use the same chassis.
@@ -40,11 +75,11 @@ export function yawInertia(car: Car) {
 
 // Estimate how much of each contact patch runs beyond the kerb. A dropped
 // outside wheel does not cost the same grip as four wheels on the grass.
-function outside(x: number) {
-  return clamp((Math.abs(x) - asphaltEdge - 0.54) / 0.84, 0, 1)
+function outside(x: number, edge: number) {
+  return clamp((Math.abs(x) - edge - 0.54) / 0.84, 0, 1)
 }
-function axleDirt(center: number, halfTrack: number) {
-  return 0.5 * (outside(center - halfTrack) + outside(center + halfTrack))
+function axleDirt(center: number, halfTrack: number, edge: number) {
+  return 0.5 * (outside(center - halfTrack, edge) + outside(center + halfTrack, edge))
 }
 
 // Single-track tyre model in the car's body frame. All forces below are
@@ -84,14 +119,22 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
     cos = Math.cos(car.yaw)
   const w = s.width * 0.402 * cos
   const street = car.street
+  const ring = circuit.series === 'ring'
+  const section = street ?? circuit.at(car.distance, ring ? car.offset : 0)
+  const forces = 'halfWidth' in section ? roadForces(section) : undefined
+  const width = ('halfWidth' in section && section.halfWidth) || asphaltEdge
+  car.roadEdge = width
+  const gravel = ring && circuit.vergeAt(car.distance, car.offset).sand
+  car.kerb = !gravel && (!('halfWidth' in section) || hasKerb(section, car.offset))
+  const dirtEdge = car.kerb ? width : width - 0.94
   const offRoad = street && clamp((street.edge + 0.6) * 0.66, 0, 1)
-  const frontDirt = offRoad ?? axleDirt(car.offset + s.front * sin, w)
-  const rearDirt = offRoad ?? axleDirt(car.offset - s.rear * sin, w)
+  const frontDirt = offRoad ?? axleDirt(car.offset + s.front * sin, w, dirtEdge)
+  const rearDirt = offRoad ?? axleDirt(car.offset - s.rear * sin, w, dirtEdge)
   const dirt = (frontDirt + rearDirt) * 0.5
   const edge = street
     ? street.edge > -0.6
-    : Math.abs(car.offset) > asphaltEdge - 0.62 && Math.abs(car.offset) < asphaltEdge + 1.35
-  const axis = clamp(input.axis ?? Number(input.right) - Number(input.left), -1, 1)
+    : car.kerb && Math.abs(car.offset) > width - 0.62 && Math.abs(car.offset) < width + 1.35
+  const axis = steeringInput(input)
   const pressure = clamp(input.pedal ?? (input.brake ? -1 : Number(input.gas)), -1, 1)
   // Damp trigger steps without carrying throttle over into braking or a release.
   const from = car.pedal * pressure > 0 ? car.pedal : 0
@@ -137,12 +180,13 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const a = wheelbase * (1 - s.frontWeight)
   const b = wheelbase * s.frontWeight
   const height = specFormula ? 0.245 : prototype ? 0.292 : 0.385
-  const vertical = 9.81 + s.aero * squared * 0.73
+  const load = wheelLoad(forces, squared)
+  const vertical = 9.81 * load + s.aero * squared * 0.73
   const transfer = clamp((car.accel * height) / (wheelbase * vertical), -0.18, 0.16)
   // Outside tyres gain less grip than the unloaded inside tyres lose. Use
   // filtered lateral acceleration for roll, including the effect of downforce.
   const roll = clamp((2 * car.lateral * height) / (s.width * 0.804 * vertical), -1, 1)
-  const normal = tyreGrip(s, squared) * (1 - 0.065 * roll ** 2)
+  const normal = (tyreGrip(s, squared) + s.grip * (load - 1)) * (1 - 0.065 * roll ** 2)
   const frontLoad = clamp(s.frontWeight - transfer, 0.25, 0.75)
   const frontLimit = normal * frontLoad * (1 - 0.68 * frontDirt)
   const drift = compound === 'drift' ? throttle * clamp(speed / 16, 0, 1) : 0
@@ -164,10 +208,11 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const aeroTop = Math.max(vehicles[car.model].top, s.top)
   const airDrag = ((powerPerKg / aeroTop - 0.34) * squared) / (aeroTop * aeroTop)
   const resistance =
-    0.34 + airDrag * (1 - car.draft * 0.29) + dirt * (0.5 + 0.055 * speed + 0.0058 * squared)
+    0.34 +
+    airDrag * (1 - car.draft * 0.29) +
+    dirt * (0.5 + 0.055 * speed + 0.0058 * squared + (gravel ? Math.min(3.5, speed * 0.14) : 0))
   // The circuit grade is rise per horizontal metre. Project gravity along
   // the car, outside the tyre friction budget. Maintain the low-speed hold.
-  const section = street ?? circuit.at(car.distance)
   const slope = slopeAcceleration(section.grade) * cos * clamp(speed / 1.5, 0, 1)
   let fxFront = 0,
     fxRear = 0
@@ -241,7 +286,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const error = car.yaw + clamp(sideAngle, -0.24, 0.24) * 0.82
   const assist =
     -Math.sign(car.offset) *
-    clamp((Math.abs(car.offset) - 7.95) * 0.36, 0, 0.63) *
+    clamp((Math.abs(car.offset) - (width + 0.15)) * 0.36, 0, 0.63) *
     (1 - Math.abs(car.steer))
   const steering =
     1 + (lock / ((Math.PI * 24) / 180) - 1) * clamp((20 - speed) / 12, 0, 1) * car.steer ** 2
@@ -250,14 +295,18 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const response = clamp(0.3 + (0.7 * s.grip) / vehicles[car.model].grip, 0.68, 1)
   // A free drive uses world yaw. No centering toward the ring as a driver
   // takes a junction or crosses the centreline to turn around.
-  const demand = street
-    ? car.steer * maxTurnRate(v) * steering * response * dir
-    : roadTurn * 0.62 + (car.steer * maxTurnRate(v) * steering * response + assist) * dir - error * 4.5
+  const requested = car.steer * maxTurnRate(v) * steering * response
+  const demand = street ? requested * dir : roadTurn * 0.62 + (requested + assist) * dir - error * 4.5
   const rate = clamp(demand, -1.55 * steering, 1.55 * steering)
   const targetAngle = dir * ((rate * wheelbase) / Math.max(speed, 6) + 0.14 * (rate - car.yawRate))
   const turnLock = Math.min(lock, 0.42 + (lock - 0.42) * clamp((23 - speed) / 13, 0, 1))
-  car.rack = smooth(car.rack, clamp(targetAngle, -turnLock, turnLock), 22, dt)
-  const slipFront = car.rack * dir - Math.atan2(car.slip + a * car.yawRate, Math.max(speed, 8))
+  const guided = clamp(targetAngle, -turnLock, turnLock)
+  roadWheels(car, axis, requested, guided, turnLock, dt)
+  // A stationary contact patch cannot generate a lateral force by steering
+  // alone. Blend in dynamic tyre slip as the car begins rolling.
+  const slipFront =
+    car.guidedRack * dir * Math.min(1, speed / 1.5) -
+    Math.atan2(car.slip + a * car.yawRate, Math.max(speed, 8))
   const slipRear = -Math.atan2(car.slip - b * car.yawRate, Math.max(speed, 8))
   car.frontScrub = Math.abs(slipFront)
   car.rearScrub = Math.abs(slipRear)
@@ -266,7 +315,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const fyRear =
     tyre(slipRear, rearLimit, fxRear / traction, normal * (1 - frontLoad) * (12.5 - 4.2 * drift)) *
     (1 - Math.max(0.97 * car.rearLock, 0.73 * car.wheelspin))
-  const lateral = fyFront + fyRear
+  const lateral = fyFront + fyRear + (forces?.side ?? 0) * cos * clamp(speed / 3, 0, 1)
   const angular = (a * fyFront - b * fyRear) / yawInertia(car)
   const yawDamping = clamp((Math.abs(car.slip) - 1.8) * 1.3, 0, 6) + 0.32
   car.yawRate += (angular - car.yawRate * yawDamping) * dt
@@ -276,7 +325,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const low = clamp((10 - speed) / 6, 0, 1)
   if (low > 0 || v < 0) {
     const blend = v < 0 ? 1 : low
-    car.yawRate = smooth(car.yawRate, (v * Math.tan(car.rack)) / wheelbase, blend * 32, dt)
+    car.yawRate = smooth(car.yawRate, (v * Math.tan(car.guidedRack)) / wheelbase, blend * 32, dt)
     car.slip = smooth(car.slip, b * car.yawRate, blend * 35, dt)
   }
   if (!street) car.yaw = clamp(car.yaw + (car.yawRate - roadTurn) * dt, -0.5, 0.5)
@@ -289,7 +338,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
       : motorDrag * clamp(speed / 5, 0, 1) * (1 - Math.abs(pedal))
   const drag = resistance + overrun
   const scrub =
-    Math.abs(fyFront * Math.sin(car.rack)) * clamp(squared / 196, 0, 1) + 0.13 * Math.abs(car.slip)
+    Math.abs(fyFront * Math.sin(car.guidedRack)) * clamp(squared / 196, 0, 1) + 0.13 * Math.abs(car.slip)
   const longitudinal = fxFront + fxRear - dir * (scrub + drag) - slope
   let next = v + longitudinal * dt
   // A feathered throttle that cannot overcome rolling resistance is still
@@ -309,7 +358,8 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   car.skid = Math.max(sideways * clamp(speed / 12, 0, 1), car.frontLock, car.rearLock, car.wheelspin)
   car.dirt = dirt
   if (edge) car.jolt = Math.max(car.jolt, speed * 0.003)
-  if (!street && Math.abs(car.offset) > wallLimit(car)) {
+  const wall = circuit.vergeAt(car.distance, car.offset).wall
+  if (!street && Math.abs(car.offset) > wallLimit(car, wall)) {
     const side = Math.sign(car.offset)
     const hit = side * lateralSpeed
     if (hit > 0) {
@@ -320,7 +370,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
       car.yawRate = -side * dir * 0.095
       car.slip = -side * Math.min(3.2, hit * 0.24)
     }
-    car.offset = side * wallLimit(car)
+    car.offset = side * wallLimit(car, wall)
   }
   const freeSpin = car.wheelspin * Math.max(0, s.shifts[index] - speed) * 0.9
   car.spin += car.speed * (1 - car.frontLock) * dt

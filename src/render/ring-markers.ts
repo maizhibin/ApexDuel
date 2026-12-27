@@ -1,40 +1,55 @@
 import * as THREE from 'three'
-import { asphaltEdge, barrier, type Circuit } from '../game/circuit.ts'
+import type { Circuit } from '../game/circuit.ts'
 import { batch, paintTexture, seeded, solid } from './graphics.ts'
-import { place, trackPoint } from './road.ts'
+import { place } from './road.ts'
 
-// Metres along the game's rounded centreline from T13. Entry, exit, and
+// Metres along the surveyed centreline from T13. Entry, exit, and
 // signed notice distances for each direction (+ right, − left). The sites
-// leave space for the existing brake boards, bend chevrons and light poles.
+// leave space for the existing brake boards, km posts and T13 lights.
 const sections = [
-  ['Hatzenbach', 432, 802, 112, -108],
-  ['Flugplatz', 2827, 3123, 96, -93],
-  ['Schwedenkreuz', 3835, 4178, -113, 83],
-  ['Aremberg', 4274, 4428, -92, -85],
-  ['Fuchsröhre', 4595, 5199, 93, -92],
-  ['Adenauer Forst', 5303, 5571, -93, -132],
-  ['Kallenhard', 6691, 6814, 97, -91],
-  ['Wehrseifen', 7646, 8101, 93, 99],
-  ['Breidscheid', 8413, 8712, 93, 65],
-  ['Bergwerk', 9499, 9637, 68, -95],
-  ['Klostertal', 11237, 11748, 93, -53],
-  ['Karussell', 12353, 12607, -103, 81],
-  ['Hohe Acht', 13517, 13647, 95, -90],
-  ['Brünnchen', 14628, 15136, -86, 92],
-  ['Pflanzgarten', 15463, 15789, 93, -105],
-  ['Kleines Karussell', 16712, 16788, -93, 99],
-  ['Galgenkopf', 17281, 17815, 77, -102],
-  ['Döttinger Höhe', 17823, 19565, 101, 100],
-  ['Tiergarten', 19824, 19975, 93, 110],
-  ['Hohenrain', 19982, 20273, 98, 130],
+  ['Sabine-Schmitz-Kurve', 148, 243, -106, 96],
+  ['Hatzenbogen', 260, 713, 96, -90],
+  ['Hatzenbach', 713, 1308, -80, 94],
+  ['Hocheichen', 1308, 1840, -96, 96],
+  ['Quiddelbacher Höhe', 1904, 2241, -96, 96],
+  ['Flugplatz', 2241, 2640, 96, -94],
+  ['Schwedenkreuz', 3370, 3695, -100, 96],
+  ['Aremberg', 3695, 4080, 96, -96],
+  ['Fuchsröhre', 4080, 4947, 96, 96],
+  ['Adenauer Forst', 4947, 5450, -100, 96],
+  ['Metzgesfeld', 5450, 6159, -96, 96],
+  ['Kallenhard', 6159, 6677, -96, -96],
+  ['Dreifach-Rechts', 6864, 7205, 96, 96],
+  ['Wehrseifen', 7205, 7602, 96, -96],
+  ['Breidscheid', 7602, 8097, -96, -96],
+  ['Ex-Mühle', 8097, 8497, 80, 96],
+  ['Lauda-Links', 8497, 8857, -96, 96],
+  ['Bergwerk', 8857, 9261, 106, -96],
+  ['Kesselchen', 9931, 10719, -96, 96],
+  ['Mutkurve', 10719, 11099, -114, -96],
+  ['Klostertal', 11099, 11450, -82, 96],
+  ['Steilstrecke', 11450, 11984, 96, -96],
+  ['Karussell', 11984, 12137, -96, 96],
+  ['Hohe Acht', 12520, 13260, 96, 96],
+  ['Wippermann', 13416, 13732, 96, 84],
+  ['Eschbach', 13732, 14157, -108, 96],
+  ['Brünnchen', 14157, 14647, 96, -96],
+  ['Pflanzgarten', 14832, 15597, 96, 104],
+  ['Stefan-Bellof-S', 15862, 16297, 98, -108],
+  ['Schwalbenschwanz', 16297, 16789, -96, 92],
+  ['Kleines Karussell', 16932, 17057, -86, 96],
+  ['Galgenkopf', 17170, 17862, 96, 96],
+  ['Döttinger Höhe', 17862, 19695, -96, -96],
+  ['Tiergarten', 19989, 20323, 96, -82],
+  ['Hohenrain', 20323, 20711, 94, 74],
 ] as const
 
 // Keep the kilometre posts exactly on their marks. Switch the side of the
 // road where necessary to keep a clear approach to each distance board.
-const forwardSides = [1, 1, 1, -1, 1, 1, -1, -1, 1, 1, 1, -1, -1, -1, 1, -1, -1, 1, 1, -1]
-const reverseSides = [-1, 1, 1, 1, -1, -1, 1, 1, -1, 1, 1, 1, -1, -1, -1, 1, -1, -1, -1, -1]
+const forwardSides = [-1, 1, -1, -1, 1, -1, 1, -1, -1, 1, 1, -1, 1, -1, -1, 1, -1, 1, 1, -1]
+const reverseSides = [1, 1, -1, 1, 1, -1, -1, 1, -1, -1, 1, 1, -1, -1, 1, 1, 1, 1, 1, 1]
 
-// Small freehand stencils, wholly outside the racing-line strip.
+// Freehand chalk near the edge of the road, underneath the racing line.
 const sketches = [
   'M16 36 L40 60 60 20 85 58 116 30 101 87 29 96 Z M37 109 L98 101',
   'M20 48 Q21 16 48 24 Q74 33 19 91 L58 83 M65 31 L111 21 Q88 48 79 96 M25 107 L106 96',
@@ -47,9 +62,13 @@ const sketches = [
 ]
 
 type Tile = [x: number, y: number, w: number, h: number]
-const titleTile = (i: number): Tile => [(i % 2) * 512, Math.floor(i / 2) * 112, 512, 112]
-const kmTile = (i: number): Tile => [(i % 10) * 100, 1120 + Math.floor(i / 10) * 128, 100, 128]
-const chalkTile = (i: number): Tile => [128 * i, 1408, 128, 128]
+const atlasHeight = 2048
+const titleTile = (i: number): Tile => [(i % 2) * 512, Math.floor(i / 2) * 90, 512, 90]
+const kmTile = (i: number): Tile => [(i % 10) * 100, 1640 + Math.floor(i / 10) * 128, 100, 128]
+const chalkTile = (i: number): Tile => [128 * i, 1920, 128, 128]
+// Use the spare half-row beside Hohenrain for original fan lettering.
+const slogans = ['24h', 'EIFEL', 'RING']
+const wordTile = (i: number): Tile => [512 + i * 170, titleTile(sections.length - 1)[1], 170, 90]
 
 // A miniature of the actual road ahead, rotated so the driver enters from
 // the bottom. Walking the reversed samples also reverses the diagram.
@@ -66,8 +85,8 @@ function diagram(ctx: CanvasRenderingContext2D, circuit: Circuit, start: number,
   const w = Math.max(...x) - Math.min(...x)
   const h = Math.max(...y) - Math.min(...y)
   const scale = 65 / Math.max(w, h)
-  const x0 = 57 - (Math.min(...x) + w / 2) * scale
-  const y0 = 56 - (Math.min(...y) + h / 2) * scale
+  const x0 = 47 - (Math.min(...x) + w / 2) * scale
+  const y0 = 45 - (Math.min(...y) + h / 2) * scale
   ctx.beginPath()
   for (const [a, b] of points) ctx.lineTo(x0 + a * scale, y0 + b * scale)
   ctx.strokeStyle = '#142636'
@@ -95,7 +114,7 @@ function chalkStroke(ctx: CanvasRenderingContext2D) {
 }
 
 function atlas(circuit: Circuit) {
-  return paintTexture(1024, 1536, (ctx) => {
+  return paintTexture(1024, atlasHeight, (ctx) => {
     ctx.lineCap = ctx.lineJoin = 'round'
     ctx.textAlign = 'center'
     sections.forEach(([title, entry, exit], i) => {
@@ -105,10 +124,10 @@ function atlas(circuit: Circuit) {
       ctx.fillStyle = '#073735'
       ctx.fillRect(0, 0, w, h)
       ctx.fillStyle = '#ffcf32'
-      ctx.fillRect(0, 0, 109, h)
+      ctx.fillRect(0, 0, 94, h)
       ctx.fillStyle = '#f7fff8'
-      ctx.font = 'italic 900 72px Barlow, sans-serif'
-      ctx.fillText(title, 308, 78, 365)
+      ctx.font = 'italic 900 63px Barlow, sans-serif'
+      ctx.fillText(title, 303, 66, 386)
       diagram(ctx, circuit, circuit.reversed ? circuit.length - exit : entry, exit - entry)
       ctx.restore()
     })
@@ -124,6 +143,16 @@ function atlas(circuit: Circuit) {
       ctx.fillText(String(i + 1), x + 48, y + 108, 79)
     }
     ctx.strokeStyle = chalkStroke(ctx)
+    ctx.lineWidth = 3
+    ctx.font = 'italic 900 74px Barlow, sans-serif'
+    slogans.forEach((text, i) => {
+      const [x, y] = wordTile(i)
+      ctx.save()
+      ctx.translate(x + 85, y + 44)
+      ctx.rotate(i === 1 ? -0.062 : 0.04)
+      ctx.strokeText(text, 0, 24, 146)
+      ctx.restore()
+    })
     ctx.lineWidth = 7
     sketches.forEach((path, i) => {
       ctx.save()
@@ -154,12 +183,13 @@ export function ringMarkers(parent: THREE.Group, circuit: Circuit) {
   function mount(distance: number, side: number, tile: Tile, corner: boolean) {
     const pt = circuit.at(distance)
     const b = chunk(distance)
-    const w = corner ? 6.16 : 1.52
-    const h = corner ? 1.53 : 1.95
-    const highFence = side * pt.bend < -0.004
+    const w = corner ? 4.82 : 1.36
+    const h = corner ? 1.02 : 1.74
+    const highFence = side * pt.bend < -0.004 || Math.min(distance, circuit.length - distance) < 54
     const y = highFence ? 5.22 : 3.04
-    const center = side * (barrier + (corner ? -0.18 : 0.31))
-    const post = side * (barrier + 0.43)
+    const wall = circuit.vergeAt(distance, side).wall
+    const center = side * (wall + (corner ? -0.35 : 0.31))
+    const post = side * (wall + 0.43)
     const point = (x: number, up: number) => place(pt, center + x, y + up)
     b.box(place(pt, post, (y + h) / 2, 0.16), 0.16, y + h, 0.16, '#8c979e')
     b.box(
@@ -173,7 +203,7 @@ export function ringMarkers(parent: THREE.Group, circuit: Circuit) {
     if (corner)
       b.beam(
         place(pt, post, y - 1, 0.18),
-        place(pt, center - side * 2.74, y + 0.3, 0.18),
+        place(pt, center - side * 2.02, y + 0.23, 0.18),
         0.11,
         '#697887',
       )
@@ -186,21 +216,29 @@ export function ringMarkers(parent: THREE.Group, circuit: Circuit) {
       '#ffffff',
       sign,
       (x + 4) / 1024,
-      1 - (top + height - 4) / 1536,
+      1 - (top + height - 4) / atlasHeight,
       (x + width - 4) / 1024,
-      1 - (top + 4) / 1536,
+      1 - (top + 4) / atlasHeight,
     )
   }
   const sides = circuit.reversed ? reverseSides : forwardSides
   for (const [i, side] of sides.entries()) mount((i + 1) * 1000, side, kmTile(i), false)
 
-  function drawing(s: number, side: number, index: number, length: number) {
-    const b = chunk(s)
-    const [x, y, w, h] = chalkTile(index % sketches.length)
-    const color = ['#f9efe0', '#f9ce69', '#c2deff', '#fff7e4', '#ff9f91'][index % 5]
+  // Lettering stays on the same piece of asphalt when driving in reverse.
+  function drawing(s: number, side: number, index: number, length: number, word = false) {
+    const dir = circuit.reversed ? -1 : 1
+    const b = chunk(dir < 0 ? circuit.length - s : s)
+    const [x, y, w, h] = word ? wordTile(index % slogans.length) : chalkTile(index % sketches.length)
+    const color = ['#f9efe0', '#f9ce69', '#c2deff', '#fff7e4', '#ff9f91', '#f4f4ec', '#f7ede4'][
+      index % 7
+    ]
     const segments = Math.ceil(length / 1.2)
-    const point = (edge: number, i: number) =>
-      trackPoint(circuit, s + (length * i) / segments, side * (asphaltEdge - 1.53) + edge * 1.17, 0.016)
+    const point = (edge: number, i: number) => {
+      const p = circuit.at(dir * (s + (length * i) / segments))
+      const center = word ? side * 0.7 : side * ((p.halfWidth ?? 4.5) - 1.45)
+      const drift = (i / segments - 0.5) * (index % 2 ? -0.29 : 0.29)
+      return place(p, dir * (center + edge * (word ? 2.68 : 0.96) + drift), 0.016)
+    }
     for (let i = 0; i < segments; i++)
       b.quad(
         point(-1, i),
@@ -210,9 +248,9 @@ export function ringMarkers(parent: THREE.Group, circuit: Circuit) {
         color,
         chalk,
         (x + 3) / 1024,
-        1 - (y + h - 3 - ((h - 6) * i) / segments) / 1536,
+        1 - (y + h - 3 - ((h - 6) * i) / segments) / atlasHeight,
         (x + w - 3) / 1024,
-        1 - (y + h - 3 - ((h - 6) * (i + 1)) / segments) / 1536,
+        1 - (y + h - 3 - ((h - 6) * (i + 1)) / segments) / atlasHeight,
       )
   }
   sections.forEach(([, entry, exit, front, back], i) => {
@@ -221,9 +259,37 @@ export function ringMarkers(parent: THREE.Group, circuit: Circuit) {
     const side = Math.sign(lead)
     const s = start - Math.abs(lead)
     mount(s, side, titleTile(i), true)
-    drawing(s - 15, -side, 3 * i, 6.3)
-    drawing(s + 4, side, 3 * i + 1, 5.4)
-    if (i % 3 === 1) drawing(s + 18, side, 3 * i + 2, 7.1)
+    const marker = entry - Math.abs(front)
+    drawing(marker - 15, -Math.sign(front), 3 * i, 6.3)
+    drawing(marker + 4, Math.sign(front), 3 * i + 1, 5.4)
   })
+  // Clusters by the viewing banks, with space between marks so the road
+  // surface, kerb and braking cues are still easy to read at speed.
+  const rand = seeded(912)
+  for (const [first, last] of [
+    [785, 938],
+    [1320, 1400],
+    [3860, 3920],
+    [5010, 5195],
+    [7310, 7455],
+    [7960, 8085],
+    [11916, 11976],
+    [12156, 12220],
+    [14162, 14350],
+    [14425, 14542],
+    [15045, 15176],
+    [15656, 15774],
+    [16900, 16940],
+    [17518, 17611],
+    [20440, 20540],
+  ]) {
+    for (let s = first; s < last; s += 10 + rand() * 13) {
+      const side = rand() < 0.5 ? -1 : 1
+      const index = Math.floor(rand() * 99)
+      drawing(s, side, index, 3.2 + rand() * 4)
+      if (rand() < 0.38) drawing(s + 6, -side, index + 1, 3.1 + rand() * 1.8, true)
+      else drawing(s + rand() * 5, -side, index + 2, 4.2 + rand() * 3)
+    }
+  }
   for (const b of chunks) b?.addTo(parent)
 }

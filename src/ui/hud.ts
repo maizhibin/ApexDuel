@@ -1,5 +1,7 @@
 import { type CameraMode, cameraNames, nextCamera } from '../game/camera.ts'
 import { type Circuit, clamp } from '../game/circuit.ts'
+import { followsRoute } from '../game/city-drive.ts'
+import { approachSignal } from '../game/city-signals.ts'
 import { type Championship, calendar } from '../game/cup.ts'
 import { shiftCue } from '../game/gearbox.ts'
 import { numberText, patterns } from '../game/livery.ts'
@@ -19,8 +21,10 @@ import { assistLabel, compounds, timeNames, weatherNames } from '../game/setup.t
 import { ghostPose } from '../game/trial.ts'
 import { difficulties, teams } from '../game/vehicles.ts'
 import { english, finishPlace, lapCount, pick, tr, trackText } from '../i18n.ts'
+import { cityEntry, cityMap, mapTitle, roadName, sightseeing, tourTitle, trafficLabel } from './city.ts'
 import { type Icon, icon } from './icons.ts'
 import { bindSpotter, sideSignals } from './spotter.ts'
+import { mapHeading } from './street-map.ts'
 import { timingHUD } from './trial-panel.ts'
 
 export function el<T extends HTMLElement = HTMLElement>(id: string) {
@@ -40,6 +44,7 @@ export function setIcon(button: HTMLElement, name: Icon, label: string) {
 }
 
 export function mapPath(c: Circuit, count = 0) {
+  if (c.series === 'city') return cityMap(c, count)
   const stride = Math.max(5, Math.floor(c.samples.length / 1500))
   const points = c.samples.filter((_, index) => index % stride === 0)
   const minX = Math.min(...points.map((p) => p.x)),
@@ -240,11 +245,16 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
       car.kit.tcs &&
       car.kit.tyre === 'slick' &&
       race.rules.weather === 'clear')
-  text(panel.current, String(Math.min(car.lapTimes.length + 1, race.laps)))
+  text(
+    panel.current,
+    car.street
+      ? (car.street.travel / 1000).toFixed(2)
+      : String(Math.min(car.lapTimes.length + 1, race.laps)),
+  )
   const progress =
     car.finish === null ? clamp(car.distance / race.circuit.length - car.lapTimes.length, 0, 1) : 1
   if (racing) panel.progress.style.transform = `scaleX(${progress.toFixed(3)})`
-  text(panel.total, String(race.laps))
+  text(panel.total, car.street ? 'km' : String(race.laps))
   text(panel.time, formatTime(car.finish ?? race.elapsed))
   const n = Math.round(2 + car.rpm * 18)
   for (const [i, bar] of panel.bars.entries()) bar.classList.toggle('lit', i < n)
@@ -259,7 +269,12 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
       : delta < 0.08
         ? tr('并列')
         : `${finishPlace(gap > 0 ? 1 : 2)}${delta > 1 ? ` · ${Math.round(delta)} m` : ''}`
-  text(panel.position, place)
+  const street = race.circuit.series === 'city' ? roadName(car, race.circuit) : ''
+  const near = race.tour ? sightseeing(car, race.circuit) : ''
+  text(
+    panel.position,
+    race.tour ? street + (near ? ` · ${near}` : '') : place + (street ? ` · ${street}` : ''),
+  )
   let notice = ''
   const change = shiftMessage(panel.panel, cue, car.id)
   if (!racing) panel.assistUntil = 0
@@ -302,6 +317,7 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
     else if (car.cruising && !keys.gas && car.speed < car.kit.cruise + 0.4)
       notice = `${tr('巡航')}  ${Math.round(car.kit.cruise * 3.6)} km/h`
   }
+  if (racing && car.street?.lookout && !notice) notice = pick('踩油门继续巡游', 'Accelerate to drive')
   const assist = !!notice && notice === panel.assist
   const advice = change && notice === change ? cue : ''
   if (panel.feedback.dataset.advice !== advice) panel.feedback.dataset.advice = advice
@@ -310,8 +326,17 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
   panel.feedback.hidden = !notice
   text(panel.feedback, notice)
   let direction = ''
-  if (racing && car.finish === null && car.speed > 6) {
-    const remaining = race.laps * race.circuit.length - car.distance
+  const signal = racing ? approachSignal(race, car) : undefined
+  panel.turn.classList.toggle('signal', !!signal)
+  if (signal) {
+    const red = signal.lamp === 'red'
+    direction = `${red ? pick('红灯', 'Red') : pick('黄灯', 'Amber')} · ${signal.seconds} s`
+    panel.turn.classList.toggle('slow', !red)
+    panel.turn.classList.toggle('brake', red)
+    panel.turn.classList.remove('right')
+    panel.cue = 'clear'
+  } else if (racing && car.finish === null && car.speed > 6 && followsRoute(race.circuit, car)) {
+    const remaining = race.tour ? Infinity : race.laps * race.circuit.length - car.distance
     const look = Math.min(remaining, clamp(s * 0.68 + (s * s) / (1.56 * car.spec.brake), 28, 230))
     for (let d = 5; d <= look; d += 6) {
       const curve = race.circuit.at(car.distance + d).bend
@@ -339,6 +364,8 @@ export function makeHUD() {
   const pause = el('pause')
   const count = el('count')
   const map = el('map')
+  const visit = el('city-go')
+  visit.innerHTML = cityEntry()
   el('drivers').innerHTML = playerPanel(0) + playerPanel(1)
   const ai = el('ai-settings')
   const order = el('order')
@@ -360,6 +387,7 @@ export function makeHUD() {
   let lineup = ''
   let outline: ReturnType<typeof mapPath>
   let dots: SVGCircleElement[] = []
+  let headings: SVGPathElement[] = []
   let ghostDot: SVGCircleElement | undefined
   return (race: Race, keys: readonly [Controls, Controls], cup?: Championship) => {
     const racing = race.phase === 'racing'
@@ -376,12 +404,14 @@ export function makeHUD() {
         ? english
           ? `Round ${cup.rounds.length + 1}/${calendar[cup.id].stages.length}`
           : `第 ${cup.rounds.length + 1}/${calendar[cup.id].stages.length} 站`
-        : lapCount(race.laps)
-      setup.title = `${trackText(c.name)} · ${direction} · ${conditions} · ${timingRun ? tr('设置赛道、天气和影子车') : tr('设置赛道、天气、圈数和 AI 对手')}`
+        : race.tour
+          ? tourTitle
+          : lapCount(race.laps)
+      setup.title = `${trackText(c.name)} · ${direction} · ${conditions} · ${race.tour ? pick('设置车流、天气和时段', 'Set traffic, weather and time of day') : timingRun ? tr('设置赛道、天气和影子车') : tr('设置赛道、天气、圈数和 AI 对手')}`
       setup.dataset.direction = c.reversed ? 'reverse' : 'forward'
       setup.setAttribute(
         'aria-label',
-        `${cup ? calendar[cup.id].title : tr('比赛设置')}${pick('，', ', ')}${trackText(c.name)}${pick('，', ', ')}${direction}${pick('，', ', ')}${timingRun ? tr('单圈计时') : `${progress}${pick('，', ', ')}${rivals} ${tr('名 AI')}`}${pick('，', ', ')}${conditions}`,
+        `${cup ? calendar[cup.id].title : tr('比赛设置')}${pick('，', ', ')}${trackText(c.name)}${pick('，', ', ')}${direction}${pick('，', ', ')}${race.tour ? tourTitle : timingRun ? tr('单圈计时') : `${progress}${pick('，', ', ')}${rivals} ${tr('名 AI')}`}${pick('，', ', ')}${conditions}`,
       )
       const symbols =
         time === 'day' ? icon(weather) : (weather === 'clear' ? '' : icon(weather)) + icon(time)
@@ -392,21 +422,33 @@ export function makeHUD() {
       setup.innerHTML = `${mapPath(c).svg}<span>${trackName}</span>${c.reversed ? `<b class="reverse">${pick('反向', 'REV')}</b>` : ''}<i></i><span>${progress}</span>${extra}<span class="weather-icon">${symbols}</span><span class="more">${icon('more')}</span>`
       document.body.dataset.mode = single ? 'solo' : 'duel'
       document.body.toggleAttribute('data-trial', !!timingRun)
+      document.body.toggleAttribute('data-city', c.series === 'city')
+      document.body.toggleAttribute('data-tour', race.tour)
+      visit.hidden = race.phase !== 'grid' || c.series === 'city'
+      const soloLabel = race.tour ? pick('单人巡游', 'Solo drive') : pick('单人 AI', 'Solo AI')
+      solo.setAttribute('aria-label', soloLabel)
+      text(solo, soloLabel)
       document.body.dataset.ai = String(rivals > 0)
       panels[1].panel.hidden = single
       solo.setAttribute('aria-pressed', String(race.rules.mode === 'solo'))
       trial.setAttribute('aria-pressed', String(!!timingRun))
       duel.setAttribute('aria-pressed', String(!single))
-      const startText = timingRun ? tr('开始计时') : tr('开始比赛')
+      const startText = race.tour
+        ? pick('开始巡游', 'Start drive')
+        : timingRun
+          ? tr('开始计时')
+          : tr('开始比赛')
       text(start.querySelector('span') as HTMLElement, startText)
       start.setAttribute('aria-label', startText)
       el('track').setAttribute(
         'aria-label',
-        timingRun
-          ? tr('单圈计时赛')
-          : single
-            ? `${pick('单人赛车，对战', 'Solo race vs')} ${race.rules.opponents} ${tr('名 AI')}`
-            : `${pick('双人分屏赛车，左侧 P1', 'Split screen, left P1')} ${race.cars[0].palette.name}${pick('，右侧 P2', ', right P2')} ${race.cars[1].palette.name}${rivals ? `${pick('，对战', ', vs')} ${rivals} ${tr('名 AI')}` : ''}`,
+        race.tour
+          ? tourTitle
+          : timingRun
+            ? tr('单圈计时赛')
+            : single
+              ? `${pick('单人赛车，对战', 'Solo race vs')} ${race.rules.opponents} ${tr('名 AI')}`
+              : `${pick('双人分屏赛车，左侧 P1', 'Split screen, left P1')} ${race.cars[0].palette.name}${pick('，右侧 P2', ', right P2')} ${race.cars[1].palette.name}${rivals ? `${pick('，对战', ', vs')} ${rivals} ${tr('名 AI')}` : ''}`,
       )
       for (const [id, panel] of panels.entries()) {
         const car = race.cars[id]
@@ -430,23 +472,36 @@ export function makeHUD() {
         button.title = `${car.spec.name} · ${finish} · ${rubber} ${pick('· 选车与调校', '· Change car or tune')}`
         panel.panel.dataset.vehicle = car.model
       }
-      const label = timingRun
-        ? timingRun.best
-          ? `${tr('最佳')} ${formatTime(timingRun.best.time)}`
-          : tr('我的纪录')
-        : `AI × ${race.rules.opponents} · ${difficulties[race.rules.difficulty]}`
+      const label = race.tour
+        ? `${pick('车流', 'Traffic')} · ${trafficLabel[race.rules.city?.traffic ?? 'normal']}`
+        : timingRun
+          ? timingRun.best
+            ? `${tr('最佳')} ${formatTime(timingRun.best.time)}`
+            : tr('我的纪录')
+          : `AI × ${race.rules.opponents} · ${difficulties[race.rules.difficulty]}`
       ai.innerHTML = `${icon(timingRun ? 'timer' : 'tune')}<span>${label}</span>${icon('more')}`
       ai.setAttribute(
         'aria-label',
-        timingRun
-          ? `${pick('计时赛纪录，', 'Trial records, ')}${label}`
-          : `${pick('设置 AI 对手，', 'AI setup, ')}${race.rules.opponents} ${pick('名，', 'AI, ')}${difficulties[race.rules.difficulty]}`,
+        race.tour
+          ? label
+          : timingRun
+            ? `${pick('计时赛纪录，', 'Trial records, ')}${label}`
+            : `${pick('设置 AI 对手，', 'AI setup, ')}${race.rules.opponents} ${pick('名，', 'AI, ')}${difficulties[race.rules.difficulty]}`,
       )
       outline = mapPath(c, race.cars.length)
-      map.innerHTML = outline.svg
+      map.innerHTML =
+        outline.svg + (c.series === 'city' ? '<small>© OpenStreetMap contributors</small>' : '')
+      map.setAttribute('aria-hidden', String(!race.tour))
+      if (race.tour)
+        map.insertAdjacentHTML(
+          'beforeend',
+          `<button type="button" id="open-atlas" title="${mapTitle} (B)" aria-label="${mapTitle}" aria-keyshortcuts="B">${icon('expand')}</button>`,
+        )
       // Use the same identities as the timing tower. Both drivers may
       // independently choose the very same car, paint and livery.
-      dots = [...map.querySelectorAll('circle')].reverse()
+      headings = race.tour ? [...map.querySelectorAll<SVGPathElement>('.map-heading')] : []
+      for (const marker of headings) marker.removeAttribute('visibility')
+      dots = [...map.querySelectorAll<SVGCircleElement>('.circuit circle')].reverse()
       ghostDot = undefined
       if (timingRun?.reference) {
         ghostDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
@@ -468,7 +523,7 @@ export function makeHUD() {
     const countdown =
       race.phase === 'countdown'
         ? String(Math.ceil(race.countdown))
-        : racing && race.elapsed < 0.85
+        : racing && !race.tour && race.elapsed < 0.85
           ? 'GO!'
           : ''
     if (previous !== countdown) {
@@ -478,7 +533,7 @@ export function makeHUD() {
     const ranked = standings(race)
     for (let i = 0; i < race.humans; i++) info(panels[i], race.cars[i], race, keys[i], ranked)
     timing(race)
-    order.hidden = !racing || race.humans !== 1 || !!race.trial
+    order.hidden = !racing || race.humans !== 1 || !!race.trial || race.tour
     if (!order.hidden) {
       const nextOrder = ranked.map((car) => car.id).join('')
       if (nextOrder !== lineup) {
@@ -501,7 +556,7 @@ export function makeHUD() {
           ghostDot.setAttribute('cy', String(y))
         }
       }
-      const points = race.cars.map((car) => outline.pos(car.distance, car.offset))
+      const points = race.cars.map((car) => outline.pos(car.distance, car.offset, car.street))
       const spacing = points.length === 2 ? 14 : 10.5
       // Give bunched-up drivers room on the map without changing their progress.
       for (let pass = 0; pass < 4; pass++)
@@ -522,6 +577,12 @@ export function makeHUD() {
           }
         }
       for (const [i, p] of points.entries()) {
+        const pose = race.cars[i].street
+        if (pose)
+          headings[i].setAttribute(
+            'transform',
+            `translate(${p[0]} ${p[1]}) rotate(${mapHeading(pose.heading, race.circuit.reversed)})`,
+          )
         dots[i].setAttribute('cx', String(p[0]))
         dots[i].setAttribute('cy', String(p[1]))
         dots[i].style.opacity = race.cars[i].finish === null ? '1' : '.35'

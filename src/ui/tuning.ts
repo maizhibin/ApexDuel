@@ -1,4 +1,5 @@
 import { circuitFor, circuits } from '../game/circuit.ts'
+import { cityOptions } from '../game/city-options.ts'
 import { readLivery } from '../game/livery.ts'
 import type { Player, Race } from '../game/race.ts'
 import {
@@ -57,6 +58,10 @@ function applyEdit(grid: Grid, edit: GridEdit) {
     rules.weather = source.weather
     rules.time = source.time
     if (source.mode === 'trial') return
+    if (grid.circuit.series === 'city' && source.city) {
+      rules.city = { ...source.city }
+      if (source.city.tour) return
+    }
     grid.laps = edit.grid.laps
     if (source.mode === 'solo') rules.opponents = source.opponents
     else rules.duelOpponents = source.duelOpponents
@@ -70,6 +75,8 @@ function editKey(edit: GridEdit) {
   // Trial hides lap count and opponents. A duel without AI hides difficulty.
   // Keep each form's last submission until those fields have been written.
   const { mode, duelOpponents } = edit.grid.rules
+  if (mode !== 'trial' && edit.grid.circuit.series === 'city' && edit.grid.rules.city?.tour)
+    return 'city-tour'
   return mode === 'duel' && !duelOpponents ? 'duel-no-ai' : mode
 }
 
@@ -139,6 +146,10 @@ function decodeSettings(raw: string | null): Grid {
     const saved = JSON.parse(raw ?? 'null')
     if (!saved || typeof saved !== 'object') return initial
     const route = circuits.find((c) => c.name === saved.circuit)
+    const city =
+      typeof saved.city?.tour === 'boolean'
+        ? cityOptions(saved.city.tour ? 'tour' : 'race', saved.city.traffic)
+        : undefined
     const model = (id: number): Model => {
       const name = saved.vehicles?.[id]
       return typeof name === 'string' && Object.hasOwn(vehicles, name)
@@ -150,6 +161,7 @@ function decodeSettings(raw: string | null): Grid {
       circuit: route ? circuitFor(route.index, saved.reversed === true) : initial.circuit,
       laps: saved.laps === 1 || saved.laps === 5 ? saved.laps : initial.laps,
       rules: {
+        ...(city && { city }),
         mode: saved.mode === 'solo' || saved.mode === 'trial' ? saved.mode : 'duel',
         opponents: saved.opponents === 1 || saved.opponents === 5 ? saved.opponents : defaults.opponents,
         duelOpponents:

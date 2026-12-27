@@ -1,14 +1,14 @@
 import { changeLanguage, english, language, pick, tr } from '../i18n.ts'
 import { el } from './hud.ts'
 
-export function languageControls() {
+export function languageControls(fragment: () => string | undefined) {
   document.documentElement.lang = language
   const button = el('language')
   button.textContent = pick('EN', '中文')
   button.title = pick('Switch to English', '切换到简体中文')
   button.lang = pick('en', 'zh-CN')
   button.setAttribute('aria-label', button.title)
-  button.onclick = changeLanguage
+  button.onclick = () => changeLanguage(fragment())
   if (!english) return
   document.title = 'Apex Duel · GT Racing'
   const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')

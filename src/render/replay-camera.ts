@@ -1,8 +1,10 @@
 import type { PerspectiveCamera } from 'three'
 import { barrier, clamp } from '../game/circuit.ts'
+import { driverPose } from '../game/city-drive.ts'
 import type { Race } from '../game/race.ts'
 import { gapTo, type shotAt } from '../game/replay-director.ts'
 import { type Orbit, photoCamera } from './photo-camera.ts'
+import { clearTraffic } from './traffic-camera.ts'
 
 export const angles = ['trackside', 'follow', 'aerial', 'front', 'director'] as const
 export type Shot = {
@@ -42,7 +44,7 @@ function clearance(race: Race, driver: number, eye: RoadPoint, target: RoadPoint
   let height = 0
   for (const rival of race.cars) {
     if (rival.id === driver || (rival.finish !== null && !rival.speed)) continue
-    const p = race.circuit.at(rival.distance + rival.coast, rival.offset)
+    const p = driverPose(race.circuit, rival)
     const x = p.x - target.x
     const z = p.z - target.z
     const along = (x * dx + z * dz) / gap
@@ -66,9 +68,11 @@ export function replayCamera(
 ) {
   if (photo) return photoCamera(cam, race, driver, photo, aspect)
   const car = race.cars[driver]
-  const { at } = race.circuit
   const distance = car.distance + car.coast
-  const lane = car.offset
+  const lane = car.street ? 0 : car.offset
+  const at = car.street
+    ? (s: number, x: number) => driverPose(race.circuit, car, s - distance, x)
+    : race.circuit.at
   const target = at(distance, lane)
   const side = driver % 2 ? -1 : 1
   let eye = target
@@ -77,7 +81,14 @@ export function replayCamera(
   let width = 8.1
   let span = 4.85
   let lead = 0
-  if (angle === 'director' && take) {
+  if (car.street && angle === 'director') {
+    const move = Math.sin(race.elapsed * 0.24)
+    eye = at(distance - 8 + move * 1.4, side * (1.1 + move * 1.5))
+    height = 2.3 + 1.2 * move
+    look = at(distance + 1.7, 0)
+    width = 10
+    span = 6
+  } else if (angle === 'director' && take) {
     const { cut, progress: t } = take
     const sign = cut.side
     if (cut.kind === 'duel') {
@@ -122,7 +133,7 @@ export function replayCamera(
       span = brake ? 7.2 + 1.5 * t : 5.2
     }
   } else if (angle === 'trackside') {
-    eye = station(race, distance)
+    eye = car.street ? at(distance + 7, -4.5 * side) : station(race, distance)
     const gap = Math.hypot(eye.x - target.x, eye.z - target.z)
     const across = Math.abs((eye.x - target.x) * target.tz - (eye.z - target.z) * target.tx)
     const broadside = clamp(across / Math.max(1, gap), 0, 1)
@@ -160,4 +171,5 @@ export function replayCamera(
   cam.updateProjectionMatrix()
   cam.lookAt(x, y, z)
   cam.rotateX(-Math.atan(0.16 * tangent))
+  clearTraffic(cam, race, target)
 }

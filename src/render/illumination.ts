@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { barrier, type Circuit } from '../game/circuit.ts'
+import { streetNetwork } from '../game/city-streets.ts'
 import type { Race } from '../game/race.ts'
 import { auroraNoise } from './aurora.ts'
 import type { Visual } from './cars.ts'
@@ -12,6 +13,7 @@ import type { makeSky, Surfaces } from './surfaces.ts'
 // Light fixtures at regular distances around a closed lap. The same spacing
 // controls the pools of light on the asphalt. All halos share one draw call.
 function floodlights(root: THREE.Group, circuit: Circuit, mat: Surfaces) {
+  const city = circuit.series === 'city'
   const lamps = batch(mat.base)
   const positions: number[] = []
   const leds = solid()
@@ -20,6 +22,39 @@ function floodlights(root: THREE.Group, circuit: Circuit, mat: Surfaces) {
   for (let i = 0; i < pairs; i++) {
     const pt = circuit.at(i * spacing - 22)
     for (const sign of [-1, 1]) {
+      if (city) {
+        const side = sign * 9.15
+        const base = place(pt, side)
+        const dir = circuit.reversed ? -1 : 1
+        if (streetNetwork().nearest(base[0] * dir, base[2] * dir).edge < 1.8) continue
+        // Curved municipal arms reach over the curb. No floodlight towers
+        // crossing a side street or spilling onto the lake.
+        lamps.beam(base, place(pt, side, 7.35), 0.126, '#4e5d63')
+        lamps.beam(base, place(pt, side, 0.95), 0.24, '#35434b')
+        lamps.beam(place(pt, side, 6.75), place(pt, side - sign * 0.84, 7.73), 0.095, '#85979b')
+        lamps.beam(
+          place(pt, side - sign * 0.84, 7.73),
+          place(pt, side - sign * 2.32, 8.1),
+          0.104,
+          '#b0b9bc',
+        )
+        lamps.beam(
+          place(pt, side - sign * 2.1, 8.05),
+          place(pt, side - sign * 2.92, 8.07),
+          0.29,
+          '#536166',
+        )
+        lamps.quad(
+          place(pt, side - sign * 2.14, 7.89, -0.13),
+          place(pt, side - sign * 2.14, 7.89, 0.13),
+          place(pt, side - sign * 2.88, 7.91, 0.13),
+          place(pt, side - sign * 2.88, 7.91, -0.13),
+          '#fff2d3',
+          leds,
+        )
+        positions.push(...place(pt, side - sign * 2.52, 7.81))
+        continue
+      }
       const post = sign * (barrier + 0.31)
       const lamp = post - sign * 1.74
       const base = place(pt, post, 0),
@@ -242,7 +277,18 @@ const surface = `
   shade=mix(shade,moonlit,afterDark);
   vec2 lamps=carLights();
   vec3 beam=vec3(.935,.972,1.)*lamps.x*(.178+.31*dusk+.67*afterDark);
-  outgoingLight*=shade+beam;
+  #ifdef CITY_FACADE
+    // Window panes in the atlas have a cool blue tint. Warm up only a
+    // subset of the rooms, keeping spandrels and stone piers unlit.
+    float pane = smoothstep(.032,.094,outgoingLight.b-outgoingLight.r);
+    vec2 cell = floor(vMapUv*vec2(6.,4.));
+    float litRoom = fract(52.982*fract(dot(cell,vec2(.06711,.00584))));
+    vec3 glow = mix(vec3(.43,.69,.91),vec3(1.,.65,.28),step(.55,litRoom));
+    glow *= pane*smoothstep(.33,.44,litRoom)*(afterDark*.89+dusk*.28);
+    outgoingLight = outgoingLight*(shade+beam) + glow;
+  #else
+    outgoingLight*=shade+beam;
+  #endif
   #ifdef RACING_SURFACE
     float grazing=1.-clamp(abs(dot(ray,face)),0.,1.);
     float facing=max(dot(reflect(ray,face),lightDir),0.);
@@ -312,23 +358,26 @@ export function illumination(
         bound.has(m) ||
         m === lamps.leds ||
         m.name === 'fjord-glow' ||
+        m.name === 'city-glow' ||
         m === mat.shadow ||
         (!m.vertexColors && m.map !== mat.grass.map)
       )
         return
       bound.add(m)
       const kind =
-        m === mat.road
-          ? 'RACING_SURFACE'
-          : m === mat.paint || m === mat.finish
-            ? 'PAVEMENT'
-            : m.map === mat.grass.map || m === mat.gravel
-              ? 'INFIELD'
-              : m.alphaTest > 0
-                ? 'TREES'
-                : m.map && m !== mat.fence
-                  ? 'BILLBOARD'
-                  : 'SCENERY'
+        m.name === 'city-facade'
+          ? 'CITY_FACADE'
+          : m === mat.road
+            ? 'RACING_SURFACE'
+            : m === mat.paint || m === mat.finish
+              ? 'PAVEMENT'
+              : m.map === mat.grass.map || m === mat.gravel
+                ? 'INFIELD'
+                : m.alphaTest > 0
+                  ? 'TREES'
+                  : m.map && m !== mat.fence
+                    ? 'BILLBOARD'
+                    : 'SCENERY'
       m.customProgramCacheKey = () => kind
       m.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, u)
@@ -384,7 +433,19 @@ export function illumination(
     if (s.night) fog.color.setHex(s.snow ? 0x263951 : 0x111f36)
     else if (s.dusk) fog.color.copy(sunset).lerp(s.snow ? eveningSnow : eveningRain, shade)
     else fog.color.copy(clear).lerp(s.snow ? snow : rain, shade)
-    fog.density = (s.night ? 0.0039 : s.dusk ? 0.0043 : 0.0035) + 0.0034 * shade + (s.snow ? 0.0013 : 0)
+    const haze =
+      race.circuit.series === 'city'
+        ? s.night
+          ? 0.00195
+          : s.dusk
+            ? 0.00156
+            : 0.00118
+        : s.night
+          ? 0.0039
+          : s.dusk
+            ? 0.0043
+            : 0.0035
+    fog.density = haze + 0.0034 * shade + (s.snow ? 0.0013 : 0)
     ambient.color.setHex(s.night ? 0xb6d3ff : s.dusk ? 0xc6d5ff : 0xeaf6ff)
     ambient.groundColor.setHex(s.night ? 0x5a5776 : s.snow ? 0xc3d2e6 : s.dusk ? 0xc08e80 : 0x848395)
     fill = s.night ? 0.81 : s.dusk ? 1.12 : 1.21 + 0.17 * shade

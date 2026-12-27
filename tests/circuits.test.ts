@@ -14,12 +14,15 @@ test('real courses have their reference lengths, clockwise direction and a strai
       ['上海国际赛车场', '中国', 5451],
       ['红牛环赛道', '奥地利', 4326],
       ['纽博格林北环', '德国', 20832],
+      ['杭州西湖环线', '中国', 12191.586],
     ],
   )
   for (const c of tracks) {
     const heading = c.samples.reduce((angle, p) => angle + p.bend * c.step, 0)
     assert.ok(Math.abs(heading - 2 * Math.PI) < 0.001, c.name)
-    for (let d = -150; d <= 150; d += 5) {
+    // The lakeside start follows a shorter pair of tangents on Beishan Street.
+    const straight = c.series === 'city' ? 80 : 150
+    for (let d = -straight; d <= straight; d += 5) {
       const p = c.at(d)
       assert.ok(Math.abs(p.x) < 0.001 && Math.abs(p.z + d) < 0.001, c.name)
     }
@@ -82,9 +85,10 @@ test('the new originals preserve previous IDs and give three different rhythm an
   }
 })
 
-test('all mountain profiles preserve a level grid and clear the ground along their full length', () => {
+test('mountains and bridges preserve a level grid and clear the ground along their full length', () => {
   for (const c of circuits) {
-    if (c.series !== 'ring' && c.theme !== 'lake' && c.theme !== 'fjord') {
+    const city = c.series === 'city'
+    if (!city && c.series !== 'ring' && c.theme !== 'lake' && c.theme !== 'fjord') {
       assert.ok(
         c.samples.every((p) => p.height === 0 && p.grade === 0),
         c.name,
@@ -104,11 +108,14 @@ test('all mountain profiles preserve a level grid and clear the ground along the
     for (const [i, p] of c.samples.entries()) {
       const d = i * c.step
       const grade = (c.heightAt(d + 1) - c.heightAt(d - 1)) / 2
-      assert.ok(Math.abs(p.grade) < 0.1 && Math.abs(p.grade - grade) < 0.0002)
+      // The six short bridge approaches level off over 56 m. A one-meter
+      // finite difference at the bank also samples the flat road beside it.
+      assert.ok(Math.abs(p.grade) < 0.1 && Math.abs(p.grade - grade) < (city ? 0.001 : 0.0002))
       for (const side of [-barrier, -asphaltEdge, 0, asphaltEdge, barrier]) {
         const point = c.at(d, side)
         const gap = point.height - c.groundAt(point.x, point.z)
-        assert.ok(gap > 0.04 && gap < 0.35, `terrain clearance at ${d} m and ${side} m offset`)
+        if (city) assert.ok(Math.abs(gap - p.height - 0.06) < 1e-5)
+        else assert.ok(gap > 0.04 && gap < 0.35, `terrain clearance at ${d} m and ${side} m offset`)
       }
     }
   }

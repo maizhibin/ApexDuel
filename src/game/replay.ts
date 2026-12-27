@@ -23,10 +23,16 @@ const motion = [
 ] as const
 const perCar = motion.length + 2 // brake and headlight switches
 
+const freeMotion = ['relocations', 'x', 'z', 'y', 'heading', 'grade', 'travel'] as const
+const trafficMotion = ['distance', 'offset', 'speed', 'yaw'] as const
+
 // Sample the fixed physics clock, including t=0. Never depend on the display
 // refresh rate, number of screens, controller state or a second AI simulation.
 export function raceRecorder(source: Race) {
-  const stride = header + source.cars.length * perCar
+  const stride =
+    header +
+    source.cars.length * (perCar + (source.tour ? freeMotion.length : 0)) +
+    source.traffic.length * (trafficMotion.length + 1)
   // Unwrapped wheel travel and distance need precision even after many laps
   // of the Nordschleife. Six cars take 601 × (4 + 6 × 16) × 8 bytes, < 470 KiB.
   const ring = new Float64Array(capacity * stride)
@@ -42,6 +48,11 @@ export function raceRecorder(source: Race) {
       for (const field of motion) buffer[i++] = car[field]
       buffer[i++] = Number(car.braking)
       buffer[i++] = Number(car.lights)
+      if (car.street) for (const field of freeMotion) buffer[i++] = car.street[field]
+    }
+    for (const vehicle of source.traffic) {
+      for (const field of trafficMotion) buffer[i++] = vehicle[field]
+      buffer[i++] = Number(vehicle.braking)
     }
   }
   function capture() {
@@ -90,7 +101,12 @@ function playback(source: Race, frames: Float64Array, stride: number) {
       vehicles: [...source.rules.vehicles],
       setup: [{ ...source.rules.setup[0] }, { ...source.rules.setup[1] }],
     },
-    cars: source.cars.map((car) => ({ ...car, lapTimes: [] })),
+    cars: source.cars.map((car) => ({
+      ...car,
+      street: car.street && { ...car.street, lookout: undefined },
+      lapTimes: [],
+    })),
+    traffic: source.traffic.map((vehicle) => ({ ...vehicle })),
     brains: [],
     trial: undefined,
     firstFinish: null,
@@ -113,16 +129,33 @@ function playback(source: Race, frames: Float64Array, stride: number) {
     race.sky.lights = !!frames[a + 3]
     let i = header
     for (const car of race.cars) {
+      // A scenic departure is a cut for one driver. Keep their position,
+      // heading and speed in the same sample while traffic keeps moving.
+      const cut = car.street && frames[a + i + perCar] !== frames[b + i + perCar]
+      const fraction = cut ? 0 : t
       // Track distance and spin do not wrap at the line. Yaw is relative
       // to the local tangent and bounded to ±0.5 rad by the live physics.
       for (const field of motion) {
-        car[field] = mix(frames[a + i], frames[b + i], t)
+        car[field] = mix(frames[a + i], frames[b + i], fraction)
         i++
       }
       car.braking = !!frames[a + i++]
       car.lights = !!frames[a + i++]
+      if (car.street) {
+        for (const field of freeMotion) {
+          car.street[field] = mix(frames[a + i], frames[b + i], fraction)
+          i++
+        }
+      }
       const crossing = finish[car.id]
       car.finish = crossing !== null && time >= crossing ? crossing : null
+    }
+    for (const vehicle of race.traffic) {
+      for (const field of trafficMotion) {
+        vehicle[field] = mix(frames[a + i], frames[b + i], t)
+        i++
+      }
+      vehicle.braking = !!frames[a + i++]
     }
     return race
   }

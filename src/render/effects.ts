@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { asphaltEdge, clamp, wrap } from '../game/circuit.ts'
+import { driverPose } from '../game/city-drive.ts'
 import { wheelAngle } from '../game/dynamics.ts'
 import type { Race } from '../game/race.ts'
 import { paintTexture, seeded } from './graphics.ts'
@@ -226,7 +227,7 @@ export function carEffects(scene: THREE.Scene, map: THREE.Texture = mistTexture(
     const wet = sky.water
     for (const car of race.cars) {
       if (car.finish !== null) continue
-      const p = circuit.at(car.distance, car.offset)
+      const p = driverPose(circuit, car)
       const heading = Math.atan2(p.tx, -p.tz) + car.yaw
       const co = Math.cos(heading),
         si = Math.sin(heading)
@@ -256,7 +257,7 @@ export function carEffects(scene: THREE.Scene, map: THREE.Texture = mistTexture(
           const side = i * 2 - 1
           const lateral = track * side
           const offset = car.offset + lateral * cos + forward * sin
-          const edge = Math.abs(offset)
+          const edge = car.street ? asphaltEdge + car.street.edge : Math.abs(offset)
           const paint = edge + width * 0.5 < asphaltEdge && mark > 0.012
           if (!paint) tracks.stop(id)
           if (!paint && !puff) continue
@@ -276,7 +277,7 @@ export function carEffects(scene: THREE.Scene, map: THREE.Texture = mistTexture(
           if (!paint && plume < 0.036) continue
           const x = p.x + co * lateral + si * forward
           const z = p.z + si * lateral - co * forward
-          const y = circuit.heightAt(progress)
+          const y = car.street ? p.height + p.grade * along : circuit.heightAt(progress)
           if (paint) {
             const angle = heading + (front ? wheelAngle(car.rack, car.spec, side) : 0)
             const dx = Math.cos(angle) * width * 0.46

@@ -10,7 +10,7 @@ The results screen awards a medal for the lap you just finished. **Personal best
 
 ## How targets are set
 
-Each car runs every circuit in both directions in clear weather, rain, snow and showers. A single Pro AI driver starts from rest under Time Trial rules with factory tuning, automatic tire selection and the default assists. The script uses the game's physics and timing logic to simulate each run step by step and checks that every lap is clean. The 12 circuits and 17 cars yield 1,632 reference times.
+Each car runs every circuit in both directions in clear weather, rain, snow and showers. A single Pro AI driver starts from rest under Time Trial rules with factory tuning, automatic tire selection and the default assists. Time Trial on the Hangzhou West Lake Loop always removes street traffic and keeps the racing line on the right half of the road. The script uses the game's physics and timing logic to simulate each run step by step and checks that every lap is clean. The 13 circuits and 17 cars yield 1,768 reference times.
 
 | Medal | Percentage of reference time | Pace |
 | --- | ---: | --- |
@@ -18,7 +18,7 @@ Each car runs every circuit in both directions in clear weather, rain, snow and 
 | Silver | 130% | A little faster than a typical Easy AI driver |
 | Bronze | 160% | Time to learn the braking points and racing line |
 
-A further 576 laps tested the M4, Formula car and Orion at Normal and Easy difficulty across every route and weather setting. Normal AI times ranged from 107.4% to 112.2% of the matching Pro time, with a median of 108.8%. Easy AI times ranged from 126.1% to 139.9%, with a median of 131.4%. These runs helped set the difficulty. They give no measure of how often human players win each medal.
+A further 624 laps tested the M4, Formula car and Orion at Normal and Easy difficulty across every route and weather setting. Normal AI times ranged from 107.4% to 112.2% of the matching Pro time, with a median of 108.8%. Easy AI times ranged from 126.1% to 139.9%, with a median of 131.5%. These runs helped set the difficulty. They give no measure of how often human players win each medal.
 
 The script rounds each reference time to the nearest millisecond. The game multiplies that value by the medal percentage and rounds the result to the nearest millisecond again. The targets stay the same when you change the speed limit, tires, assists, transmission or time of day. Improving your personal best also leaves the targets unchanged.
 

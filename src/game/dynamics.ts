@@ -1,5 +1,6 @@
 import { stepBrakeHeat } from './brake-heat.ts'
 import { asphaltEdge, barrier, type Circuit, clamp, slopeAcceleration, smooth } from './circuit.ts'
+import { driveStreet } from './city-drive.ts'
 import { manualDrive, selectGear } from './gearbox.ts'
 import type { Car, Controls } from './race.ts'
 import {
@@ -82,10 +83,14 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const sin = Math.sin(car.yaw),
     cos = Math.cos(car.yaw)
   const w = s.width * 0.402 * cos
-  const frontDirt = axleDirt(car.offset + s.front * sin, w)
-  const rearDirt = axleDirt(car.offset - s.rear * sin, w)
+  const street = car.street
+  const offRoad = street && clamp((street.edge + 0.6) * 0.66, 0, 1)
+  const frontDirt = offRoad ?? axleDirt(car.offset + s.front * sin, w)
+  const rearDirt = offRoad ?? axleDirt(car.offset - s.rear * sin, w)
   const dirt = (frontDirt + rearDirt) * 0.5
-  const edge = Math.abs(car.offset) > asphaltEdge - 0.62 && Math.abs(car.offset) < asphaltEdge + 1.35
+  const edge = street
+    ? street.edge > -0.6
+    : Math.abs(car.offset) > asphaltEdge - 0.62 && Math.abs(car.offset) < asphaltEdge + 1.35
   const axis = clamp(input.axis ?? Number(input.right) - Number(input.left), -1, 1)
   const pressure = clamp(input.pedal ?? (input.brake ? -1 : Number(input.gas)), -1, 1)
   // Damp trigger steps without carrying throttle over into braking or a release.
@@ -162,7 +167,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
     0.34 + airDrag * (1 - car.draft * 0.29) + dirt * (0.5 + 0.055 * speed + 0.0058 * squared)
   // The circuit grade is rise per horizontal metre. Project gravity along
   // the car, outside the tyre friction budget. Maintain the low-speed hold.
-  const section = circuit.at(car.distance)
+  const section = street ?? circuit.at(car.distance)
   const slope = slopeAcceleration(section.grade) * cos * clamp(speed / 1.5, 0, 1)
   let fxFront = 0,
     fxRear = 0
@@ -243,8 +248,11 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   // On a slippery surface, soften rapid digital inputs instead of repeatedly
   // saturating the front tyres. There is still full lock for tight turns.
   const response = clamp(0.3 + (0.7 * s.grip) / vehicles[car.model].grip, 0.68, 1)
-  const demand =
-    roadTurn * 0.62 + (car.steer * maxTurnRate(v) * steering * response + assist) * dir - error * 4.5
+  // A free drive uses world yaw. No centering toward the ring as a driver
+  // takes a junction or crosses the centreline to turn around.
+  const demand = street
+    ? car.steer * maxTurnRate(v) * steering * response * dir
+    : roadTurn * 0.62 + (car.steer * maxTurnRate(v) * steering * response + assist) * dir - error * 4.5
   const rate = clamp(demand, -1.55 * steering, 1.55 * steering)
   const targetAngle = dir * ((rate * wheelbase) / Math.max(speed, 6) + 0.14 * (rate - car.yawRate))
   const turnLock = Math.min(lock, 0.42 + (lock - 0.42) * clamp((23 - speed) / 13, 0, 1))
@@ -271,7 +279,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
     car.yawRate = smooth(car.yawRate, (v * Math.tan(car.rack)) / wheelbase, blend * 32, dt)
     car.slip = smooth(car.slip, b * car.yawRate, blend * 35, dt)
   }
-  car.yaw = clamp(car.yaw + (car.yawRate - roadTurn) * dt, -0.5, 0.5)
+  if (!street) car.yaw = clamp(car.yaw + (car.yawRate - roadTurn) * dt, -0.5, 0.5)
   // Lift-off engine braking must not disappear the instant a trigger moves.
   const motorDrag = manual && v > 0 ? (1.15 + 2.35 * coupled) * (car.shift > 0 ? 0.2 : 1) : 2.4
   const overrun = car.revCut
@@ -292,13 +300,16 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   car.accel = smooth(car.accel, (car.speed - v) / dt, 14, dt)
   car.lateral = smooth(car.lateral, lateral, 10, dt)
   const lateralSpeed = car.speed * Math.sin(car.yaw) + car.slip * Math.cos(car.yaw)
-  car.offset += lateralSpeed * dt
-  car.distance += dt * (car.speed * Math.cos(car.yaw) - car.slip * Math.sin(car.yaw)) * scale
+  if (street) driveStreet(circuit, car, street, dt)
+  else {
+    car.offset += lateralSpeed * dt
+    car.distance += dt * (car.speed * Math.cos(car.yaw) - car.slip * Math.sin(car.yaw)) * scale
+  }
   const sideways = clamp((Math.max(Math.abs(slipRear), Math.abs(slipFront)) - 0.083) * 6, 0, 1)
   car.skid = Math.max(sideways * clamp(speed / 12, 0, 1), car.frontLock, car.rearLock, car.wheelspin)
   car.dirt = dirt
   if (edge) car.jolt = Math.max(car.jolt, speed * 0.003)
-  if (Math.abs(car.offset) > wallLimit(car)) {
+  if (!street && Math.abs(car.offset) > wallLimit(car)) {
     const side = Math.sign(car.offset)
     const hit = side * lateralSpeed
     if (hit > 0) {

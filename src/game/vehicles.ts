@@ -1,5 +1,6 @@
 import { tr } from '../i18n.ts'
 import { clamp, smooth } from './circuit.ts'
+import type { TrafficDensity } from './city-traffic.ts'
 import { factory, type Setup, type TimeOfDay, type Weather } from './setup.ts'
 
 export type Prototype = 'orion' | 'nova'
@@ -41,6 +42,7 @@ export type Rules = {
   weather: Weather
   time: TimeOfDay
   setup: [Setup, Setup]
+  city?: { tour: boolean; traffic: TrafficDensity }
 }
 export const defaults: Rules = {
   mode: 'duel',

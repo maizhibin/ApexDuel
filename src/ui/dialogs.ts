@@ -13,6 +13,7 @@ import {
 } from '../game/vehicles.ts'
 import { english, lapCount, pick, tr, trackText } from '../i18n.ts'
 import { finishPanel } from './appearance.ts'
+import { cityChoices, mapTitle, tourMap, tourTitle } from './city.ts'
 import { keySet, mapPath } from './hud.ts'
 import { icon } from './icons.ts'
 import { directionPanel, layoutPanel } from './layouts.ts'
@@ -33,6 +34,7 @@ export type Modal =
   | 'inputs'
   | 'record'
   | 'shared'
+  | 'atlas'
 const closeBtn = `<button type="button" data-cmd="close" class="close" aria-label="${pick('关闭', 'Close')}">${icon('close')}</button>`
 const menuBtn = `<button class="secondary" type="button" data-cmd="grid">${tr('返回发车区')}</button>`
 const title = (label: string) => `<h2 id="modal-title">${label}</h2>`
@@ -77,6 +79,7 @@ function settings(race: Race, enabled: boolean) {
     <form id="options">
       ${layoutPanel(circuit)}
       <div class="race-fields">
+      ${cityChoices(race)}
       ${
         race.trial
           ? trialSetup(race.trial)
@@ -181,6 +184,7 @@ function guide(race: Race) {
    </div>
    <p>${solo ? pick('单人可任选一组按键。', 'In solo play, use either set of keys. ') : ''}${tr('按住 W 或 ↑ 加速，用 A / D 或 ← / → 转向。按 S 或 ↓ 刹车，停车后继续按住可倒车。')}</p>`
   return `${closeBtn}${title(tr('操作说明'))}${driving}
+   ${race.tour ? `<p><b>${tourTitle}</b>　${pick('在路口转入支路，或沿西湖继续开。点击小地图或按键盘 B，选择景点和车辆。按 R（P1）或 T（P2）返回附近环线，也可在暂停菜单操作。', 'Turn down side streets or follow the lake. Tap the map or press B on the keyboard to pick a car and a scenic stop. Press R (P1) or T (P2) to rejoin the loop nearby, or use the pause menu.')}</p>` : ''}
    ${spotterOption()}
    <p><b>${tr('手柄')}</b>　${tr('连好蓝牙或 2.4G 接收器后，按任意键唤醒。左摇杆转向，RT 加速，LT 刹车，停车后深按片刻倒车。Y 切视角，X 开关头灯，RB 开关引导线，菜单键开始或暂停。')}</p>
    <p>${tr('十字键选菜单，A 确认，B 返回。点「操控」或按手柄的视图键分配设备，双人可以混用手柄、键盘和触控。')}</p>
@@ -190,10 +194,12 @@ function guide(race: Race) {
    <p>${tr('点赛道名选正向或反向、天气和时段，点车名选车、换涂装或调整轮胎。自动选胎按发车预报决定，阵雨停后路面会逐渐变干。')}</p>
    <p>${pick('黄昏、夜晚和雨雪天会自动开灯。', 'Headlights switch on at dusk, at night and in rain or snow. ')}${touch ? tr('点车灯图标') : solo ? tr('按 H') : tr('按 H（P1）或 J（P2）')}${pick('开关头灯，暂停时可改回自动。最低巡航速度在踩油门后生效，刹车可解除。', ' to switch them. Pause to restore Auto. Cruise control engages after you accelerate and releases when you brake.')}</p>
    ${
-     race.trial
-       ? `<p><b>${tr('单圈计时')}</b>　${tr('全程分为三段。与个人最快圈相比，绿色负数代表领先，红色正数代表落后。全程不冲出赛道，可获得「干净单圈」。')}</p>
+     race.tour
+       ? ''
+       : race.trial
+         ? `<p><b>${tr('单圈计时')}</b>　${tr('全程分为三段。与个人最快圈相比，绿色负数代表领先，红色正数代表落后。全程不冲出赛道，可获得「干净单圈」。')}</p>
    <p>${pick('跑完第一圈后，影子车会在下次挑战时重现你最快的一圈。', 'After your first finish you can race a ghost of your best lap. ')}${touch ? tr('进入暂停菜单') : tr('按 G 或进入暂停菜单')}${pick('可以开关影子车。', ' to toggle the ghost.')}</p>`
-       : `<p>${tr('直道跟在前车后方可借尾流提速。入弯前先减速，松开刹车再转向，回正后加速出弯。')}</p>
+         : `<p>${tr('直道跟在前车后方可借尾流提速。入弯前先减速，松开刹车再转向，回正后加速出弯。')}</p>
    <p>${solo ? tr('在发车区选择赛车，点右上角调整 AI 人数与难度。跑完全部圈数后按冲线顺序结算。') : `${pick('点车型名称分别换车，点赛道名称可加入 AI 对手。首位玩家冲线后，另一位还有', 'Pick each car separately. Select the track to add AI. When one player finishes, the other has')} ${grace} ${pick('秒完赛。AI 先冲线不会触发倒计时。', 'seconds to finish. AI drivers do not start the countdown.')}`}</p>`
    }
    ${touch ? '' : `<div class="shortcuts"><span><kbd>SPACE</kbd> ${tr('开始 / 暂停')}</span><span><kbd>ESC</kbd> ${tr('暂停 / 返回')}</span></div>`}
@@ -201,14 +207,15 @@ function guide(race: Race) {
 }
 
 function paused(enabled: boolean, race: Race) {
-  return `${closeBtn}${title(tr('比赛暂停'))}
+  return `${closeBtn}${title(race.tour ? tourTitle : tr('比赛暂停'))}
     <div class="pause-tools">
       <button type="button" id="pause-sound" aria-label="${tr('声音')}"></button>
       <button type="button" id="pause-screen" aria-label="${tr('全屏')}"></button>
     </div>
     <div class="pause-list">
       <p id="lost-pad" role="status" hidden></p>
-      <button class="action" type="button" data-cmd="close">${icon('play')}<span>${tr('继续比赛')}</span></button>
+      <button class="action" type="button" data-cmd="close">${icon('play')}<span>${race.tour ? pick('继续巡游', 'Resume drive') : tr('继续比赛')}</span></button>
+      ${race.tour ? `<button class="secondary" type="button" data-cmd="atlas">${icon('guide')} ${mapTitle}</button><div class="tour-return">${race.cars.map((car) => `<button class="secondary" type="button" data-cmd="return-road" data-driver="${car.id}">P${car.id + 1}　${pick('返回环线', 'Return to loop')} <kbd>${car.id === 0 ? 'R' : 'T'}</kbd></button>`).join('')}</div>` : ''}
       <button class="secondary" type="button" data-cmd="start">${icon('restart')}${tr('重新开始')}</button>
       ${guideSetting(enabled)}
       ${race.trial ? ghostOption(race.trial) : ''}
@@ -271,6 +278,8 @@ function result(race: Race) {
 
 export function renderDialog(modal: Modal, race: Race, slot: Player, enabled: boolean) {
   switch (modal) {
+    case 'atlas':
+      return `${closeBtn}${title(mapTitle)}${tourMap(race)}`
     case 'inputs':
       return `${closeBtn}${title(tr('操控设置'))}<div id="input-config"></div>`
     case 'trailer':

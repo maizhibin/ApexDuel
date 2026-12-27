@@ -1,5 +1,6 @@
 import type { PerspectiveCamera } from 'three'
 import { barrier, clamp } from '../game/circuit.ts'
+import { driverPose } from '../game/city-drive.ts'
 import type { Car, Race } from '../game/race.ts'
 
 export const formats = ['原屏', '横幅', '竖幅'] as const
@@ -43,8 +44,7 @@ export function photoCamera(
 ) {
   const car = race.cars[id]
   const distance = car.distance + car.coast
-  const { at } = race.circuit
-  const p = at(distance, car.offset)
+  const p = driverPose(race.circuit, car)
   const bearing = orbit.angle * rad + car.yaw
   const pitch = orbit.pitch * rad
   const radius = 7.8 / Math.sqrt(orbit.zoom)
@@ -54,9 +54,9 @@ export function photoCamera(
   // Orbit in road coordinates. When pushed against the rail, trade the
   // unavailable lateral travel for height instead of passing through it.
   const edge = barrier - 0.65
-  const lane = clamp(car.offset + dx, -edge, edge)
+  const lane = car.street ? car.offset + dx : clamp(car.offset + dx, -edge, edge)
   const s = distance + dz / clamp(1 - p.bend * (lane + car.offset) * 0.5, 0.55, 1.5)
-  const eye = at(s, lane)
+  const eye = driverPose(race.circuit, car, s - distance, lane - car.offset)
   const aim = car.model === 'formula' ? 0.43 : 0.64
   const lift = Math.sqrt(Math.max(0, dx * dx - (lane - car.offset) ** 2))
   let height = Math.max(0.25, aim + Math.sin(pitch) * radius, lift)
@@ -65,7 +65,7 @@ export function photoCamera(
   if (run > 1) {
     for (const rival of race.cars) {
       if (rival.id === id || (rival.finish !== null && !rival.speed)) continue
-      const q = at(rival.distance + rival.coast, rival.offset)
+      const q = driverPose(race.circuit, rival)
       const x = q.x - p.x
       const z = q.z - p.z
       const along = (x * (eye.x - p.x) + z * (eye.z - p.z)) / run

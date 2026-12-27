@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import type { Circuit } from '../game/circuit.ts'
+import { type Circuit, clamp } from '../game/circuit.ts'
+import type { SignalCue } from '../game/city-signals.ts'
 import type { Car } from '../game/race.ts'
 import { racingLine } from '../game/racing-line.ts'
 
@@ -93,11 +94,16 @@ export function addGuide(root: THREE.Group, circuit: Circuit) {
   mesh.renderOrder = 3
   root.add(mesh)
 
-  function show(car: Car, remaining: number) {
+  function show(car: Car, remaining: number, signal?: SignalCue) {
     const { cursor, risk } = line.forCar(car, remaining)
     const first = Math.floor(cursor)
     for (let i = first; i <= first + count; i++) {
-      const value = risk(i)
+      let value = risk(i)
+      if (signal) {
+        const room = signal.ds - (i - cursor) * circuit.step
+        const intensity = clamp((signal.brakeAt + 18 - room) / 18, 0, 1)
+        value = Math.max(value, signal.lamp === 'red' ? intensity : intensity * 0.5)
+      }
       heat.setX(i * 2, value)
       heat.setX(i * 2 + 1, value)
     }
@@ -106,7 +112,7 @@ export function addGuide(root: THREE.Group, circuit: Circuit) {
     heat.needsUpdate = true
     geometry.setDrawRange(first * 6, count * 6)
     material.uniforms.start.value = cursor * circuit.step
-    material.uniforms.end.value = Math.min(reach, remaining)
+    material.uniforms.end.value = Math.min(reach, remaining, signal?.ds ?? Infinity)
     mesh.visible = true
   }
   return { mesh, show }

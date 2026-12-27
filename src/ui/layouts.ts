@@ -1,5 +1,6 @@
 import { type Circuit, circuits } from '../game/circuit.ts'
 import { english, pick, tr, trackText } from '../i18n.ts'
+import { cityCard } from './city.ts'
 import { el, mapPath } from './hud.ts'
 import { icon } from './icons.ts'
 
@@ -7,6 +8,7 @@ const groups = {
   original: circuits.filter((c) => c.series === 'original'),
   f1: circuits.filter((c) => c.series === 'f1'),
   ring: circuits.filter((c) => c.series === 'ring'),
+  city: circuits.filter((c) => c.series === 'city'),
 }
 type Series = keyof typeof groups
 
@@ -30,6 +32,7 @@ function elevation(c: Circuit) {
 function cards(group: Series, selected: Circuit) {
   return groups[group]
     .map((c) => {
+      if (group === 'city') return cityCard(c, selected)
       const distance = (c.length / 1000).toFixed(c.country ? 3 : 2)
       const fjord = c.theme === 'fjord'
       return `<label class="layout"${fjord ? ' data-fjord' : ''}>
@@ -59,7 +62,7 @@ export function layoutPanel(circuit: Circuit) {
     return `<button type="button" data-cmd="${group}" data-choice="${index}" aria-pressed="${active}" aria-controls="layouts">${text}${count > 1 ? `<b>${count}</b>` : ''}</button>`
   }
   return `<fieldset id="circuits">
-    <legend><span>${tr('选择赛道')}</span>${tab('original', tr('原创赛道'))}${tab('f1', tr('F1 赛道'))}${tab('ring', tr('纽北'))}</legend>
+    <legend><span>${tr('选择赛道')}</span>${tab('original', tr('原创赛道'))}${tab('f1', tr('F1 赛道'))}${tab('ring', tr('纽北'))}${tab('city', pick('城市', 'City'))}</legend>
     <div id="layouts" class="layouts" data-group="${current}">${cards(current, circuit)}</div>
   </fieldset>`
 }

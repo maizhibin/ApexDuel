@@ -86,6 +86,9 @@ test.describe('touch daily settings', () => {
   test('the recommendation, close and confirm targets stay separate on compact screens', async ({
     page,
   }) => {
+    // The 13-event calendar now reaches the Nordschleife four days later.
+    const ringDay = midnight + 4 * 86_400_000
+    await page.clock.setFixedTime(ringDay)
     await page.goto('/')
     await ready(page)
     await page.tap('#setup')
@@ -125,6 +128,6 @@ test.describe('touch daily settings', () => {
     await page.tap('#options .action')
     await page.reload()
     await ready(page)
-    await expect(page.locator('#setup')).toContainText(dailyRace('duel', midnight).circuit.name)
+    await expect(page.locator('#setup')).toContainText(dailyRace('duel', ringDay).circuit.name)
   })
 })

@@ -13,19 +13,21 @@ const groups = {
 type Series = keyof typeof groups
 
 // The setup card uses the same vertical profile as the tyres and cameras.
-// Keep T13 at the left edge even when running the loop the other way.
+// Both directions start at the same point on the timing line.
 function elevation(c: Circuit) {
   if (!c.elevated) return ''
   const samples = Array.from({ length: 201 }, (_, i) => c.heightAt((i * c.length) / 200))
   // Find the actual high and low points. The 200-pixel sparkline skips
   // up to 104 m at a time, including the bottom of Breidscheid.
-  const heights = c.series === 'ring' ? c.samples.map((p) => p.height) : samples
+  const heights = c.surveyed ? c.samples.map((p) => p.height) : samples
   const top = Math.max(...heights)
   const range = top - Math.min(...heights)
   if (c.series === 'original')
     return `<em class="relief">${pick('高差', 'Δ')} ${Math.round(range)} m</em>`
   const line = samples.map((h, x) => `${x},${(1 + ((top - h) * 19) / range).toFixed(1)}`).join(' ')
-  return `<em class="relief">${tr('高差')} ${Math.round(range)} m</em>
+  const label =
+    c.series === 'f1' ? `${pick('高差', 'Δ')} ${range.toFixed(1)}` : `${tr('高差')} ${Math.round(range)}`
+  return `<em class="relief">${label} m</em>
     <svg class="profile" viewBox="0 0 200 24" aria-hidden="true" preserveAspectRatio="none">
       <polygon points="0,24 ${line} 200,24" fill="currentColor" opacity=".14"/>
       <polyline points="${line}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
@@ -33,7 +35,7 @@ function elevation(c: Circuit) {
 }
 
 function cards(group: Series, selected: Circuit) {
-  return groups[group]
+  const list = groups[group]
     .map((c) => {
       if (group === 'city') return cityCard(c, selected)
       const distance = (c.length / 1000).toFixed(c.country ? 3 : 2)
@@ -53,6 +55,10 @@ function cards(group: Series, selected: Circuit) {
     }`
     })
     .join('')
+  if (group !== 'f1') return list
+  return `${list}<div class="ring-source gp-source">${osm}
+    <a href="https://github.com/maizhibin/ApexDuel/blob/main/docs/${english ? 'en/' : ''}GRAND-PRIX.md" target="_blank" rel="noopener noreferrer">${pick('高程说明', 'Data notes')}</a>
+  </div>`
 }
 
 export function directionPanel(circuit: Circuit) {

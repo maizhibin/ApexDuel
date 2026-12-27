@@ -1,6 +1,7 @@
 import type * as THREE from 'three'
 import type { Circuit } from '../game/circuit.ts'
 import { type Batch, batch, lit, paintTexture, solid, type XYZ } from './graphics.ts'
+import { gpGrid } from './grounds.ts'
 import type { Surfaces } from './surfaces.ts'
 
 // Original, stylised trackside structures. The GP venues share a straight
@@ -10,6 +11,7 @@ const pearl = '#eef6fa'
 const steel = '#697d92'
 const blue = '#284d6b'
 const graphite = '#233047'
+type Grid = ReturnType<typeof gpGrid>
 
 function lettering(
   b: Batch,
@@ -113,20 +115,26 @@ function gallery(
   }
 }
 
-function shanghai(b: Batch) {
+function shanghai(root: Batch, grid: Grid) {
   for (const z of [-20, -110]) {
     const y = z === -20 ? 18.5 : 15.8
+    const { high, bottom } = grid.pad(-37, 37, z - 4, z + 4)
+    const b = grid.fixed(root, high)
+    const depth = high - bottom
     for (const s of [-1, 1]) {
       const x = s * (z === -20 ? 34 : 25)
-      b.box([x, y / 2, z], 5.2, y, 7.7, steel)
+      b.box([x, (y - depth) / 2, z], 5.2, y + depth, 7.7, steel)
       for (const dz of [-2, 2]) {
         b.beam([x, y * 0.5, z + dz], [s * 15.8, y - 0.65, z + dz], 1.25, pearl)
         b.beam([x, y * 0.5, z + dz], [s * 33.7, y - 0.65, z + dz], 0.84, pearl)
       }
     }
     gallery(b, 0, z, 37, 9.4, y, 4.55, '#bd1f30')
+    if (z === -20)
+      lettering(b, 'SHANGHAI', [0, 18.08, -10.4], 23, 2.62, ['#d41c32', '#fdc724', '#d41c32'])
   }
   // Separate layers of the sweeping grandstand roof.
+  const b = grid.fixed(root, grid.mainLevel)
   for (let i = 0; i < 15; i++) {
     const edge = (n: number, x: number): XYZ => [
       x,
@@ -138,10 +146,9 @@ function shanghai(b: Batch) {
     b.beam(edge(i, -33), edge(i, -10), 0.24, steel)
     if (i % 2 === 0) b.beam([-29, 11, 58 - 8 * i], edge(i, -14), 0.42, graphite)
   }
-  lettering(b, 'SHANGHAI', [0, 18.08, -10.4], 23, 2.62, ['#d41c32', '#fdc724', '#d41c32'])
 }
 
-function silverstone(b: Batch) {
+function silverstone(b: Batch, depth: number) {
   // Vary both the height and the overhang of the roof folds.
   const outline: XYZ[] = [
     [11.7, 22.3, 47],
@@ -158,7 +165,7 @@ function silverstone(b: Batch) {
     [10.6, 21.6, -102],
     [15, 12.1, -132],
   ]
-  b.box([24, 4.8, -98], 15, 9.62, 69, '#b0c1cf')
+  b.box([24, 4.8 - depth / 2, -98], 15, 9.62 + depth, 69, '#b0c1cf')
   for (let i = 0; i < 11; i++)
     b.box([16.31, 5.88, -66 - i * 6.3], 0.66, 6.15, 5.88, i % 2 ? blue : graphite)
   for (const path of [outline, end]) {
@@ -180,23 +187,27 @@ function silverstone(b: Batch) {
       b.beam(back(a), a, 0.24, pearl)
     }
   }
-  b.box([24, 6, -132.5], 18, 12, 2, blue)
+  b.box([24, 6 - depth / 2, -132.5], 18, 12 + depth, 2, blue)
   lettering(b, 'SILVERSTONE', [24, 8.7, -131.43], 18, 2.5, ['#154ebe', '#ffffff', '#df2635'])
 }
 
-function monza(b: Batch) {
+function monza(root: Batch, grid: Grid) {
   // Terraced towers just off the racing surface, wrapped in the tricolore.
   for (const side of [-1, 1]) {
     const z = side === 1 ? -83 : -123
-    b.box([side * 24, 7.6, z], 8.4, 15.2, 9.2, pearl)
+    const { high, bottom } = grid.pad(side * 24 - 4.2, side * 24 + 4.2, z - 4.6, z + 4.6)
+    const b = grid.fixed(root, high)
+    const depth = high - bottom
+    b.box([side * 24, 7.6 - depth / 2, z], 8.4, 15.2 + depth, 9.2, pearl)
     for (const [i, color] of ['#179853', pearl, '#df2942'].entries()) {
       gallery(b, side * 24, z, 9.2 + i * 0.38, 7.88 + i * 0.26, 6.9 + i * 3.51, 2.48, color)
     }
     b.box([side * 24, 22.6, z], 0.29, 13, 0.29, steel)
     for (let j = 0; j < 3; j++)
       b.box([side * 24 + 1.1 + j * 2, 27.4, z], 2, 3.7, 0.11, ['#0d995f', pearl, '#dd1226'][j])
+    if (side === 1) lettering(b, 'MONZA', [24, 10.2, -74.18], 14, 2, ['#129054', pearl, '#c91732'])
   }
-  lettering(b, 'MONZA', [24, 10.2, -74.18], 14, 2, ['#129054', pearl, '#c91732'])
+  const b = grid.fixed(root, grid.mainLevel)
   for (let i = 0; i < 9; i++)
     b.box(
       [-13.73, 14.97, 54 - i * 13.5],
@@ -207,10 +218,15 @@ function monza(b: Batch) {
     )
 }
 
-function spielberg(b: Batch) {
+function spielberg(root: Batch, grid: Grid) {
   // A faceted metal silhouette inside a freestanding, open steel arch.
+  const { high, bottom } = grid.pad(-42, -16, -94, -84)
+  const level = high + 0.12
+  const b = grid.fixed(root, level)
   const origin: XYZ = [-29, 0, -91]
   const point = (x: number, y: number, z = 0): XYZ => [origin[0] + x, y, origin[2] + z]
+  // Keep the arch feet and all four hooves on the same plinth.
+  b.box(point(0, (bottom - level) / 2, 2), 26, level - bottom, 10, '#7c858c')
   const arc = (i: number, z: number) =>
     point(12.1 * Math.cos((i * Math.PI) / 38), 21.6 * Math.sin((i * Math.PI) / 38), z)
   for (let i = 0; i < 38; i++) {
@@ -274,18 +290,19 @@ function spielberg(b: Batch) {
 export function addLandmarks(parent: THREE.Group, circuit: Circuit, materials: Surfaces) {
   if (circuit.series !== 'f1') return
   const b = batch(materials.base)
+  const grid = gpGrid(circuit)
   switch (circuit.country) {
     case '中国':
-      shanghai(b)
+      shanghai(b, grid)
       break
     case '英国':
-      silverstone(b)
+      silverstone(grid.fixed(b, grid.pitLevel), grid.pitDepth)
       break
     case '意大利':
-      monza(b)
+      monza(b, grid)
       break
     case '奥地利':
-      spielberg(b)
+      spielberg(b, grid)
       break
   }
   b.addTo(parent)

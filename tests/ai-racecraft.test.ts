@@ -36,8 +36,10 @@ function chase(
   const [player, follower, leader] = r.cars
   r.cars.pop()
   r.elapsed = 9
-  const start = track === 7 ? (reverse ? r.circuit.length - 19550 : 17845) : -530
-  const stop = track === 7 ? (reverse ? r.circuit.length - 17890 : 19520) : 510
+  // The start line is close to Parabolica's exit on the surveyed Monza.
+  const monza = reverse ? -860 : -200
+  const start = track === 7 ? (reverse ? r.circuit.length - 19550 : 17845) : monza
+  const stop = track === 7 ? (reverse ? r.circuit.length - 17890 : 19520) : monza + 1040
   player.distance = start - 500
   Object.assign(leader, { distance: start + gap, offset: -1.6, speed: 54 })
   Object.assign(follower, { distance: start, offset: -1.6, speed: 55.5 })
@@ -227,25 +229,60 @@ test('a full mixed grid clears both parked players, including on the second lap'
   for (const rival of r.cars.slice(2)) assert.equal(rival.lapTimes.length, 2)
 })
 
-test('a sudden speed differential on snow calls for braking before full steering lock', () => {
-  const r = running(3, false, {
+function closeOnCruiser(start: number, weather: Weather, gap = 18, reverse = false, side = -1) {
+  const r = running(3, reverse, {
     difficulty: 'hard',
-    weather: 'snow',
+    weather,
     setup: [{ ...defaults.setup[0], minimum: 72 }, defaults.setup[1]],
   })
   const [player, rival] = r.cars
   r.elapsed = 12
-  Object.assign(player, { distance: -382, offset: -2.5, speed: 20, cruising: true })
-  Object.assign(rival, { distance: -400, offset: -2.8, speed: 43 })
+  Object.assign(player, { distance: start + gap, offset: side * 2.5, speed: 20, cruising: true })
+  Object.assign(rival, { distance: start, offset: side * 2.8, speed: 43 })
   r.brains[1] = makeAI(r.circuit, rival.spec, r.rules.difficulty, 0, rival.offset)
   const advance = observeContacts(r)
-  let braked = false
+  const scenario = JSON.stringify({ start, weather, gap, reverse, side })
+  let braked = false,
+    peakDirt = 0,
+    clearance = Infinity
   while (r.elapsed < 17 && rival.distance < player.distance + 15) {
-    assert.equal(advance(), 0)
+    assert.equal(advance(), 0, scenario)
     if (Math.abs(rival.steer) < 0.75 && rival.pedal < -0.6) braked = true
-    assert.equal(rival.dirt, 0)
+    if (Math.abs(rival.distance - player.distance) < 4.5)
+      clearance = Math.min(clearance, Math.abs(rival.offset - player.offset))
+    peakDirt = Math.max(peakDirt, rival.dirt)
+    assert.ok(Math.abs(rival.offset) < rival.roadEdge && rival.dirt < 0.5, scenario)
   }
-  assert.ok(braked && rival.distance >= player.distance + 15)
+  assert.ok(player.cruising && rival.distance >= player.distance + 15, scenario)
+  // With too little room for the wider lane, a wheel may run onto the
+  // verge during the pass, but it must be back on the road promptly.
+  for (let i = 0; rival.dirt > 0 && i < 0.5 / timeStep; i++) assert.equal(advance(), 0, scenario)
+  assert.equal(rival.dirt, 0, scenario)
+  return { braked, peakDirt, clearance }
+}
+
+test('a sudden speed differential on snow calls for braking before full steering lock', () => {
+  const run = closeOnCruiser(-400, 'snow')
+  assert.ok(run.braked)
+  assert.equal(run.peakDirt, 0)
+})
+
+test('a closing car escapes without a touch on the bend exit and the cambered straight', () => {
+  for (const weather of weatherTypes) {
+    assert.equal(closeOnCruiser(-400, weather).peakDirt, 0)
+    for (const start of [100, 375, 400]) assert.ok(closeOnCruiser(start, weather).braked)
+  }
+  for (const side of [-1, 1]) assert.ok(closeOnCruiser(-400, 'snow', 18, true, side).braked)
+})
+
+test('with time to pass a cruiser the AI uses the wider lane and keeps all wheels on track', () => {
+  for (const reverse of [false, true])
+    for (const side of [-1, 1])
+      for (const weather of weatherTypes) {
+        const run = closeOnCruiser(reverse ? -400 : 200, weather, 30, reverse, side)
+        assert.ok(Number.isFinite(run.clearance) && run.clearance > 2.6)
+        assert.equal(run.peakDirt, 0)
+      }
 })
 
 // An opt-in reproducible before/after measurement. The report intentionally

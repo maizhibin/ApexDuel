@@ -41,6 +41,13 @@ const libraries = ['three', '@fontsource/barlow', '@fontsource/barlow-condensed'
 const credits = [
   '© OpenStreetMap contributors • https://www.openstreetmap.org/copyright',
   'Geographic database under ODbL 1.0 • https://opendatacommons.org/licenses/odbl/1-0/',
+  'Grand Prix circuits • https://github.com/maizhibin/ApexDuel/blob/main/docs/en/GRAND-PRIX.md',
+  'Adapted profiles and terrain • © MASE PST Lombardia and © BEV ALS DTM/DSM 15.09.2025, DOP RGBI 2022260',
+  'CC BY 4.0 • https://creativecommons.org/licenses/by/4.0/',
+  '© Environment Agency copyright and/or database right 2022. All rights reserved.',
+  'Contains public sector information licensed under the Open Government Licence v3.0.',
+  'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/',
+  'COG conversion by Robin Wilson / Rebalance Earth via Source Cooperative • https://source.coop/rebalance-earth/ea-dem',
   'Nordschleife • https://github.com/maizhibin/ApexDuel/blob/main/docs/en/NORDSCHLEIFE.md',
   '© GeoBasis-DE / LVermGeoRP, dl-de/by-2-0, www.lvermgeo.rlp.de [Daten bearbeitet]',
   'https://www.govdata.de/dl-de/by-2-0',

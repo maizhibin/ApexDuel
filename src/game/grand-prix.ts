@@ -1,127 +1,107 @@
-// Hand-built control polygons in metres. The points are intersections of
-// tangents. Compound bends use several radii. See docs/CIRCUITS.md.
+import { gpData } from './grand-prix-data.ts'
+import { surveyRoad } from './survey.ts'
+
+// Distances in metres from the control line, in race direction. A
+// recess applies on just one side, including any adjacent gravel bed.
+// Gates come from the FIA maps. Barrier setbacks and transitions are
+// deliberately compact approximations. See docs/GRAND-PRIX.md.
+type Runoff = {
+  side: -1 | 1
+  from: number
+  to: number
+  wall: number
+  gravel?: [start: number, end: number, gap: number, width?: number]
+}
+
+export type Verge = { wall: number; sand: boolean; gravelGap?: number; gravelWidth?: number }
+
+function verges(zones: Runoff[]) {
+  return (s: number, side: number, base: Verge): Verge => {
+    for (const { side: direction, from, to, wall, gravel } of zones) {
+      if (side * direction <= 0) continue
+      const d = Math.max(0, from - s, s - to)
+      if (d >= 40) continue
+      const t = d / 40
+      const rail = wall + (base.wall - wall) * t * t * (3 - 2 * t)
+      if (gravel && s >= gravel[0] && s <= gravel[1])
+        return { wall: rail, sand: true, gravelGap: gravel[2], gravelWidth: gravel[3] }
+      return { wall: rail, sand: false }
+    }
+    return base
+  }
+}
+
+// Full FIA sectors start at the control line. Keep existing selection IDs,
+// shared links and vehicle presets, but use the new geometry in both directions.
 export const grandPrixLayouts = [
   {
     name: '蒙扎国家赛车场',
     series: 'f1',
     country: '意大利',
     difficulty: '标准',
-    lapLength: 5793,
-    points: [
-      [0, 0, 0],
-      // Rettifilo and Curva Grande
-      [0, -627, 50],
-      [68, -656, 50],
-      [10, -1215, 305],
-      // Roggia, the two Lesmos and the kink at Serraglio
-      [635, -1360, 52],
-      [654, -1434, 52],
-      [1025, -1546, 97],
-      [1138, -1176, 79],
-      [621, -836, 595],
-      // Ascari
-      [315, -443, 72],
-      [323, -358, 101],
-      [253, -267, 81],
-      // Parabolica opens out onto the pit straight
-      [263, 789, 95],
-      [0, 699, 164],
-    ],
+    splits: [1909, 3732],
+    verge: verges([
+      // The usual rail would fold back on itself inside Rettifilo.
+      { side: 1, from: 915, to: 951, wall: 8.65 },
+      { side: -1, from: 949, to: 986, wall: 9.9, gravel: [942, 990, 1.23, 2.5] },
+      { side: 1, from: 2124, to: 2165, wall: 13.4, gravel: [2140, 2180, 1, 2.5] },
+      { side: -1, from: 2484, to: 2658, wall: 17, gravel: [2500, 2660, 1.5] },
+      { side: -1, from: 2846, to: 2995, wall: 17, gravel: [2854, 2990, 1.5] },
+      { side: 1, from: 3930, to: 3980, wall: 17 },
+      { side: -1, from: 5115, to: 5360, wall: 17 },
+    ]),
+    ...surveyRoad(gpData.monza, 4),
   },
   {
     name: '银石赛道',
     series: 'f1',
     country: '英国',
     difficulty: '进阶',
-    lapLength: 5891,
-    points: [
-      [0, 0, 0],
-      // Abbey and Farm
-      [0, -349, 104],
-      [118, -409, 119],
-      // Village, The Loop and Aintree
-      [150, -669, 55],
-      [355, -609, 47],
-      [258, -825, 159],
-      // Brooklands, Luffield, Woodcote and Copse
-      [-525, -751, 102],
-      [-521, -560, 64],
-      [-663, -574, 68],
-      [-653, -825, 217],
-      [-232, -1300, 165],
-      // Maggotts, Becketts and Chapel
-      [224, -960, 238],
-      [343, -932, 82],
-      [361, -773, 93],
-      [523, -761, 74],
-      [499, -555, 188],
-      // Stowe, Vale and Club
-      [749, 190, 131],
-      [545, 299, 218],
-      [188, 194, 45],
-      [204, 333, 56],
-      [0, 321, 91],
-    ],
+    splits: [1823, 4287],
+    verge: verges([
+      { side: -1, from: 368, to: 495, wall: 17 },
+      { side: -1, from: 852, to: 960, wall: 17 },
+      { side: 1, from: 1885, to: 2045, wall: 17 },
+      { side: -1, from: 3014, to: 3250, wall: 17.5 },
+      { side: -1, from: 3955, to: 4125, wall: 17 },
+      { side: -1, from: 4950, to: 5180, wall: 17 },
+      { side: -1, from: 5600, to: 5730, wall: 17, gravel: [5660, 5730, 2] },
+    ]),
+    ...surveyRoad(gpData.silverstone, 4),
   },
   {
     name: '上海国际赛车场',
     series: 'f1',
     country: '中国',
     difficulty: '进阶',
-    lapLength: 5451,
-    points: [
-      [0, 0, 0],
-      // T1–2 tighten into the first spiral, T3–4 unwind left
-      [0, -550, 108],
-      [208, -515, 80],
-      [178, -342, 51],
-      [75, -337, 47],
-      [75, -226, 47],
-      [188, -246, 117],
-      // T5 and the T6 hairpin
-      [338, -430, 280],
-      [575, -442, 47],
-      [603, -341, 47],
-      // T7–8 sweep into T9–10
-      [241, -195, 140],
-      [241, -87, 142],
-      [393, -104, 93],
-      [405, 16, 92],
-      [188, 53, 69],
-      [254, 169, 66],
-      // T11–13 lead onto the back straight
-      [674, 26, 50],
-      [611, -127, 47],
-      [823, -121, 89],
-      [809, 65, 113],
-      // T14 hairpin, T15 kink and the final left
-      [-351, 484, 50],
-      [-378, 386, 46],
-      [-273, 342, 275],
-      [0, 267, 71],
-    ],
+    splits: [1430, 2999],
+    verge: verges([
+      { side: -1, from: 530, to: 815, wall: 16 },
+      { side: -1, from: 1550, to: 1730, wall: 17 },
+      { side: 1, from: 2520, to: 2720, wall: 17 },
+      { side: -1, from: 3220, to: 3570, wall: 17.5 },
+      { side: -1, from: 4780, to: 4860, wall: 17.5 },
+      { side: 1, from: 4792, to: 4828, wall: 9.1 },
+      { side: 1, from: 5150, to: 5260, wall: 16 },
+    ]),
+    ...surveyRoad(gpData.shanghai, 4),
   },
   {
     name: '红牛环赛道',
     series: 'f1',
     country: '奥地利',
     difficulty: '标准',
-    lapLength: 4326,
-    points: [
-      [0, 0, 0],
-      // T1, shallow left at T2, tight right at T3
-      [0, -416, 77],
-      [639, -539, 549],
-      [987, -723, 48],
-      // T4–5 then the two lefts at T6–7
-      [615, 136, 55],
-      [498, -42, 180],
-      [693, -458, 105],
-      [274, -384, 109],
-      // T8, Rindt and the final right
-      [388, -118, 225],
-      [242, 362, 160],
-      [0, 406, 78],
-    ],
+    splits: [1215, 2912],
+    verge: verges([
+      { side: -1, from: 430, to: 511, wall: 17, gravel: [456, 524, 1.5] },
+      { side: 1, from: 1380, to: 1416, wall: 9.1 },
+      { side: -1, from: 1365, to: 1466, wall: 17, gravel: [1385, 1466, 1.5] },
+      { side: -1, from: 2177, to: 2310, wall: 17, gravel: [2190, 2310, 1.8] },
+      { side: 1, from: 2641, to: 2846, wall: 17, gravel: [2650, 2846, 1.8] },
+      { side: 1, from: 2960, to: 3130, wall: 17 },
+      { side: -1, from: 3760, to: 3900, wall: 17, gravel: [3790, 3900, 1.5, 2.5] },
+      { side: -1, from: 3990, to: 4140, wall: 17, gravel: [4010, 4140, 1.5, 2.5] },
+    ]),
+    ...surveyRoad(gpData.redbull, 4),
   },
 ] as const

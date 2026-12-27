@@ -29,7 +29,7 @@ export function place(pt: Sample, d: number, height = 0, forward = 0): XYZ {
 function gridPaint(b: Batch, mat: Surfaces, circuit: Circuit) {
   const ring = circuit.series === 'ring'
   const gridPoint = (x: number, s: number, y: number): XYZ =>
-    ring ? trackPoint(circuit, s, x, y) : [x, y, -s]
+    circuit.surveyed ? trackPoint(circuit, s, x, y) : [x, y, -s]
   function line(x: number, s: number, w: number, depth: number, color = '#f7f7f4') {
     b.quad(
       gridPoint(x, s, 0.019),
@@ -59,9 +59,11 @@ function gridPaint(b: Batch, mat: Surfaces, circuit: Circuit) {
   )
   for (const s of [-1, 0.87]) line(-half, s, 2 * half, 0.12)
   for (const side of [-1, 1]) {
-    if (ring) {
+    if (circuit.surveyed) {
+      // Only mark the six usable grid slots. At Silverstone extending
+      // a second empty grid would paint boxes into Club corner.
       for (let i = 0; i < 3; i++) {
-        const x = 2.65 * side
+        const x = (ring ? 2.65 : 2.8) * side
         const s = gridDistance + 2.4 + i * 10.8
         line(x - 1.32, s, 2.64, 0.12)
         for (const edge of [x - 1.32, x + 1.2]) line(edge, s - 1.15, 0.12, 1.15)
@@ -85,6 +87,28 @@ function gridPaint(b: Batch, mat: Surfaces, circuit: Circuit) {
     }
   }
   if (ring) return
+  if (circuit.series === 'f1') {
+    // Keep the canopy shadow on the same banked stretch of the pit
+    // straight in both directions. Long flat quads cut through the crest.
+    const dir = circuit.reversed ? -1 : 1
+    const shadow = (x: number, s: number) => gridPoint(x * dir, s * dir, 0.035)
+    for (let s = -56; s < 68; s += 2) {
+      b.quad(
+        shadow(-barrier, s),
+        shadow(-5.12, s),
+        shadow(-5.12, s + 2),
+        shadow(-barrier, s + 2),
+        '#0d1730',
+        mat.shadow,
+      )
+    }
+    // The timing stripes are at the actual sector gates, inside the kerbs.
+    for (const s of circuit.sectorEnds.slice(0, 2)) {
+      const w = (circuit.at(s).halfWidth ?? asphaltEdge) - 0.19
+      line(-w, s - 0.06, 2 * w, 0.12)
+    }
+    return
+  }
   // The canopy shades the outside of the straight. Small gaps in the truss
   // break the shadow along its edge and give a stationary reference at speed.
   b.quad(
@@ -205,9 +229,17 @@ function meadow(circuit: Circuit, center: Point, grass: THREE.Material) {
 
 type CrossSection = (distance: number, height?: number) => XYZ
 
-function armco(b: Batch, p: CrossSection, q: CrossSection, i: number, base: THREE.Material, w: number) {
+function armco(
+  b: Batch,
+  p: CrossSection,
+  q: CrossSection,
+  i: number,
+  base: THREE.Material,
+  w: number,
+  surveyed: boolean,
+) {
   const silver = i % 6 < 3 ? '#a2b0bb' : '#93a1ab'
-  const footing = w === barrier ? -0.39 : -3
+  const footing = surveyed ? -3 : -0.39
   b.quad(p(w, footing), q(w, footing), q(w, 0.15), p(w, 0.15), '#47545d')
   // Three separate rolled steel strips. Both faces meet at the ridge.
   for (let j = 0; j < 3; j++) {
@@ -242,14 +274,24 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
   grid.addTo(parent)
   const b = batch(mat.base)
   const ring = circuit.series === 'ring'
-  const pieces = Math.round(circuit.length / (ring ? 2 : 2.55))
+  const gp = circuit.series === 'f1'
+  const british = gp && circuit.country === '英国'
+  const shanghai = gp && circuit.country === '中国'
+  const pieces = Math.round(circuit.length / (circuit.surveyed ? 2 : 2.55))
   const sand = lit('#efdac1', 4.9)
   const slabs = ['#bbb5ac', '#c9c4b8', '#c1beb9', '#b8b3aa'].map((tone) => lit(tone, 4.4))
   const ds = circuit.length / pieces
   const { length, at } = circuit
   function panel(i: number) {
     const s = i * ds
-    const straight = ring ? s < 54 || s > length - 54 : s < 76 || s > length - 123
+    const forward = gp && circuit.reversed ? length - s : s
+    const straight = ring ? s < 54 || s > length - 54 : forward < 76 || forward > length - 123
+    const blue =
+      shanghai &&
+      ((forward > 1550 && forward < 1710) ||
+        (forward > 2520 && forward < 2720) ||
+        (forward > 4780 && forward < 4860) ||
+        (forward > 5150 && forward < 5260))
     const start = at(s),
       end = at(s + ds)
     const v0 = s / 31.2
@@ -308,11 +350,10 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
     for (const side of [-1, 1]) {
       const p = (d: number, y = 0) => place(start, d * side, y)
       const far = (d: number, y = 0) => place(end, d * side, y)
-      const { wall: w, sand: trap } = circuit.vergeAt(s, side)
+      const { wall: w, sand: trap, gravelGap, gravelWidth } = circuit.vergeAt(s, side)
       const endWall = circuit.vergeAt(s + ds, side).wall
-      const terrace = trap ? sand : straight ? '#b6bbbf' : paved ? infield : '#e1e5f1'
-      const kerb = !trap && hasKerb(start, side)
-      const stripe = i % 2 === 0 ? (style?.accent ?? '#f22a32') : '#ffffff'
+      const kerb = (gp || !trap) && hasKerb(start, side)
+      const stripe = i % 2 === 0 ? (british ? '#20212a' : (style?.accent ?? '#f22a32')) : '#ffffff'
       b.quad(
         p(edge - 0.19, 0.011),
         p(edge, 0.011),
@@ -339,33 +380,63 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
         )
         b.quad(
           p(edge + 0.93),
-          p(edge + 1.23),
-          far(next + 1.23),
+          p(edge + (gravelGap ?? 1.23)),
+          far(next + (gravelGap ?? 1.23)),
           far(next + 0.93),
-          ring ? '#99958c' : (style?.wall ?? '#058964'),
+          ring ? '#99958c' : blue ? '#1a7fe9' : (style?.wall ?? '#058964'),
           mat.paint,
         )
       }
-      const shoulder = kerb ? 1.23 : 0
-      b.quad(
-        p(edge + shoulder),
-        p(w + 0.1),
-        far(endWall + 0.1),
-        far(next + shoulder),
-        terrace,
-        straight || trap ? mat.gravel : verge,
-        0,
-        s / 12,
-        trap ? 1.08 : 0.28,
-        (s + ds) / 12,
-      )
+      // A narrow gravel strip and a full gravel trap have different
+      // outer edges. The tyre model samples the same gap and width.
+      const shoulder = kerb ? (gravelGap ?? 1.23) : 0
+      const startGravel = gravelGap ?? 0
+      const outer = gravelWidth && startGravel + gravelWidth
+      if (trap) {
+        if (startGravel > shoulder)
+          b.quad(
+            p(edge + shoulder),
+            p(edge + startGravel),
+            far(next + startGravel),
+            far(next + shoulder),
+            '#097d63',
+            mat.paint,
+          )
+        b.quad(
+          p(edge + startGravel),
+          p(outer ? edge + outer : w + 0.1),
+          far(outer ? next + outer : endWall + 0.1),
+          far(next + startGravel),
+          sand,
+          mat.gravel,
+          0,
+          s / 12,
+          gravelWidth ? 0.46 : 1.08,
+          (s + ds) / 12,
+        )
+      }
+      if (!trap || outer) {
+        const from = outer || shoulder
+        b.quad(
+          p(edge + from),
+          p(w + 0.1),
+          far(endWall + 0.1),
+          far(next + from),
+          straight ? '#b6bbbf' : paved ? infield : '#e1e5f1',
+          straight ? mat.gravel : verge,
+          0,
+          s / 12,
+          0.28,
+          (s + ds) / 12,
+        )
+      }
       // Fence and guardrail follow the outer edge of the runoff, even
       // when its width changes independently of the tarmac.
       const q: CrossSection = w === endWall ? far : (d, y) => far(endWall + (d - w), y)
       if (circuit.elevated && !straight) {
-        armco(b, p, q, i, mat.base, w)
+        armco(b, p, q, i, mat.base, w, circuit.surveyed)
       } else {
-        if (ring) b.quad(p(w, -3), q(w, -3), q(w), p(w), '#535d64')
+        if (circuit.surveyed) b.quad(p(w, -3), q(w, -3), q(w), p(w), '#535d64')
         const color = straight ? '#d9dce1' : i % 6 < 3 ? '#f4f4f5' : (style?.wall ?? '#e9333e')
         b.quad(
           p(w),
@@ -436,7 +507,7 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
       if (side < 0) {
         b.quad(p(w, 0.009), q(w, 0.009), q(w - 1.02, 0.009), p(w - 1.02, 0.009), '#1a2236', mat.shadow)
       }
-      if (!ring && !straight && side * start.bend < -0.005 && i % 4 === 0) {
+      if (!ring && !gp && !straight && side * start.bend < -0.005 && i % 4 === 0) {
         sign(b, start, side, 1.58, 1.58, chevron, side === 1, w)
       }
     }

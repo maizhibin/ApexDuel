@@ -95,6 +95,10 @@ test('representative standing starts still match the reference table', () => {
   const inputs = [idleControls(), idleControls()] as const
   for (const [index, reversed, model, weather] of [
     [0, false, 'm4', 'clear'],
+    [3, true, 'm4', 'clear'],
+    [4, false, 'huracan', 'rain'],
+    [5, false, 'nova', 'showers'],
+    [6, true, 'formula', 'snow'],
     [11, true, 'nova', 'showers'],
     [7, true, 'formula', 'snow'],
     [12, false, 'm4', 'rain'],

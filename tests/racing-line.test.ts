@@ -38,11 +38,14 @@ test('lines use the inside of circuit turns and stay on the right half of city r
       } else if (entry >= 0) {
         const apex = Math.round((entry + i) / 2)
         const inside = Math.sign(c.samples[apex].bend)
-        if (c.series === 'ring') {
-          // Tarmac can be as narrow as 8.5 m. Short curvature peaks
-          // inside a compound turn are not independent apexes.
-          if ((i - entry) * c.step >= 28)
-            assert.ok(path[apex].offset * inside > 1.9, `${c.name} at ${apex}`)
+        if (c.surveyed) {
+          // Short curvature peaks in compound bends aren't separate
+          // turns. Keep the inside arc long enough in very tight hairpins.
+          if ((i - entry) * c.step >= 28) {
+            const peak = Math.max(...c.samples.slice(entry, i).map((p) => Math.abs(p.bend)))
+            const cut = c.series === 'ring' ? 1.9 : Math.min(2.5, 0.16 / peak)
+            assert.ok(path[apex].offset * inside > cut, `${c.name} at ${apex}`)
+          }
           entry = -1
           continue
         }
@@ -55,17 +58,9 @@ test('lines use the inside of circuit turns and stay on the right half of city r
           continue
         }
         assert.ok(path[apex].offset * inside > 3, `${c.name} at ${apex}`)
-        // Shanghai's first right tightens over multiple arcs before the
-        // first left. Test the exit of that whole sequence.
         if (!c.reversed && entry === c.samples.findIndex((p) => Math.abs(p.bend) > 0.004)) {
           assert.ok(path[entry - 40].offset * inside < -3)
-          let exit = i
-          for (let j = i; c.series === 'f1' && j < c.samples.length && j < exit + 80; j++) {
-            const bend = inside * c.samples[j].bend
-            if (bend < -0.004) break
-            if (bend > 0.004) exit = j + 1
-          }
-          assert.ok(path[exit + 40].offset * inside < -3, c.name)
+          assert.ok(path[i + 40].offset * inside < -3, c.name)
         }
         entry = -1
       }
@@ -93,7 +88,7 @@ test('there is room to lift before braking and faster approaches move the zone u
       return brake
     }
     assert.ok(approach(220) + 30 < approach(175))
-    for (const speed of [-12, 0, c.series === 'ring' ? 10 : 18]) {
+    for (const speed of [-12, 0, c.surveyed ? 10 : 18]) {
       const { risk } = line.forCar({ speed, spec: vehicles.m4, distance: 0 })
       assert.ok(line.path.every((_, i) => risk(i) === 0))
     }
@@ -176,7 +171,7 @@ test('small throttle changes near a colour boundary do not flicker the turn prom
 function follow(c: Circuit, model: Model, heed: boolean, weather: Weather = 'clear') {
   const car = makeRace(c, 1, { ...defaults, mode: 'trial', weather, vehicles: [model, model] }).cars[0]
   const { path, forCar } = racingLine(c)
-  const narrow = c.series === 'ring'
+  const narrow = c.surveyed
   const firstTurn =
     c.samples.findIndex((p) => Math.abs(p.bend) > (c.series === 'ring' ? 0.015 : 0.004)) * c.step
   // Some reverse laps open with a flat-out sweeper before the first braking zone.

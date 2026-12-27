@@ -191,6 +191,7 @@ test('T13, the Brünnchen bank and both overpasses follow the same terrain in ei
 test('full grandstand and pit footprints, flags, wheel and trees clear all neighbouring track sections', () => {
   for (const circuit of circuits.flatMap((c) => [c, circuitFor(c.index, true)])) {
     const layout = venueLayout(circuit)
+    const direction = circuit.series === 'f1' && circuit.reversed ? -1 : 1
     function footprint(at: Sample, side: number, half: number) {
       for (const sample of circuit.samples) {
         const x = sample.x - at.x,
@@ -203,8 +204,9 @@ test('full grandstand and pit footprints, flags, wheel and trees clear all neigh
     }
     if (circuit.series !== 'ring') {
       assert.ok(layout.main && layout.pit, circuit.name)
-      footprint(layout.main.point, -1, (layout.main.bays * terrace.bay) / 2)
-      footprint(circuit.at(-7), 1, 72)
+      footprint(layout.main.point, -direction, (layout.main.bays * terrace.bay) / 2)
+      const pit = layout.gp ? { ...circuit.at(0), z: direction * 7 } : circuit.at(-7)
+      footprint(pit, direction, 72)
     }
     for (const { side, stand, flags } of layout.straights) {
       if (stand) footprint(stand.point, side, (stand.bays * terrace.bay) / 2)
@@ -218,7 +220,8 @@ test('full grandstand and pit footprints, flags, wheel and trees clear all neigh
     if (circuit.country) {
       assert.equal(layout.wheel, undefined)
       assert.ok(homeFlag(circuit.country))
-      if (circuit.series !== 'ring') assert.equal(layout.canPlant({ x: -48, z: -112 }, 4), false)
+      if (circuit.series !== 'ring')
+        assert.equal(layout.canPlant({ x: -48 * direction, z: -112 * direction }, 4), false)
     } else if (circuit.theme) {
       assert.equal(layout.wheel, undefined)
       assert.equal(layout.canBuild(0, -115, 5), false)

@@ -39,6 +39,6 @@ The [corner exit test](../../tests/assists.test.ts) starts 312 m into the lap, n
 
 ## Time Trial
 
-The game saves personal bests and ghosts separately for each circuit, direction, car, weather setting, time of day, [transmission](GEARS.md) and each of the four ABS/TCS combinations. In automatic mode you can still race older records with the same assist settings. You can change tires, steering lock or speed limits and stay in the same record category.
+The game saves personal bests and ghosts separately for each circuit, direction, car, weather setting, time of day, [transmission](GEARS.md) and each of the four ABS/TCS combinations. In automatic mode you can still race older records with the same assist settings on the same version of a circuit. You can change tires, steering lock or speed limits and stay in the same record category.
 
 If you turn either assist off before the start, the current combination appears beside the tire badge and in the **Personal best** header.

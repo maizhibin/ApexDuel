@@ -1,4 +1,4 @@
-import { racecraft } from './ai-traffic.ts'
+import { lateralSpeed, racecraft } from './ai-traffic.ts'
 import { type Circuit, clamp, mix, smooth, wrap } from './circuit.ts'
 import type { TrafficCar } from './city-traffic.ts'
 import { maxTurnRate } from './dynamics.ts'
@@ -141,7 +141,7 @@ export function makeAI(
     }
     const target = plan(d + 3 + speed * 0.105)
     const straight = speed > 23 && Math.abs(near) < 0.0035 && plan(d + speed * 1.25) > speed - 2
-    const pass = traffic(car, cars, line, target, wet, straight)
+    const pass = traffic(car, cars, line, target, wet, straight, near)
     // A sudden closing hazard needs immediate braking while the steering
     // winds up. A car already changing lanes needs the grip to finish it.
     emergency = pass.urgent && (emergency || !avoiding)
@@ -165,12 +165,30 @@ export function makeAI(
     // back towards one another on a slippery road.
     const damping = 2.45 + (pass.urgent ? 0 : wet * clamp(-car.pedal * 2, 0, 1))
     const demand = feed + (4.5 * lateral) / Math.max(speed, 12) - heading * damping + correction - yaw
-    const axis = clamp(demand / (maxTurnRate(speed) * clamp(0.3 + 0.7 * grip, 0.68, 1)), -1, 1)
+    let axis = clamp(demand / (maxTurnRate(speed) * clamp(0.3 + 0.7 * grip, 0.68, 1)), -1, 1)
     const edge = clamp((Math.abs(car.offset) - (car.roadEdge - 2.3)) / 2, 0, 1)
     const delta = pass.target * (1 - 0.16 * edge) - speed
     let brake = pass.hazard ? (street.length ? 0.71 : 0.48) : 1
     if (emergency) brake = mix(0.9, 0.3, clamp((Math.abs(car.steer) - 0.75) * 6, 0, 1))
-    const pedal = pedalFor(delta, input.pedal ?? 0, level.gas, brake, dt)
+    const evade = emergency && pass.tight
+    if (circuit.series === 'f1') input.pad = evade
+    if (evade) {
+      // Use the analog rack's catch response. Unwind earlier on the outside
+      // of a bend, where the road itself is moving away from the car.
+      const vx = lateralSpeed(car)
+      const load = near * Math.sign(intent) * speed * speed
+      const preview = mix(0.16, 0.3, wet) - clamp(load * (load > 0 ? 0.15 : 0.009), -0.055, 0.04)
+      const lock = mix(0.7, 1, wet)
+      axis = clamp((intent - car.offset - preview * vx) * 9, -lock, lock)
+      // Trail off the brakes as the chassis rotates. Analog pedal input is
+      // already filtered by drive(), so don't add another reaction delay.
+      brake = clamp(
+        mix(0.8, 0.86, wet) - 5 * Math.abs(car.yaw) - 0.055 * Math.abs(vx),
+        mix(0.05, 0.2, wet),
+        0.85,
+      )
+    }
+    const pedal = evade ? -brake : pedalFor(delta, input.pedal ?? 0, level.gas, brake, dt)
     input.axis = axis
     input.pedal = pedal
     input.gas = pedal > 0

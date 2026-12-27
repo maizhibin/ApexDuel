@@ -112,8 +112,23 @@ export function moonLantern({ b, lamp }: Work, x: number, z: number) {
   band(b, y + 1.88, 0.24, 0.21, 0, stone, 8, x, z)
 }
 
-export function lotusPond(b: Batch, seed: number) {
+export function lotusPond(b: Batch, seed: number, loop?: { lotus: import('three').Material }) {
   const random = seeded(seed)
+  // A photo lotus field under the modelled pads matches the Beishan lakeside beds.
+  if (loop) {
+    b.quad(
+      [-9.2, waterLevel + 0.04, -4.2],
+      [9.2, waterLevel + 0.04, -4.2],
+      [9.2, waterLevel + 0.04, 4.2],
+      [-9.2, waterLevel + 0.04, 4.2],
+      '#d7e4c4',
+      loop.lotus,
+      0,
+      0,
+      2.4,
+      1.1,
+    )
+  }
   for (let i = 0; i < 66; i++) {
     const x = (random() - 0.5) * 18,
       z = (random() - 0.5) * 8

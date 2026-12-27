@@ -327,10 +327,16 @@ async function run() {
   function warmCameras() {
     if (screen !== 'grid') return
     const grid = race
-    window.requestIdleCallback?.(() => {
+    const prime = () => {
       if (screen !== 'grid' || race !== grid || modal || race.phase !== 'grid' || document.hidden) return
       view.draw(grid, views, guide, true)
-    })
+    }
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(prime)
+    else if (grid.tour) {
+      // Safari can lack the idle callback. Give the player a first frame
+      // before preparing the chase camera used by the lakeside stops.
+      requestAnimationFrame(() => requestAnimationFrame(prime))
+    }
   }
   function openMenu(
     name: Modal | 'cup',

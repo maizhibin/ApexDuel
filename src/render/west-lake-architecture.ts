@@ -1,7 +1,16 @@
 import type { Material } from 'three'
 import { type Batch, lit, type Paint, paintTexture, solid, type XYZ } from './graphics.ts'
+import type { Loop } from './west-lake-loop.ts'
 
-export type Work = { b: Batch; lamp: Material; signs?: Material; leaves?: Material }
+export type Work = { b: Batch; lamp: Material; signs?: Material; leaves?: Material; loop?: Loop }
+
+// Atlas quadrants use Three.js UVs: v = 0 is the bottom of the image.
+export const atlas = {
+  tl: [0.008, 0.508, 0.492, 0.992] as const,
+  tr: [0.508, 0.508, 0.992, 0.992] as const,
+  bl: [0.008, 0.008, 0.492, 0.492] as const,
+  br: [0.508, 0.008, 0.992, 0.492] as const,
+}
 
 export const stone = '#c8c1ab'
 export const red = '#aa4427'
@@ -36,6 +45,7 @@ export function band(
   cx = 0,
   cz = 0,
   material?: Material,
+  uv: readonly [number, number, number, number] = [0, 0, 1, 1],
 ) {
   const point = (i: number, height: number, radius: number): XYZ => {
     const p = corner(i, height, radius, radius, sides)
@@ -52,10 +62,10 @@ export function band(
       point(i, y + h, top),
       lit(color, tint),
       material,
-      0,
-      0,
-      1,
-      1,
+      uv[0],
+      uv[1],
+      uv[2],
+      uv[3],
       lit(color, tint * 1.16),
     )
   }
@@ -78,12 +88,14 @@ type Roof = {
   lift: number
   octagon?: boolean
   bronze?: boolean
+  ochre?: boolean
+  offset?: number
   detail?: boolean
 }
 
 // A tile apron dips just inside the eave and rises towards the ridge.
 // Each facet curls up more sharply at its corners than at its center.
-export function eaves({ b, lamp }: Work, spec: Roof) {
+export function eaves({ b, lamp, loop }: Work, spec: Roof) {
   const {
     y,
     radius,
@@ -94,12 +106,14 @@ export function eaves({ b, lamp }: Work, spec: Roof) {
     lift,
     octagon,
     bronze,
+    ochre,
+    offset = 0,
     detail = true,
   } = spec
   const sides = octagon ? 8 : 4
   const lip = Math.min(0.27, lift * 0.24)
-  const base = bronze ? '#574239' : tile
-  const edge = bronze ? '#987049' : '#74828b'
+  const base = ochre ? '#ac5e24' : bronze ? '#574239' : tile
+  const edge = ochre ? '#c88034' : bronze ? '#5c5348' : '#74828b'
   const n = detail ? 8 : 4
   const steps = detail ? 3 : 2
   for (let side = 0; side < sides; side++) {
@@ -111,6 +125,7 @@ export function eaves({ b, lamp }: Work, spec: Roof) {
     const surface = (u: number, t: number): XYZ => {
       const loc = along(along(a, c, u), along(p, q, u), t)
       const k = Math.abs(u * 2 - 1)
+      loc[0] += offset
       loc[1] = y + rise * t * (0.32 + 0.68 * t) + lift * k ** 3 * (1 - t) ** 1.55
       return loc
     }
@@ -130,13 +145,31 @@ export function eaves({ b, lamp }: Work, spec: Roof) {
         raised(surface(u, 0.58), -rise * 0.55),
         dark,
       )
-      const color = lit(base, tint * (j % 2 ? 1 : 0.94))
+      // Photo glazed tiles sit on the temple atlas; keep the original colour fallback.
+      const roof = loop?.temple
+      const tileUv = atlas.tr
+      // A pale multiplier lets the glazed-tile photo read, instead of the
+      // old slate tint turning every pavilion roof into a flat dark wash.
+      const enamel = roof ? (ochre ? lit('#ff9c36', 5.68) : bronze ? '#b7b1a4' : '#f3efe6') : base
+      const color = lit(enamel, tint * (j % 2 ? 1 : 0.94))
       for (let k = 0; k < steps; k++) {
         const t = k / steps,
           s = (k + 1) / steps
         const a0 = surface(u, t),
           a1 = surface(u, s)
-        b.quad(a0, surface(v, t), surface(v, s), a1, color, undefined, 0, 0, 1, 1, lit(color, 1.13))
+        b.quad(
+          a0,
+          surface(v, t),
+          surface(v, s),
+          a1,
+          color,
+          roof,
+          tileUv[0],
+          tileUv[1],
+          tileUv[2],
+          tileUv[3],
+          lit(color, 1.13),
+        )
         if (!j) {
           b.beam(raised(a0, lip * 0.42), raised(a1, lip * 0.42), lip * 1.16, edge)
         } else if (detail) {
@@ -161,9 +194,14 @@ export function eaves({ b, lamp }: Work, spec: Roof) {
     }
   }
   if (!octagon && !high) {
-    b.box([0, y + rise, 0], 2 * neck + 0.28, 0.27, 0.25, edge)
+    b.box([offset, y + rise, 0], 2 * neck + 0.28, 0.27, 0.25, edge)
     for (const i of [-1, 1])
-      b.beam([neck * i, y + rise, 0], [(neck + 0.24) * i, y + rise + 0.48, 0], 0.2, tile)
+      b.beam(
+        [offset + neck * i, y + rise, 0],
+        [offset + (neck + 0.24) * i, y + rise + 0.48, 0],
+        0.2,
+        ochre ? gold : tile,
+      )
   }
 }
 
@@ -181,6 +219,8 @@ const names = [
   '岳王庙',
   '忠烈祠',
   '大雄宝殿',
+  '钱王祠',
+  '郭庄',
 ] as const
 
 // Chinese inscriptions are part of the architecture. One small atlas serves all sites.
@@ -192,14 +232,14 @@ export function signAtlas() {
     ctx.textBaseline = 'middle'
     for (const [i, name] of names.entries()) {
       const y = i * 128
-      const pale = name === '曲院风荷'
+      const pale = name === '曲院风荷' || name === '钱王祠' || name === '郭庄'
       ctx.fillStyle = pale ? '#edead7' : '#20211e'
       ctx.fillRect(0, y, 512, 128)
       ctx.fillStyle = ctx.strokeStyle = pale ? '#162730' : '#fedb83'
       ctx.lineWidth = 4
       ctx.strokeRect(7, y + 8, 498, 112)
       ctx.font = 'bold 89px STKaiti, KaiTi, serif'
-      ctx.fillText(name, 256, y + 68, 470)
+      ctx.fillText(name === '岳王庙' ? '廟王岳' : name, 256, y + 68, 470)
     }
   })
   return solid(texture)

@@ -10,6 +10,9 @@ const data = (mime, name) => `data:${mime};base64,${read(`dist/${name}`).toStrin
 // also embeds the font URLs so export does not depend on hashed file names.
 const { output } = await build({
   logLevel: 'warn',
+  // Offline builds already carry the original sheets. Downsample them
+  // locally rather than embedding a second set of data URLs for phones.
+  define: { 'import.meta.env.APEX_PORTABLE': 'true' },
   build: {
     write: false,
     assetsInlineLimit: Number.MAX_SAFE_INTEGER,

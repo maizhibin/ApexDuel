@@ -8,7 +8,7 @@ Chase view draws distant opponents. Cockpit view adds a rear-view mirror. In rai
 
 - Nearby cars, the car the camera follows and garage previews use the original models. For distant bodywork, the renderer selects a smaller triangle index buffer based on projected size. Paint, normals, textures and race numbers stay intact. Each split-screen view tracks its own switching distance to avoid flicker when the gap between cars fluctuates.
 - In mirrors and wet-road reflections, the renderer can batch untextured trim and use simpler wheels for rivals more than 8 m away. All four wheels still follow the actual steering angles and the separate front and rear rotation speeds. When a replay follows an AI driver, the selected car becomes the camera's reference.
-- Both detail levels warm up before the start. This avoids uploading full models of distant cars on the first switch to cockpit view. A single-car time trial skips the second set of geometry when building models. GT and prototype cockpit shadows update when the light direction, steering wheel, wiper or layout changes. The Formula car keeps dynamic shadows for its exposed front wheels.
+- Both detail levels warm up before the start. This avoids uploading full models of distant cars on the first switch to cockpit view. Single-car time trials generally skip the second set of geometry. West Lake uses simpler shadow casters on touch devices while retaining the full visible car. GT and prototype cockpit shadows update when the light direction, steering wheel, wiper or layout changes. The Formula car keeps dynamic shadows for its exposed front wheels.
 
 ## Comparing builds on the same machine
 
@@ -44,3 +44,25 @@ FRAMES=240 node scripts/render-benchmark.mjs solo duel
 By default, the script starts a local Vite development server and shuts it down after the test. Set `BENCH_URL` to an existing development server for this project to compare two branches with the same script. The script fixes car positions, views and frame sequences. Alternate build order between runs and close other graphics-intensive applications.
 
 The first-switch regression test in [expansion.spec.ts](../../tests/expansion.spec.ts) counts graphics buffer and shader program creation with idle callbacks disabled. It covers split-screen in clear weather and a full grid in rain.
+
+## West Lake on touch screens
+
+[West Lake](WEST-LAKE-ART.md) has denser trees and more individually modeled buildings. The renderer computes world transforms for static streets, facades, landmarks and shores at load time. Traffic, signals and pedestrians keep updating. Both players share the tree models and only the nearby instances update. Each driver has a local shadow map that refreshes after 28 m of travel or a change to the sun direction or textures.
+
+On touch screens, West Lake caps the effective pixel ratio at 1.56 and the drawing buffer at about 1.12 million pixels. This test compares the settings each build selects for the same screen. The old buffer was 1688 × 780 and the new buffer is 1316 × 608.
+
+| Baseline → current | Draws per frame | Triangles per frame | Median ms | P95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| WebKit 27.2 | 291.6 → 293.5 | 350,642 → 281,559 | 3.87 → 3.93 | 5.27 → 5.50 |
+| Chrome 159 | 291.7 → 293.5 | 350,643 → 281,561 | 3.97 → 4.00 | 5.36 → 5.34 |
+
+Playwright simulated an 844 × 390 touch viewport at a device scale factor of 3 on an Apple M1 Max. The [original Beishan section](https://github.com/maizhibin/ApexDuel/commit/1e18aa6c5ac4409e4e920525bb737bf789698c2a) is the baseline. Each browser ran the old, new, new and old builds in that order. Each run covered the same 15 scenes along Beishan Street, Yan’an Road, Nanshan Road and Yanggong Causeway, including rain, night, split screen and reverse. With normal traffic, the cars travel 0.6 m per frame. Each scene has 24 warm-up frames and 120 samples. Each frame runs two physics ticks, renders and reads back one pixel synchronously. The table averages the per-scene statistics across both runs of each build. The timing columns average the per-scene medians and 95th percentiles. This excludes initial loading and screen composition. Phone frame rates and thermal behavior require device testing.
+
+Run the [West Lake benchmark](../../scripts/lake-benchmark.mjs) using an installed Playwright WebKit or Chromium browser. Set `WEBKIT_EXECUTABLE_PATH` or `PLAYWRIGHT_EXECUTABLE_PATH` to select an executable. Use `BENCH_URL` to target a different revision's Vite development server. The default starts a temporary server for the current revision.
+
+```sh
+node scripts/lake-benchmark.mjs webkit
+node scripts/lake-benchmark.mjs chromium
+```
+
+[Scene tests](../../tests/lake-scene.test.ts) check texture sizes, tree placement and shadow caching. The [free drive test](../../tests/city.spec.ts) disables idle callbacks and counts new graphics buffers and shader programs on the first change from the cockpit to a scenic stop.

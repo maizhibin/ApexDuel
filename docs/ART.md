@@ -8,7 +8,7 @@
 
 驾驶舱的方向盘、手套、仪表、挡风玻璃、立柱和防滚架是独立的近景几何体。前方视野由赛车上的驾驶位相机提供。每辆使用车内视角的赛车还有一台朝后的相机，后视镜从同一场比赛的三维场景取景，最高每秒更新 30 次。每块屏幕分别控制自己的相机和仪表。
 
-两张远景纹理使用内置 image_gen 生成，转换为 WebP 后放在项目内。游戏运行时不调用生成服务。
+远景、树木图集和西湖环线贴图使用内置 image_gen 生成，转换为 WebP 后放在项目内。游戏运行时不调用生成服务。
 
 选赛道和选车页使用的场景插画、车辆缩略图及生成提示见[选赛道与选车美术](SELECTION-ART.md)。
 
@@ -38,3 +38,34 @@ Asset type: game texture atlas of exactly four separate isolated realistic trees
 - [西湖与雷峰塔](https://www.pexels.com/photo/view-of-the-west-lake-and-the-leifeng-pagoda-in-hangzhou-china-20700881/) · miyou_ 77 · [WebP](../src/art/west-lake.webp)
 - [湖畔街道与秋树](https://www.pexels.com/photo/view-of-autumnal-trees-and-a-crowded-street-near-the-west-lake-in-hangzhou-china-20700876/) · miyou_ 77 · [WebP](../src/art/west-lake-autumn.webp)
 - [西湖和群山](https://www.pexels.com/photo/scenic-view-of-hangzhou-s-west-lake-and-mountains-29126482/) · Ninh Tien Dat · [WebP](../src/art/west-lake-pavilion.webp)
+
+## 西湖环线贴图
+
+[环线场景说明](WEST-LAKE-ART.md)列出了实景参考和游戏截图。下列 20 张原图与[原有的 6 张北山街贴图](../src/art/beishan)共用[贴图加载器](../src/render/west-lake-loop.ts)。本轮新增的窗格、店面、植物、博物馆和院校材质附有[生成提示词](en/WEST-LAKE-ART.md#texture-prompts)。
+
+触屏网页只下载[缩小版贴图](../src/art/lake-touch)。修改原图后，安装 `cwebp` 并在仓库根目录运行 `node --experimental-strip-types scripts/lake-mobile.mjs` 即可重新生成。日常构建直接使用仓库内的文件。单文件离线版只嵌入一套原图，触屏设备在本地缩小。
+
+街道和绿化参考还有 Yifan Lai 的[南山路秋景](https://www.pexels.com/photo/autumn-scene-on-nanshan-road-with-traffic-signs-35167345/)、Bruna Santos 的[湖岸步道](https://www.pexels.com/photo/people-strolling-along-west-lake-in-hangzhou-34968204/)和 Klien S 的[湖畔垂柳](https://www.pexels.com/photo/serene-willow-leaves-reflecting-on-hangzhou-water-36325386/)。
+
+| 原图 | 像素 | 用途 |
+| --- | --- | --- |
+| [ground.webp](../src/art/west-lake/ground.webp) | 1024 × 1024 | 青砖步道与草坪 |
+| [asphalt.webp](../src/art/west-lake/asphalt.webp) | 1024 × 1024 | 深灰沥青骨料 |
+| [masonry.webp](../src/art/west-lake/masonry.webp) | 1024 × 1024 | 青砖、灰泥、小青瓦、漆板 |
+| [shore.webp](../src/art/west-lake/shore.webp) | 1024 × 1024 | 岸边条石、树皮、绿篱与湿苔 |
+| [bark.webp](../src/art/west-lake/bark.webp) | 1024 × 1024 | 悬铃木树皮 |
+| [causeway.webp](../src/art/west-lake/causeway.webp) | 1024 × 1024 | 碎石、石板、芦苇与落叶 |
+| [temple.webp](../src/art/west-lake/temple.webp) | 1024 × 1024 | 朱漆、琉璃瓦、雕花石与铜饰 |
+| [facades.webp](../src/art/west-lake/facades.webp) | 1024 × 1024 | 花窗、木门与橱窗 |
+| [lily-pads.webp](../src/art/west-lake/lily-pads.webp) | 1024 × 1024 | 成片荷叶 |
+| [trees.webp](../src/art/west-lake/trees.webp) | 1280 × 720 | 柳树、香樟、悬铃木与桃树 |
+| [weeping-willow.webp](../src/art/west-lake/weeping-willow.webp) | 1024 × 1024 | 垂柳枝叶 |
+| [plane-spray.webp](../src/art/west-lake/plane-spray.webp) | 941 × 941 | 分叉处的悬铃木叶簇 |
+| [lawn-tuft.webp](../src/art/west-lake/lawn-tuft.webp) | 974 × 452 | 长桥、雷峰和杨公堤近岸草丛 |
+| [hills.webp](../src/art/west-lake/hills.webp) | 1280 × 720 | 远山轮廓内的林地纹理 |
+| [bays.webp](../src/art/west-lake/bays.webp) | 1254 × 1254 | 沿街窗格 |
+| [shopfronts.webp](../src/art/west-lake/shopfronts.webp) | 1254 × 1254 | 街铺室内 |
+| [verge.webp](../src/art/west-lake/verge.webp) | 896 × 896 | 矮篱与地被 |
+| [expo.webp](../src/art/west-lake/expo.webp) | 1254 × 1254 | 西博会博物馆饰面 |
+| [garden.webp](../src/art/west-lake/garden.webp) | 896 × 896 | 庭园植物 |
+| [frontage.webp](../src/art/west-lake/frontage.webp) | 1024 × 1024 | 剧院与美院外墙 |

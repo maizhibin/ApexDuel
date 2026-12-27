@@ -1,6 +1,7 @@
 import type { Material } from 'three'
 import { type Batch, lit, type Paint, seeded, type XYZ } from './graphics.ts'
 import { along, tau, type Work } from './west-lake-architecture.ts'
+import type { Loop } from './west-lake-loop.ts'
 
 // The same tree atlas as the lakefront avenues. Crossed crowns stay readable
 // when seen from the opposite bank, where a single plane would disappear.
@@ -9,11 +10,29 @@ const canopy = [
   [840, 1432],
   [1447, 1758],
 ]
+// Photo atlas columns: willow, camphor, plane, peach. v bounds follow the keyed silhouette.
+export const photoCanopy = [
+  [11 / 1280, 321 / 1280],
+  [339 / 1280, 629 / 1280],
+  [659 / 1280, 941 / 1280],
+  [959 / 1280, 1269 / 1280],
+]
+export const photoV = [1 - 554 / 720, 1 - 114 / 720] as const
 
-export function gardenTree({ b, leaves }: Work, x: number, z: number, h: number) {
+export function gardenTree({ b, leaves, loop }: Work, x: number, z: number, h: number) {
   if (!leaves) return
   const shrub = h < 4
-  const type = shrub ? 1 : Math.cos(x + z) > 0.34 ? 0 : 1
+  const type = loop
+    ? shrub
+      ? 1
+      : Math.cos(x + z) > 0.34
+        ? 2
+        : 1
+    : shrub
+      ? 1
+      : Math.cos(x + z) > 0.34
+        ? 0
+        : 1
   const shade = lit(shrub ? '#adc980' : '#b7d3a6', 0.87 + Math.cos(x * 13 + z) * 0.14)
   grove(
     b,
@@ -25,6 +44,7 @@ export function gardenTree({ b, leaves }: Work, x: number, z: number, h: number)
     type,
     shade,
     shrub ? 0.23 : 0.014,
+    loop,
   )
 }
 function grove(
@@ -37,8 +57,15 @@ function grove(
   type: number,
   color: Paint,
   crop = 0.014,
+  loop?: Loop,
+  full = false,
 ) {
-  const [left, right] = canopy[type]
+  const photo = Boolean(loop) && !full
+  const [left, right] = photo ? photoCanopy[Math.min(type, 3)] : canopy[Math.min(type, 2)]
+  const u0 = full ? 0.06 : photo ? left : left / 1774
+  const u1 = full ? 0.94 : photo ? right : right / 1774
+  const v0 = full ? 0.02 : photo ? photoV[0] + crop * (photoV[1] - photoV[0]) : crop
+  const v1 = full ? 0.98 : photo ? photoV[1] : 1
   const low = lit(color, 0.51)
   for (let i = 0; i < 2; i++) {
     const a = angle + (i * Math.PI) / 2,
@@ -51,10 +78,10 @@ function grove(
       [x - dx, y + h, z - dz],
       low,
       leaves,
-      left / 1774,
-      crop,
-      right / 1774,
-      1,
+      u0,
+      v0,
+      u1,
+      v1,
       color,
     )
   }
@@ -98,14 +125,28 @@ export function willow(
   peach = false,
   near = true,
   leaves?: Material,
+  loop?: Loop,
 ) {
   const random = seeded(seed)
   const h = scale * (peach ? 4.15 : 6.34)
   const root: XYZ = [x, y - 0.1, z]
   const fork: XYZ = [x + 0.44 * scale, y + 0.36 * h, z - 0.31 * scale]
   const trunk = '#68513e'
-  if (leaves && !near) {
-    grove(b, leaves, root, h * 1.24, 3.54 * scale, random() * tau, 1, peach ? '#ffcea5' : '#bbd599')
+  const spray = loop && !peach ? loop.willow : leaves
+  if (spray && !near) {
+    grove(
+      b,
+      spray,
+      root,
+      h * 1.24,
+      3.54 * scale,
+      random() * tau,
+      peach ? 3 : 1,
+      peach ? '#ffcea5' : '#bbd599',
+      0.014,
+      peach ? loop : undefined,
+      Boolean(loop && !peach),
+    )
     return
   }
   b.beam(root, fork, 0.41 * scale, trunk)
@@ -125,9 +166,37 @@ export function willow(
     ]
     b.beam(fork, head, 0.19 * scale, trunk)
     const size = scale * (1.47 + random() * 0.54)
-    if (leaves) {
+    if (spray) {
       const base: XYZ = [head[0], head[1] - h * 0.23, head[2]]
-      grove(b, leaves, base, h * 0.5, size * 1.37, angle, 1, peach ? '#ffafa4' : '#beda87', 0.224)
+      grove(
+        b,
+        spray,
+        base,
+        h * 0.5,
+        size * 1.37,
+        angle,
+        peach ? 3 : 1,
+        peach ? '#ffafa4' : '#beda87',
+        0.224,
+        peach ? loop : undefined,
+        Boolean(loop && !peach),
+      )
+      if (loop && !peach) {
+        // Photo willow spray hangs from the crown, matching the lakeside walks.
+        b.quad(
+          [head[0] - size * 1.1, head[1] - h * 0.72, head[2]],
+          [head[0] + size * 1.1, head[1] - h * 0.72, head[2]],
+          [head[0] + size * 1.1, head[1] + h * 0.08, head[2]],
+          [head[0] - size * 1.1, head[1] + h * 0.08, head[2]],
+          '#9bb56a',
+          loop.willow,
+          0.06,
+          0.02,
+          0.94,
+          0.98,
+          '#d5e3a8',
+        )
+      }
       if (peach) {
         for (let j = 0; j < 12; j++) {
           const a = j * 2.4
@@ -147,7 +216,8 @@ export function willow(
     } else {
       crown(b, head, size, h * 0.26, i === 1 ? (peach ? '#ffd4c9' : '#638643') : color)
     }
-    if (peach) continue
+    // The photographed weeping sprays already include the hanging twigs.
+    if (peach || loop) continue
     for (let j = 0; j < 6; j++) {
       const a = angle - 1.54 + 0.6 * j
       const pt = (radius: number, height: number, w: number): XYZ => [
@@ -164,17 +234,19 @@ export function willow(
       b.quad(left, right, low, low, tint, undefined, 0, 0, 1, 1, '#547c36')
     }
   }
-  if (leaves)
+  if (spray)
     grove(
       b,
-      leaves,
+      spray,
       [x, y + h * 0.65, z],
       h * 0.64,
       scale * 2.76,
       phase,
-      1,
+      peach ? 3 : 1,
       peach ? '#fbb6aa' : '#d2df95',
       0.25,
+      peach ? loop : undefined,
+      Boolean(loop && !peach),
     )
   else crown(b, [x, y + h, z], scale * 1.91, h * 0.26, peach ? '#fbc1bf' : '#87a94e')
 }
@@ -186,13 +258,16 @@ export function hill(
   plateau: number,
   seed: number,
   leaves?: Material,
+  loop?: Loop,
 ) {
   const random = seeded(seed)
   const n = 29
   const stone = ['#986f56', '#a37b5f', '#8e6957']
   const trees = ['#315a3e', '#567442', '#385b35', '#426744', '#637d42', '#467157']
   const baoshi = height > 50
-  const shades = ['#a9c684', '#a3cc9c', '#a2cdb5', '#dae5b4', '#c5d495', '#b9d897']
+  const shades = loop
+    ? ['#739456', '#6f9055', '#719169', '#93a75f', '#6f9864', '#819963']
+    : ['#a9c684', '#a3cc9c', '#a2cdb5', '#dae5b4', '#c5d495', '#b9d897']
   const ring = (t: number): XYZ[] =>
     Array.from({ length: n }, (_, i) => {
       const angle = (tau * i) / n
@@ -228,7 +303,7 @@ export function hill(
           const root = along(next[i], next[j], k / 7)
           root[1] = -0.46
           const h = 3.04 + 1.25 * Math.cos(i * 13 + k * 5)
-          grove(b, leaves, root, h, h * 0.92, i + k, 1, '#a8c379', 0.285)
+          grove(b, leaves, root, h, h * 0.92, i + k, 1, '#a8c379', 0.285, loop)
         }
       }
       const count = 1 + Math.floor((leaves ? 5.6 : 3.5) * t)
@@ -249,8 +324,20 @@ export function hill(
           const color = lit(shades[Math.floor(random() * shades.length)], 0.82 + random() * 0.33)
           const a = tau * random()
           p[1] -= 0.76
-          grove(b, leaves, p, h, h * (type === 1 ? 0.39 : 0.25), a, type, color)
-          if (t > 0.48) grove(b, leaves, p, h * 0.57, h * 0.34, a + 0.79, 1, lit(color, 0.67), 0.29)
+          grove(
+            b,
+            leaves,
+            p,
+            h,
+            h * (type === 1 ? 0.39 : 0.25),
+            a,
+            loop ? (type === 0 ? 2 : 1) : type,
+            color,
+            0.014,
+            loop,
+          )
+          if (t > 0.48)
+            grove(b, leaves, p, h * 0.57, h * 0.34, a + 0.79, 1, lit(color, 0.67), 0.29, loop)
           continue
         }
         const size = 3.65 + 3.6 * random()

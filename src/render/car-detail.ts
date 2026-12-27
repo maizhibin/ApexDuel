@@ -142,6 +142,9 @@ export function farCar(squaredDistance: number, focalLength: number, wasFar: boo
   return squaredDistance > (range * (wasFar ? 0.9 : 1.04)) ** 2
 }
 
+// The directional light also sees this layer. Main, mirror and garage
+// cameras stay on layer zero, preserving the full near-car paint and rims.
+export const casterLayer = 1
 export function raceDetail(model: Pick<Visual, 'frame' | 'wheels'>) {
   const full: THREE.Object3D[] = []
   const low: THREE.Mesh[] = []
@@ -213,12 +216,35 @@ export function raceDetail(model: Pick<Visual, 'frame' | 'wheels'>) {
     low.push(mesh)
     wheel.add(mesh)
   }
+  const casters = full.filter((part) => part.castShadow)
+  const silhouettes: THREE.Mesh[] = []
   let active = false
-  return function show(compact: boolean) {
-    if (active === compact) return
+  let shadow = false
+  return function show(compact: boolean, lightweightShadow = false) {
+    const proxy = lightweightShadow && !compact
+    if (active === compact && shadow === proxy) return
     active = compact
+    if (proxy && !silhouettes.length) {
+      // Reuse the already reduced indices for the depth pass. Attaching the
+      // proxy to its source also follows its paint-panel transform exactly.
+      for (const part of reduced)
+        if (part.mesh.castShadow) {
+          const caster = new THREE.Mesh(part.compact, part.mesh.material)
+          caster.castShadow = true
+          caster.layers.set(casterLayer)
+          part.mesh.add(caster)
+          casters.push(part.mesh)
+          silhouettes.push(caster)
+        }
+    }
+    if (shadow !== proxy) {
+      for (const part of casters) part.castShadow = !proxy
+      for (const caster of silhouettes) caster.visible = proxy
+      for (const mesh of low) mesh.layers.set(proxy ? casterLayer : 0)
+    }
+    shadow = proxy
     for (const part of reduced) part.mesh.geometry = compact ? part.compact : part.original
     for (const mesh of full) mesh.visible = !compact
-    for (const mesh of low) mesh.visible = compact
+    for (const mesh of low) mesh.visible = compact || proxy
   }
 }

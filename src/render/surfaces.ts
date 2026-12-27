@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { auroraShader } from './aurora.ts'
 import { lakeAir } from './beishan-sky.ts'
 import { paintTexture, seeded, solid, tile } from './graphics.ts'
+import { cityPaint } from './lake-asphalt.ts'
 
 function noiseTexture(ground = false, polar = false) {
   const rand = seeded(ground ? 85 : 21)
@@ -94,21 +95,7 @@ function roadSurface(city: boolean) {
         ctx.fillStyle = '#11151d5a'
         ctx.fillRect(x, rand() * 2048, rand() * 2 + 0.3, rand() * 4)
       }
-      if (city) {
-        // 31.2 metres repeat exactly four dashed lanes' marking periods.
-        ctx.fillStyle = '#e3e0d5'
-        for (const x of [28, 986]) ctx.fillRect(x, 0, 10, 2048)
-        for (const x of [258, 755]) for (let y = 0; y < 2048; y += 512) ctx.fillRect(x, y, 11, 184)
-        ctx.fillStyle = '#f9bf3b'
-        for (const x of [498, 516]) ctx.fillRect(x, 0, 10, 2048)
-        for (let y = 30; y < 2048; y += 256)
-          for (const x of [475, 537]) {
-            ctx.fillStyle = '#353538'
-            ctx.fillRect(x, y, 9, 13)
-            ctx.fillStyle = '#ffe9a6'
-            ctx.fillRect(x + 1, y + 2, 7, 7)
-          }
-      }
+      if (city) cityPaint(ctx)
       const image = ctx.getImageData(0, 0, 1024, 2048)
       const data = image.data
       for (let i = 0; i < data.length; i += 4) {
@@ -257,6 +244,7 @@ export function makeSky(panorama: THREE.Texture) {
         lowland: { value: 0 },
         lakeSide: { value: 0 },
         ridge: { value: null as THREE.Texture | null },
+        lakePhoto: { value: null as THREE.Texture | null },
         canyon: { value: 0 },
         fjord: { value: 0 },
         polarNoise: { value: null as THREE.Texture | null },

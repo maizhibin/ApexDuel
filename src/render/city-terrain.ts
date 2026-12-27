@@ -7,6 +7,7 @@ import { lakeAir, lakeHorizon } from './beishan-sky.ts'
 import { lightDirection } from './daylight.ts'
 import { batch, seeded, solid, type XYZ } from './graphics.ts'
 import type { Surfaces } from './surfaces.ts'
+import type { Loop } from './west-lake-loop.ts'
 
 // Fill the land around the actual lake polygons. Each island is dry geometry,
 // so a camera can look across the water from either shore without a stencil.
@@ -41,22 +42,24 @@ export function shorelineGeometry() {
   return new THREE.ShapeGeometry([land, ...islands])
 }
 
-function shoreline(parent: THREE.Group, mat: Surfaces) {
+function shoreline(parent: THREE.Group, mat: Surfaces, loop: Loop) {
   const bank = batch(mat.base)
+  mat.grass.map = loop.lawn.map
   for (const { outer, holes } of hangzhouWater) {
     for (const ring of [outer, ...holes]) {
       let p = ring.at(-1) as Point
       for (const q of ring) {
+        const span = Math.hypot(q.x - p.x, q.z - p.z)
         bank.quad(
           [p.x, -1.64, p.z],
           [q.x, -1.64, q.z],
           [q.x, -0.06, q.z],
           [p.x, -0.06, p.z],
           '#454e43',
-          undefined,
+          loop.bank,
           0,
           0,
-          1,
+          Math.max(1, span / 2.4),
           1,
           '#8d9076',
         )
@@ -70,8 +73,10 @@ function shoreline(parent: THREE.Group, mat: Surfaces) {
   const uv = shape.getAttribute('uv')
   const colors = new THREE.BufferAttribute(new Float32Array(uv.count * 3), 3)
   for (let i = 0; i < uv.count; i++) {
-    uv.setXY(i, uv.getX(i) / 17, uv.getY(i) / 17)
-    colors.setXYZ(i, 0.69, 0.72, 0.94)
+    // Keep the photographed lawn at a legible scale at Changqiao.
+    uv.setXY(i, uv.getX(i) / 52, uv.getY(i) / 52)
+    const patch = 0.82 + 0.26 * Math.sin(uv.getX(i) * 0.17 + uv.getY(i) * 0.11)
+    colors.setXYZ(i, 0.84 * patch, 0.94 * patch, 0.68 * patch)
   }
   shape.setAttribute('color', colors)
   parent.add(new THREE.Mesh(shape, mat.grass))
@@ -98,7 +103,7 @@ function ridges(parent: THREE.Group, mat: Surfaces) {
       if (Math.max(pt[1], a[1], d[1], v[1]) < 0) continue
       const north = (a[1] + v[1] - pt[1] - d[1]) / 105
       const gain = Math.max(0.15, Math.min(0.76, 0.47 + 0.24 * north + 0.11 * random()))
-      const color = new THREE.Color(0.45 * gain, 0.9 * gain, 1.65 * gain)
+      const color = new THREE.Color(0.34 * gain, 0.62 * gain, 0.38 * gain)
       b.quad(a, v, pt, d, color, undefined, 0, 0, 2.75, 2.75)
     }
     previous = row
@@ -108,8 +113,8 @@ function ridges(parent: THREE.Group, mat: Surfaces) {
 
 // A shallow jade base, wind ripples, an angle-dependent sky reflection and
 // a narrow sun path. The same day and rain state also drives the wet roads.
-export function cityTerrain(parent: THREE.Group, mat: Surfaces) {
-  shoreline(parent, mat)
+export function cityTerrain(parent: THREE.Group, mat: Surfaces, loop: Loop) {
+  shoreline(parent, mat, loop)
   ridges(parent, mat)
   const time = { value: 0 },
     sky = { value: new THREE.Vector3() },
@@ -122,6 +127,7 @@ export function cityTerrain(parent: THREE.Group, mat: Surfaces) {
       lakeSun: sun,
       lakeSide: { value: parent.rotation.y === 0 ? 1 : -1 },
       ridge: { value: lakeHorizon() },
+      lakePhoto: { value: loop.hills.map },
     })
     shader.vertexShader =
       'varying vec3 lakePosition;\n' +

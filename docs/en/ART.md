@@ -8,7 +8,7 @@ Paint, glass and metal reflect the track environment. The garage uses a separate
 
 The steering wheel, gloves, instruments, windshield, pillars and roll cage are separate pieces of foreground geometry. A camera at the driver's seat provides the forward view. Each car in cockpit view also has a rear-facing camera that renders the same 3D race scene for the mirror up to 30 times per second. Each player controls their own cameras and instruments in split-screen mode.
 
-Two scenery textures were generated with the built-in `image_gen` tool, converted to WebP and bundled with the game. The game makes no calls to the generation service at runtime.
+The distant panorama, tree atlas and West Lake loop textures were generated with the built-in `image_gen` tool, converted to WebP and bundled with the game. The game makes no calls to the generation service at runtime.
 
 See [Track and car selection art](SELECTION-ART.md) for the menu illustrations, car thumbnails and original prompts.
 
@@ -38,3 +38,34 @@ The city picker and the map gallery use the following real photographs under the
 - [West Lake and Leifeng Pagoda](https://www.pexels.com/photo/view-of-the-west-lake-and-the-leifeng-pagoda-in-hangzhou-china-20700881/) · miyou_ 77 · [WebP](../../src/art/west-lake.webp)
 - [Autumn trees along a lakeside street](https://www.pexels.com/photo/view-of-autumnal-trees-and-a-crowded-street-near-the-west-lake-in-hangzhou-china-20700876/) · miyou_ 77 · [WebP](../../src/art/west-lake-autumn.webp)
 - [West Lake and the surrounding mountains](https://www.pexels.com/photo/scenic-view-of-hangzhou-s-west-lake-and-mountains-29126482/) · Ninh Tien Dat · [WebP](../../src/art/west-lake-pavilion.webp)
+
+## West Lake loop textures
+
+The [scenery guide](WEST-LAKE-ART.md) pairs the modeled streets with location references and in-game views. The twenty original sheets below share the [loader](../../src/render/west-lake-loop.ts) with [six Beishan sheets](../../src/art/beishan). For the generated window, shop, garden, museum and campus sheets, see [texture prompts](WEST-LAKE-ART.md#texture-prompts).
+
+The touch version loads the [smaller variants](../../src/art/lake-touch) in place of the originals. To regenerate them after editing a source, install `cwebp` and run `node --experimental-strip-types scripts/lake-mobile.mjs` from the repository root. The regular build uses the checked-in files. The standalone HTML includes a single set of originals, which it scales locally on touch devices.
+
+Street and planting references include [Nanshan Road by Yifan Lai](https://www.pexels.com/photo/autumn-scene-on-nanshan-road-with-traffic-signs-35167345/), [the lakeside walk by Bruna Santos](https://www.pexels.com/photo/people-strolling-along-west-lake-in-hangzhou-34968204/) and [willows above the water by Klien S](https://www.pexels.com/photo/serene-willow-leaves-reflecting-on-hangzhou-water-36325386/).
+
+| Source | Pixels | Use |
+| --- | --- | --- |
+| [ground.webp](../../src/art/west-lake/ground.webp) | 1024 × 1024 | Pavers and lawn |
+| [asphalt.webp](../../src/art/west-lake/asphalt.webp) | 1024 × 1024 | Dark asphalt aggregate |
+| [masonry.webp](../../src/art/west-lake/masonry.webp) | 1024 × 1024 | Brick, plaster, clay tiles and lacquer |
+| [shore.webp](../../src/art/west-lake/shore.webp) | 1024 × 1024 | Embankment blocks, bark, hedges and moss |
+| [bark.webp](../../src/art/west-lake/bark.webp) | 1024 × 1024 | Plane tree bark |
+| [causeway.webp](../../src/art/west-lake/causeway.webp) | 1024 × 1024 | Gravel, deck slabs, reeds and leaf litter |
+| [temple.webp](../../src/art/west-lake/temple.webp) | 1024 × 1024 | Vermilion lacquer, glazed tiles, carved stone and brass |
+| [facades.webp](../../src/art/west-lake/facades.webp) | 1024 × 1024 | Garden windows, doors and storefronts |
+| [lily-pads.webp](../../src/art/west-lake/lily-pads.webp) | 1024 × 1024 | Lotus beds |
+| [trees.webp](../../src/art/west-lake/trees.webp) | 1280 × 720 | Willow, camphor, plane and peach |
+| [weeping-willow.webp](../../src/art/west-lake/weeping-willow.webp) | 1024 × 1024 | Willow fronds |
+| [plane-spray.webp](../../src/art/west-lake/plane-spray.webp) | 941 × 941 | Plane sprays at forks |
+| [lawn-tuft.webp](../../src/art/west-lake/lawn-tuft.webp) | 974 × 452 | Tufts along the park paths and banks |
+| [hills.webp](../../src/art/west-lake/hills.webp) | 1280 × 720 | Forest texture within the elevation profile |
+| [bays.webp](../../src/art/west-lake/bays.webp) | 1254 × 1254 | Window bays |
+| [shopfronts.webp](../../src/art/west-lake/shopfronts.webp) | 1254 × 1254 | Shopfronts |
+| [verge.webp](../../src/art/west-lake/verge.webp) | 896 × 896 | Verges |
+| [expo.webp](../../src/art/west-lake/expo.webp) | 1254 × 1254 | Expo Museum details |
+| [garden.webp](../../src/art/west-lake/garden.webp) | 896 × 896 | Garden foliage |
+| [frontage.webp](../../src/art/west-lake/frontage.webp) | 1024 × 1024 | Theatre and campus facades |

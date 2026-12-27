@@ -8,7 +8,7 @@ import type { Controls, Race } from '../game/race.ts'
 import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
 import { cameraStabilizer } from './camera-stability.ts'
-import { farCar, raceDetail } from './car-detail.ts'
+import { casterLayer, farCar, raceDetail } from './car-detail.ts'
 import { carModel, type Visual } from './cars.ts'
 import { chaseCamera } from './chase-camera.ts'
 import { lookoutCamera } from './city-lookout.ts'
@@ -28,6 +28,7 @@ import { ringMarkers } from './ring-markers.ts'
 import { addRoad } from './road.ts'
 import { makeSky, reflections, sceneryTextures, surfaceMaterials } from './surfaces.ts'
 import { addVenue } from './venue.ts'
+import { lakeArtwork } from './west-lake-loop.ts'
 import { wetView } from './wet-view.ts'
 import { rollWheels, suspension, updateDiscs } from './wheels.ts'
 
@@ -36,17 +37,24 @@ function matches(visual: Finish | undefined, model: Model, tyre: Tyre, livery: L
   return visual?.model === model && visual.tyre === tyre && sameLivery(visual.livery, livery)
 }
 
-function world(circuit: Circuit, trees: THREE.Texture, changed: () => void) {
+function world(
+  circuit: Circuit,
+  trees: THREE.Texture,
+  changed: () => void,
+  compact: boolean,
+  cached?: ReturnType<typeof lakeArtwork>,
+) {
   const root = new THREE.Group()
   const mat = surfaceMaterials(circuit.theme === 'fjord', circuit.series === 'city')
   const city = circuit.series === 'city'
-  const updateRoad = city ? cityWorld(root, circuit, mat, trees, changed) : addRoad(root, circuit, mat)
+  const loop = city ? (cached ?? lakeArtwork(changed, compact)) : undefined
+  const updateRoad = loop ? cityWorld(root, circuit, mat, trees, loop) : addRoad(root, circuit, mat)
   const venue = city ? undefined : addVenue(root, circuit, mat, trees)
   if (!city) {
     ringMarkers(root, circuit)
     addLandmarks(root, circuit, mat)
   }
-  return { root, circuit, mat, guide: addGuide(root, circuit), updateRoad, venue }
+  return { root, circuit, mat, loop, guide: addGuide(root, circuit), updateRoad, venue }
 }
 
 export function makeView(
@@ -83,6 +91,7 @@ export function makeView(
   // Build only the course the player actually takes to the grid.
   let course: ReturnType<typeof world> | undefined
   const lighting = illumination(scene, panorama, light, ambient)
+  const touch = navigator.maxTouchPoints > 0 || window.matchMedia('(any-pointer: coarse)').matches
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const env = reflections(renderer, scene)
   scene.environment = env.texture
@@ -90,6 +99,7 @@ export function makeView(
   renderer.shadowMap.type = THREE.PCFShadowMap
   light.castShadow = true
   light.shadow.autoUpdate = false
+  light.shadow.camera.layers.enable(casterLayer)
   light.shadow.mapSize.set(1024, 1024)
   light.shadow.bias = -0.00025
   light.shadow.normalBias = 0.017
@@ -177,6 +187,7 @@ export function makeView(
   }
   const broadcast = new THREE.PerspectiveCamera(50, 1, 0.11, 515)
   function syncCars(race: Race) {
+    const useDetail = race.cars.length > 1 || !!course?.loop?.compact
     if (race.cars.length !== models.length) gridReady = false
     while (models.length > race.cars.length) {
       const last = models.pop()
@@ -190,7 +201,7 @@ export function makeView(
         kit: { tyre },
       } = car
       if (matches(models[id], model, tyre, car)) {
-        if (race.cars.length > 1) detail[id] ??= raceDetail(models[id])
+        if (useDetail) detail[id] ??= raceDetail(models[id])
         continue
       }
       if (models[id]) disposeGroup(models[id].group)
@@ -203,7 +214,7 @@ export function makeView(
       }
       scene.add(models[id].group)
       gridReady = false
-      detail[id] = race.cars.length > 1 ? raceDetail(models[id]) : undefined
+      detail[id] = useDetail ? raceDetail(models[id]) : undefined
     }
   }
   let w = 0,
@@ -211,7 +222,13 @@ export function makeView(
   function resize() {
     measured = undefined
     const rect = canvas.getBoundingClientRect()
-    const scale = Math.min(2, window.devicePixelRatio, Math.sqrt(3_800_000 / (rect.width * rect.height)))
+    const compact = course?.loop?.compact
+    const budget = compact ? 1_120_000 : 3_800_000
+    const scale = Math.min(
+      compact ? 1.56 : 2,
+      window.devicePixelRatio,
+      Math.sqrt(budget / (rect.width * rect.height)),
+    )
     const nextW = 2 * Math.round((rect.width * scale) / 2),
       nextH = Math.round(rect.height * scale)
     if (w !== nextW || h !== nextH) {
@@ -230,15 +247,16 @@ export function makeView(
     shot?: Shot,
   ) {
     if (course?.circuit !== race.circuit) {
+      const compact = !!course?.loop?.compact
+      const cached = race.circuit.series === 'city' ? course?.loop : undefined
       if (course) {
+        if (!cached) course.loop?.dispose()
         course.venue?.dispose()
-        disposeGroup(course.root)
+        disposeGroup(course.root, cached?.textures)
       }
-      const current = race.circuit
-      course = world(current, trees, () => {
-        if (course?.circuit === current) sceneryChanged()
-      })
-      lighting.bind(course.root, race.circuit, course.mat)
+      course = world(race.circuit, trees, sceneryChanged, touch, cached)
+      if (compact !== !!course.loop?.compact) resize()
+      lighting.bind(course.root, race.circuit, course.mat, course.loop)
       scene.add(course.root)
       prepared.fill(false)
       refresh = true
@@ -256,6 +274,16 @@ export function makeView(
     }
     if (!w || !h) return
     syncCars(race)
+    // Free drive skips the countdown. Also cover an immediate tap on
+    // Start before the idle callback had a chance to run on the grid.
+    if (
+      !shot &&
+      race.tour &&
+      race.phase === 'racing' &&
+      race.elapsed === 0 &&
+      race.cars.some((car) => car.id < race.humans && !prepared[car.id])
+    )
+      warm = true
     if (race.circuit.series === 'city') for (const model of models) lighting.avenue.car(model.group)
     const { night, dusk, rain, snow } = race.sky
     groundShadow.material.opacity = night ? 0.23 : (dusk ? 0.61 : 0.52) * (1 - 0.7 * (snow ? 1 : rain))
@@ -386,7 +414,9 @@ export function makeView(
       const mode = rear && selected !== 'chase' ? 'bumper' : selected
       const seat = mode === 'cockpit' ? interiors[i] : undefined
       const driver = race.cars[id]
+      const lightCity = !!course.loop?.compact && !shot?.photo
       const focus = models[id].group
+      if (course.loop) lighting.avenue.capture(renderer, race.sky, focus.position, i)
       renderer.setViewport(i * pane, 0, pane, h)
       const cabin = interiors[i]
       if (!prepared[i] && cabin && (warm || race.phase === 'countdown')) {
@@ -403,6 +433,7 @@ export function makeView(
         }
         if (mode !== 'chase') {
           focus.visible = true
+          detail[id]?.(false, lightCity)
           rehearsal.aspect = 1
           rehearsal.fov = 58
           rehearsal.updateProjectionMatrix()
@@ -436,7 +467,10 @@ export function makeView(
       if (seat || race.sky.water > 0) {
         for (let j = 0; j < models.length; j++) {
           const other = models[j].group
-          detail[j]?.(j !== id && other.visible && focus.position.distanceToSquared(other.position) > 64)
+          detail[j]?.(
+            other.visible &&
+              (lightCity || (j !== id && focus.position.distanceToSquared(other.position) > 64)),
+          )
         }
       }
       seat?.reflect(renderer, scene, race.elapsed)
@@ -457,7 +491,7 @@ export function makeView(
             !shot && measured === race && !!(far[i] & (1 << j)),
           )
         if (small) next |= 1 << j
-        detail[j]?.(small)
+        detail[j]?.(small, lightCity && other.visible)
       }
       if (!shot) far[i] = next
       // Only the forward camera sees its driver's speed-dependent line.

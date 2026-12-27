@@ -1,9 +1,9 @@
-import type { Texture } from 'three'
 import type { Circuit } from '../game/circuit.ts'
 import { busStops } from '../game/city-data.ts'
 import { streetNetwork } from '../game/city-streets.ts'
 import { hangzhouNearest } from '../game/hangzhou.ts'
-import { paintTexture, seeded, solid } from './graphics.ts'
+import { seeded } from './graphics.ts'
+import type { Loop } from './west-lake-loop.ts'
 
 // Local chainage crosses the start line. All Hangzhou scenery is constructed
 // once in the forward frame, including when the whole map is rotated for reverse.
@@ -44,58 +44,4 @@ export function avenueTrees(c: Circuit) {
   return result
 }
 
-// Vite embeds these resources in the stand-alone build. The web build only
-// requests them on a visit to the lake. Keep drawing through a slow connection.
-const images = new Map<string, HTMLImageElement>()
-export function avenueMaterials(changed: () => void) {
-  let pending = 0
-  function load(url: URL, name: string, foliage = false) {
-    const map: Texture = paintTexture(32, 32, (ctx) => {
-      if (foliage) {
-        ctx.fillStyle = '#477a3c'
-        ctx.beginPath()
-        ctx.ellipse(16, 14, 14, 13, 0, 0, 2 * Math.PI)
-        ctx.fill()
-      } else {
-        ctx.fillStyle = '#98917e'
-        ctx.fillRect(0, 0, 32, 32)
-      }
-    })
-    map.anisotropy = foliage ? 2 : 4
-    const m = solid(map, foliage ? { alphaTest: 0.44, alphaToCoverage: true } : {})
-    m.name = name
-    const img = images.get(name) ?? new Image()
-    function ready() {
-      map.dispose()
-      map.image = img
-      map.needsUpdate = true
-    }
-    if (img.complete && img.naturalWidth) ready()
-    else {
-      pending++
-      img.decoding = 'async'
-      img.onload = () => {
-        images.set(name, img)
-        ready()
-        complete()
-      }
-      function complete() {
-        img.onload = img.onerror = null
-        if (!--pending) changed()
-      }
-      img.onerror = complete
-      img.src = url.href
-    }
-    return m
-  }
-  const timber = load(new URL('../art/beishan/materials.webp', import.meta.url), 'beishan-stone')
-  const estate = load(new URL('../art/beishan/estate.webp', import.meta.url), 'beishan-estate')
-  const crown = load(new URL('../art/beishan/canopy.webp', import.meta.url), 'beishan-crown', true)
-  const spray = load(new URL('../art/beishan/spray.webp', import.meta.url), 'beishan-spray', true)
-  const lotus = load(new URL('../art/beishan/lotus.webp', import.meta.url), 'lotus', true)
-  const willow = load(new URL('../art/beishan/willow.webp', import.meta.url), 'beishan-willow', true)
-  const iron = solid()
-  iron.name = 'beishan-iron'
-  return { timber, estate, crown, spray, iron, lotus, willow }
-}
-export type Avenue = ReturnType<typeof avenueMaterials>
+export type Avenue = Loop['avenue']

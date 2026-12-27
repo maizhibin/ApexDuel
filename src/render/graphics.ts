@@ -170,13 +170,14 @@ export function batch(base: THREE.Material) {
 }
 export type Batch = ReturnType<typeof batch>
 
-export function disposeGroup(root: THREE.Object3D) {
+export function disposeGroup(root: THREE.Object3D, retained?: ReadonlySet<THREE.Texture>) {
   const geometries = new Set<THREE.BufferGeometry>()
   const materials = new Set<THREE.Material>()
   const maps = new Set<THREE.Texture>()
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh || node instanceof THREE.Sprite || node instanceof THREE.Points))
       return
+    if (node instanceof THREE.InstancedMesh) node.dispose()
     if (!(node instanceof THREE.Sprite)) geometries.add(node.geometry)
     for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
       materials.add(mat)
@@ -185,6 +186,6 @@ export function disposeGroup(root: THREE.Object3D) {
   })
   for (const g of geometries) g.dispose()
   for (const m of materials) m.dispose()
-  for (const t of maps) t.dispose()
+  for (const t of maps) if (!retained?.has(t)) t.dispose()
   root.removeFromParent()
 }

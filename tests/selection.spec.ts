@@ -32,6 +32,9 @@ test('slow scenery does not block track selection, the garage or a race start', 
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect.poll(() => held.length).toBe(2)
   await screen(page, 'tracks')
+  // WebKit also holds document.fonts.ready while the main page is loading.
+  // The picker should finish loading even with both scenery requests stalled.
+  await page.waitForLoadState('load', { timeout: 8000 })
   await page.click('[data-reverse=true]')
   await page.click('#track-next')
   await screen(page, 'cars')
@@ -41,12 +44,14 @@ test('slow scenery does not block track selection, the garage or a race start', 
   await screen(page, 'grid')
   await expect(page.locator('body')).toHaveAttribute('data-status', /^(countdown|racing)$/)
   // One request completes after the first frame. The other never succeeds.
-  await Promise.all(
-    held.map((route) =>
+  const [sky] = await Promise.all([
+    page.waitForResponse(/\/art\/summits\.webp$/),
+    ...held.map((route) =>
       route.request().url().endsWith('trees.webp') ? route.abort() : route.continue(),
     ),
-  )
-  await page.waitForLoadState()
+  ])
+  expect(sky.ok()).toBe(true)
+  expect(await sky.finished()).toBeNull()
   await expect(page.locator('body')).toHaveAttribute('data-status', 'racing', { timeout: 60000 })
   await expect(page.locator('#loading')).toBeHidden()
   expect(errors).toEqual([])

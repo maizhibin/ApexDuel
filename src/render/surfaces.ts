@@ -235,8 +235,13 @@ export function sceneryTextures(changed: () => void) {
     }
     image.src = path
   }
-  load(sky, './art/summits.webp')
-  load(trees, './art/trees.webp')
+  function loadScenery() {
+    load(sky, './art/summits.webp')
+    load(trees, './art/trees.webp')
+  }
+  // Even offscreen images can delay window.load and WebKit's fonts.ready.
+  if (document.readyState === 'complete') loadScenery()
+  else window.addEventListener('load', loadScenery, { once: true })
   return { sky, trees }
 }
 

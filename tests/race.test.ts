@@ -217,31 +217,43 @@ test('all circuits allow a full three-lap race and reward braking and steering',
     const a = r.cars[0]
     // One player follows the bend, the other holds the accelerator.
     const timeScale = Math.max(1, c.length / 2300)
-    for (let i = 0; i < 1100 * timeScale && r.phase === 'racing'; i++) {
-      const curve = c.at(a.distance + a.speed * 0.22).bend
-      const ahead = c.at(a.distance + a.speed).bend
-      // Brake for the actual car's cornering grip. The wall can no
-      // longer point an over-speed car down the straight on exit.
-      const target = speedInBend(a.spec, Math.max(Math.abs(curve), Math.abs(ahead)), 0.94)
+    const interval = 0.1
+    for (let i = 0; i < (220 * timeScale) / interval && r.phase === 'racing'; i++) {
+      const { speed, distance, offset, slip, yaw } = a
+      // A two-point preview misses short chicanes. Leave 200 ms to react,
+      // then allow 15 m/s² for braking on the way to each upcoming bend.
+      let target = a.spec.top
+      for (let j = 0; j <= 23; j++) {
+        const room = speed * j * interval
+        const bend = c.at(distance + speed * 0.2 + room).bend
+        const corner = speedInBend(a.spec, Math.abs(bend), 0.87)
+        target = Math.min(target, Math.sqrt(corner ** 2 + 2 * 15 * room))
+      }
+      const curve = c.at(distance + speed * 0.22).bend
+      const heading = yaw + Math.atan2(slip, Math.max(8, speed))
       const steer =
-        Math.sign(curve) * 1.4 + curve * a.speed ** 2 * 0.075 - a.offset * 0.65 - a.yaw * a.speed * 0.54
+        0.4 * curve * speed - (5 * offset) / Math.max(speed, 20) - 4.6 * heading - 0.21 * a.steer
       advance(
         r,
-        0.2,
+        interval,
         {
-          gas: a.speed < target + 0.5,
-          brake: a.speed > target + 4,
-          left: steer < -0.8,
-          right: steer > 0.8,
+          gas: speed < target + 0.5,
+          brake: speed > target + 3,
+          left: steer < -0.12,
+          right: steer > 0.12,
         },
         gas,
       )
     }
-    assert.equal(r.phase, 'finished')
-    assert.equal(a.lapTimes.length, 3)
-    assert.ok(a.finish !== null && a.finish < 170 * timeScale)
-    assert.equal(standings(r)[0].id, 0)
-    assert.ok(a.lapTimes.every((t) => t > c.length / 100))
+    const where = `${c.name} ${c.reversed ? 'reverse' : 'forward'} · ${a.lapTimes.join(' / ')}`
+    assert.equal(r.phase, 'finished', where)
+    assert.equal(a.lapTimes.length, 3, where)
+    assert.ok(a.finish !== null && a.finish < 170 * timeScale, where)
+    assert.equal(standings(r)[0].id, 0, where)
+    assert.ok(
+      a.lapTimes.every((t) => t > c.length / 100),
+      where,
+    )
   }
 })
 

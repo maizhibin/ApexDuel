@@ -5,16 +5,16 @@ import {
   type Circuit,
   circuitFor,
   circuits,
-  clamp,
   layouts,
   makeCircuit,
   wrap,
 } from '../src/game/circuit.ts'
-import { drive, maxTurnRate } from '../src/game/dynamics.ts'
+import { drive } from '../src/game/dynamics.ts'
 import { makeRace, timeStep } from '../src/game/race.ts'
 import { type Cue, racingLine, turnCue } from '../src/game/racing-line.ts'
 import type { Weather } from '../src/game/setup.ts'
 import { defaults, garage, type Model, vehicles } from '../src/game/vehicles.ts'
+import { testDriver } from './test-driver.ts'
 
 const routes = circuits.flatMap((c) => [c, circuitFor(c.index, true)])
 
@@ -170,54 +170,35 @@ test('small throttle changes near a colour boundary do not flicker the turn prom
 // follows the line in both runs. Only the throttle and brake strategy differ.
 function follow(c: Circuit, model: Model, heed: boolean, weather: Weather = 'clear') {
   const car = makeRace(c, 1, { ...defaults, mode: 'trial', weather, vehicles: [model, model] }).cars[0]
-  const { path, forCar } = racingLine(c)
-  const narrow = c.surveyed
-  const firstTurn =
-    c.samples.findIndex((p) => Math.abs(p.bend) > (c.series === 'ring' ? 0.015 : 0.004)) * c.step
-  // Some reverse laps open with a flat-out sweeper before the first braking zone.
-  const probe = c.series === 'city' ? 2000 : c.reversed ? 1000 : Math.max(320, firstTurn + 140)
-  const goal = heed ? c.length : probe
+  const { forCar } = racingLine(c)
+  const steer = testDriver(c)
   const ticks = Math.max(1000, Math.ceil(c.length / 2.3))
   let cue: Cue = 'clear'
   let maxOver = -Infinity
   let firstLift = Infinity
   let firstBrake = Infinity
-  let firstRunoff = Infinity
-  for (let t = 0; t < ticks && car.distance < goal; t++) {
-    const { speed, distance, offset, slip, yaw } = car
+  for (let t = 0; t < ticks && car.distance < c.length; t++) {
+    const { distance } = car
     const { urgency } = forCar(car, c.length - distance)
     cue = turnCue(urgency, cue)
     if (cue === 'lift') firstLift = Math.min(firstLift, distance)
     if (cue === 'brake') firstBrake = Math.min(firstBrake, distance)
-    // For narrow linked bends look a little farther ahead and allow for
-    // the rotation already in progress during the next 100 ms key press.
-    const target = path[Math.floor(wrap(distance + speed * (narrow ? 0.65 : 0.39), c.length) / c.step)]
-    const lateral = clamp((target.offset - offset) * (narrow ? 1.45 : 1.9), -12, 12)
-    const bend = c.at(distance + speed * (narrow ? 0.24 : 0.19)).bend
-    const v = Math.max(speed, 12)
-    const heading = yaw + Math.atan2(slip, v)
-    const yawCorrection = narrow
-      ? (heading + 0.1 * (car.yawRate - c.at(distance).bend * speed)) * 2
-      : heading * 0.78
-    // Account for steering already applied when entering the new routes'
-    // long braking zones at top speed. Inputs remain discrete key presses.
-    const damping = narrow ? car.steer * 0.35 : c.reversed || c.lapLength ? car.steer * 0.33 : 0
-    const steer =
-      (bend * speed * 0.36 + (5 * lateral) / v - yawCorrection - damping) / maxTurnRate(speed)
+    const { left, right, lift } = steer(car)
     const keys = {
-      left: steer < -0.265,
-      right: steer > 0.265,
-      gas: !heed || cue === 'clear',
+      left,
+      right,
+      gas: !heed || (cue === 'clear' && !lift),
       brake: heed && cue === 'brake',
     }
     for (let j = 0; j < 12; j++) {
       drive(c, car, keys, timeStep)
       maxOver = Math.max(maxOver, Math.abs(car.offset) - car.roadEdge)
-      if (maxOver > 0) firstRunoff = Math.min(firstRunoff, car.distance)
+      // Once the flat-out run leaves the road, the braking comparison is complete.
+      if (!heed && maxOver > 0) return { maxOver, firstLift, firstBrake, firstRunoff: car.distance }
     }
   }
-  assert.ok(car.distance >= goal)
-  return { maxOver, firstLift, firstBrake, firstRunoff }
+  assert.ok(car.distance >= c.length, `${weather} · ${model} · ${c.name} at ${car.distance} m`)
+  return { maxOver, firstLift, firstBrake, firstRunoff: Infinity }
 }
 
 test('recommended wet and snow tyres can follow the live cues for a complete lap', () => {

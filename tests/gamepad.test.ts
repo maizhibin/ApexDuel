@@ -182,3 +182,64 @@ test('controller feedback separates front braking, wheelspin and impact cues, an
   assert.equal(await denied.test(100), false)
   assert.equal(denied.available, false)
 })
+
+test('right stick and held R3 stay independent of steering, pedals and camera commands', () => {
+  const pad = hardware()
+  const read = () => readPad(pad, standard, normal)
+  pad.axes = [-1, 0, 0.08, -0.07]
+  pad.buttons[7] = button(1)
+  assert.deepEqual([read().lookX, read().lookY, read().rear], [0, 0, false])
+  pad.axes[2] = 1
+  pad.axes[3] = -1
+  pad.buttons[11] = button(1)
+  const input = drivingInput(read(), true)
+  assert.deepEqual([input.lookX, input.lookY, input.rear], [1, -1, true])
+  assert.deepEqual([input.axis, input.pedal, read().held], [-1, 1, 0])
+  pad.buttons[11] = button(0)
+  pad.axes[2] = -0.54
+  pad.axes[3] = 0.54
+  assert.deepEqual([read().lookX, read().lookY, read().rear], [-0.5, 0.5, false])
+  pad.axes.length = 2
+  assert.deepEqual([read().lookX, read().lookY], [0, 0])
+})
+
+test('legacy layouts stay neutral and calibrated look axes can be inverted or skipped', () => {
+  const pad = hardware()
+  const old = { steer: standard.steer, gas: standard.gas, brake: standard.brake, keys: {} }
+  assert.ok(layoutFits(old, pad))
+  const wizard = calibration(pad)
+  const sample = () => wizard.sample(pad)
+  sample()
+  function tap(index: number) {
+    pad.buttons[index] = button(1)
+    sample()
+    pad.buttons[index] = button(0)
+    sample()
+  }
+  function push(index: number) {
+    pad.axes[index] = -1
+    sample()
+    pad.axes[index] = 0
+    sample()
+  }
+  push(0)
+  tap(7)
+  tap(6)
+  for (let i = 3; i < 9; i++) wizard.skip()
+  push(0)
+  assert.equal(wizard.status().step, 9)
+  push(1)
+  push(1)
+  assert.equal(wizard.status().step, 10)
+  push(2)
+  tap(17)
+  const saved = sample()
+  assert.ok(saved && layoutFits(saved, pad))
+  assert.equal(layoutFits({ ...saved, lookX: { axis: 7, center: 0, sign: 1 } }, pad), false)
+  pad.axes = [0, -1, 1, 0]
+  pad.buttons[17] = button(1)
+  const view = readPad(pad, saved, normal)
+  assert.deepEqual([view.lookX, view.lookY, view.rear], [1, -1, true])
+  const legacy = readPad(pad, old, normal)
+  assert.deepEqual([legacy.lookX, legacy.lookY, legacy.rear], [0, 0, false])
+})

@@ -30,6 +30,9 @@ export type Controls = {
   pad?: boolean
   blockReverse?: boolean
   change?: -1 | 1
+  lookX?: number
+  lookY?: number
+  rear?: boolean
 }
 export type Player = 0 | 1
 export const idleControls = (): Controls => ({ gas: false, brake: false, left: false, right: false })
@@ -156,11 +159,15 @@ export type Race = ReturnType<typeof makeRace>
 // strongest wake only, and wrap gaps at the finish line even when lapping.
 function slipstream(car: Car, cars: Car[], length: number) {
   if (car.speed < 22 || car.finish !== null) return 0
+  const forward = Math.cos(car.yaw)
+  if (Math.abs(forward) < 0.8) return 0
+  const direction = Math.sign(forward)
   let draft = 0
   for (const leader of cars) {
     if (leader === car || leader.finish !== null || leader.speed < 22) continue
-    const gap = wrap(leader.distance - car.distance, length)
+    const gap = wrap((leader.distance - car.distance) * direction, length)
     if (gap < 4 || gap > 43) continue
+    if (Math.cos(leader.yaw) * direction < 0.8) continue
     const lane = clamp(1 - Math.abs(leader.offset - car.offset) / (1.7 + gap * 0.022), 0, 1)
     const speed = clamp((Math.min(leader.speed, car.speed) - 22) / 21, 0, 1)
     draft = Math.max(draft, (speed * lane * (43 - gap)) / 39)
@@ -223,11 +230,10 @@ function contact(a: Car, b: Car, circuit: Circuit) {
   }
   // In a symmetric nose-to-nose squeeze both side axes are equally valid.
   // Use their bisector so the array order doesn't give either driver a push.
-  if (!a.street && Math.abs(delta) < 0.01 && Math.abs(a.yaw + b.yaw) < 0.01) {
+  if (!a.street && Math.abs(delta) < 0.01 && Math.abs(Math.sin(a.yaw + b.yaw)) < 0.01) {
     const side = Math.sign(b.offset - a.offset) || 1
-    const angle = (a.yaw - b.yaw) / 2
     normal = { x: -A.p.tz * side, z: A.p.tx * side }
-    penetration /= Math.cos(angle)
+    penetration = A.extent(normal) + B.extent(normal) - Math.abs(dot(span, normal))
   }
   // Approximate the point of contact by the midpoint. An offset hit uses
   // some of the impulse to rotate the cars, unlike a square nose-to-tail hit.
@@ -316,7 +322,7 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
     for (const car of cars) car.draft = smooth(car.draft, slipstream(car, cars, circuit.length), 6, dt)
   for (const car of cars) {
     const control = commands[car.id]
-    if (control) drive(circuit, car, control, dt)
+    if (control) drive(circuit, car, control, dt, !!race.brains[car.id])
     else {
       // The winner coasts clear of the line without changing the scored distance.
       stepBrakeHeat(car, 0, 0, dt)
@@ -324,7 +330,7 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
       car.coast += car.speed * dt
       car.spin += car.speed * dt
       car.rearSpin += car.speed * dt
-      car.yaw = smooth(car.yaw, 0, 5, dt)
+      car.yaw = smooth(car.yaw, Math.round(car.yaw / Math.PI) * Math.PI, 5, dt)
       car.steer = smooth(car.steer, 0, 6, dt)
       car.rack = smooth(car.rack, 0, 6, dt)
       car.guidedRack = smooth(car.guidedRack, 0, 6, dt)

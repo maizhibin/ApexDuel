@@ -71,6 +71,8 @@ The preset colors are Flame Red, Aurora Blue, Pearl White, Lime Green, Lava Oran
 
 During a race, tap the camera button or press C for P1 and M for P2 to cycle through chase, cockpit, windshield and front bumper views. Hold Shift while pressing the key to cycle backward. Chase view shows the tail and rear wing. Windshield view lets you see the design on the nose and your line through the next corner.
 
+Move the right stick to look sideways, up or down. Release it to center the view. To check the gap behind you, hold the right stick button (R3), V for P1, N for P2 or the **Rear** button on a touchscreen. Releasing it restores your view. Each player controls their own camera in split-screen races.
+
 ## Tires and tuning
 
 Automatic tire selection uses the weather at the start. You get Racing Slicks in clear weather, Sport Treads for showers, Full Wets in rain and Snow Tires in snow. You can also choose a tire manually. Rotate the preview to inspect the tread and lights. Drag the steering angle slider to see the front wheels at full lock.
@@ -91,23 +93,24 @@ The next test uses the same BMW M4 and the same straight-line method with full b
 
 - **Top speed** ranges from 80 to 360 km/h and defaults to the selected car's top speed. Raising it also adjusts power and shift points. The surface and length of the straight affect whether you can reach the limit.
 - **Minimum cruise speed** is off at 0. You can set it up to 150 km/h, at least 5 km/h below the top speed. Apply throttle to get moving. When you lift, the car maintains the set minimum. Braking cancels cruise. Keep braking to stop and reverse.
-- **Steering lock** sets the low-speed angle at the center of the front axle, from 20° to 40° with a default of 32°. Ackermann geometry uses wheelbase and track width to turn the inside wheel farther than the outside one. You can turn the wheels at rest. Steering travel tapers off with speed. On assisted circuits the wheel animation blends your input with steering corrections. Tyre grip still limits how tightly you can turn.
+- **Steering lock** sets the low-speed angle at the center of the front axle, from 20° to 40° with a default of 32°. Ackermann geometry uses wheelbase and track width to turn the inside wheel farther than the outside one. You can turn the wheels at rest. Steering travel tapers off with speed. Letting go centers the front wheels. Tire grip still limits how tightly you can turn.
 - **Headlights** can be set to **Auto**, **On** or **Off**. Automatic lights come on at night and respond to precipitation and standing water during the day. Use H or J to switch the lights manually. Pause the race to return to automatic.
 
 ## Cornering and passing
 
 - Acceleration, braking and steering all draw on the same tire grip. Brake in a straight line before the corner and ease off as you turn in. Holding full brake while steering makes it harder to point the nose toward the apex.
 - Cornering shifts load onto the outside tires. Their extra grip cannot fully offset the loss on the inside. As lateral acceleration rises, less grip remains for braking or accelerating. Lifting off gives you engine braking. Squeeze LT gently to add braking force smoothly.
-- Controller steering adjusts to speed. Small stick movements give finer control at high speed, and the steering centers faster when you countersteer or release the stick. The garage steering angle still sets the low-speed limit. Sensitivity in [Controls](gamepad.webp) changes how the stick responds.
+- Controller steering adjusts to speed. Small stick movements give finer control at high speed. Releasing the stick centers the front wheels. Steer to align the car with the road and countersteer when needed. The garage steering angle still sets the low-speed limit. Sensitivity in [Controls](gamepad.webp) changes how the stick responds.
 - Line up behind a rival on a straight. When **Drafting** appears, drag decreases. As you close in, leave enough space to pull out and keep accelerating with the speed you gained.
-- Tires lose grip on grass. The penalty grows as more wheels run wide. Steering assistance helps the car straighten when you release the controls. Scraping a barrier costs speed, and an off-center impact can rotate the car.
+- To make a U-turn, start at one edge of a wide straight. Slow to about 15 km/h, use light throttle and hold full steering lock toward the other side. Ease off the steering just before you face the way you want to go. After turning around, you can drive against the race direction in a forward gear. Crossing the line the wrong way earns no lap.
+- Tires lose grip on grass. The penalty grows as more wheels run wide. Scraping a barrier costs speed, and an off-center impact can spin the car.
 - AI drivers plan speeds and braking points from track curvature and choose their line based on the space around cars ahead and alongside. Difficulty changes launch reaction, acceleration, braking points and corner speed. Players and AI share the same tire, aerodynamic, surface and collision models.
 
 ## Vehicle references
 
 The project uses Three.js to model the bodies, rear wings, wheels, lights, cockpits and liveries. The 12 GT3 cars below take their shapes from real cars. The APEX lineup consists of original designs. Interiors are tailored to the game's field of view and screen sizes. The instruments and engine audio use the same simulated rpm.
 
-Vehicle mass, power, rev limits, shift thresholds, tires and aerodynamics are tuned for in-game comparisons. The simulation retains keyboard steering assistance, limits on how far the car can yaw and a simplified tire model for the front and rear axles.
+Vehicle mass, power, rev limits, shift thresholds, tires and aerodynamics are tuned for in-game comparisons. The simulation uses a simplified tire model for the front and rear axles.
 
 | Manufacturer source | Modeling and sound references |
 | --- | --- |

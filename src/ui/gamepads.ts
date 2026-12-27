@@ -38,6 +38,8 @@ function device(raw: Gamepad) {
     repeatAt: 0,
     engaged: false,
     blocked: false,
+    rearBlocked: false,
+    lookBlocked: false,
     input: undefined as Reading | undefined,
   }
 }
@@ -117,6 +119,8 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
       // A stick or trigger held in the preview must return to neutral, but
       // the first fresh press after the dialog closes should work immediately.
       pad.blocked = !pad.input || pad.engaged || setup?.device === pad
+      pad.rearBlocked = !!pad.input?.rear
+      pad.lookBlocked = !!(pad.input?.lookX || pad.input?.lookY)
       pad.motor.stop()
     }
     setup = undefined
@@ -266,6 +270,14 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
       pad.input = state
       const edge = presses(pad, state.held, now, !driving)
       const input = drivingInput(state, driving && hooks.race().phase !== 'grid')
+      // A held preview must not leak through pause or prevent a fresh throttle press.
+      if (!driving || !state.rear) pad.rearBlocked = state.rear
+      if (!driving || !(state.lookX || state.lookY)) pad.lookBlocked = !!(state.lookX || state.lookY)
+      if (pad.rearBlocked) input.rear = false
+      if (pad.lookBlocked) {
+        input.lookX = 0
+        input.lookY = 0
+      }
       const amount = Math.max(Math.abs(input.axis ?? 0), state.gas, state.brake)
       const wasEngaged = pad.engaged
       pad.engaged = amount > (wasEngaged ? 0.012 : 0.045)
@@ -273,7 +285,7 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
       // input before it can claim the seat again. Stick noise cannot steal it.
       if (!driving || (wasEngaged && inputs.active[id] !== 'pad')) pad.blocked = pad.engaged
       if (amount < 0.012) pad.blocked = false
-      if (driving && !pad.blocked) inputs.fromPad(id, input, (pad.engaged && !wasEngaged) || !!edge)
+      if (driving) inputs.fromPad(id, input, (pad.engaged && !wasEngaged) || !!edge, pad.blocked)
       // Waking a controller during a pause must not click "Continue".
       if (!edge || (connecting && !driving)) continue
       for (const key of commands) {

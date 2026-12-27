@@ -100,7 +100,7 @@ export function personalGhost(scene: THREE.Scene) {
     source = model
   }
   return {
-    show(race: Race, model: Visual, mode: CameraMode) {
+    show(race: Race, model: Visual, mode: CameraMode, camera: THREE.Camera) {
       if (source && (source !== model || !race.trial)) {
         for (const part of root.children) if (part instanceof THREE.Mesh) part.geometry.dispose()
         root.clear()
@@ -116,13 +116,18 @@ export function personalGhost(scene: THREE.Scene) {
       if (!pose) return
       const car = race.cars[0]
       const gap = pose.distance - car.distance
-      // A following ghost must never sit between the chase camera and car.
-      if (gap < 0 && mode === 'chase') return
       const separation = Math.hypot(gap, pose.offset - car.offset)
       if (separation < 2 || separation > 230) return
       fade.value = clamp((separation - 2) / 4, 0, 1) * clamp((230 - separation) / 65, 0, 1)
       stop.value = Number(pose.braking)
       const p = race.circuit.at(pose.distance, pose.offset)
+      // When looking back a following ghost is in front of the lens.
+      // Cull only the ghost on the camera side of our own car.
+      if (mode === 'chase') {
+        const at = model.group.position
+        const eye = camera.position
+        if ((eye.x - at.x) * (p.x - at.x) + (eye.z - at.z) * (p.z - at.z) > 0) return
+      }
       const gt = car.model !== 'formula'
       const ride = suspension(race.circuit, pose.distance, pose.offset, gt)
       root.position.set(p.x, ride?.height ?? p.height, p.z)

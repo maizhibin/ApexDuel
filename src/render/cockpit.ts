@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Look } from '../game/camera.ts'
 import { clamp } from '../game/circuit.ts'
 import type { Livery } from '../game/livery.ts'
 import type { Car, Race } from '../game/race.ts'
@@ -120,12 +121,14 @@ export function cockpit(
     aspect: number,
     motion: number,
     shake: number,
+    look?: Look,
   ) {
     const speed = clamp(Math.abs(car.speed) / 82, 0, 1)
     const lateral = clamp(car.lateral * 0.00097, -0.021, 0.021) * motion
     const tilt = clamp(car.accel * 0.00073, -0.012, 0.008) * motion
     const yaw = root.rotation.y
-    const glance = clamp(car.yawRate * 0.079, -0.069, 0.069) * speed * motion
+    const glance = clamp(car.yawRate * 0.079, -0.069, 0.069) * speed * motion + (look?.x ?? 0) * 1.43
+    const pitch = -(look?.y ?? 0) * 0.27
     const bob = shake * 0.006
     const f = clamp(aspect * 0.84, Math.min(aspect * 1.37, 0.485), 0.864) * (1 - speed * 0.056 * motion)
     project(cam, aspect, f)
@@ -135,7 +138,7 @@ export function cockpit(
       .add(root.position)
     cam.quaternion.copy(root.quaternion)
     cam.rotateY(-glance)
-    cam.rotateX(tilt * 0.86)
+    cam.rotateX(tilt * 0.86 + pitch)
     cam.rotateZ(lateral * 0.48 + bob * 0.56)
     // The rear feed is a second actual track render from the tail of this car.
     rear.position
@@ -147,7 +150,7 @@ export function cockpit(
     rear.rotateX(-0.07)
 
     project(lens, aspect, 0.86)
-    lens.rotation.set(-tilt * 0.54, -glance, -0.54 * lateral, 'YXZ')
+    lens.rotation.set(-tilt * 0.54 + pitch, -glance, -0.54 * lateral, 'YXZ')
     lens.position.set(-lateral * 0.5, -bob, tilt * 0.55)
     sun.position
       .copy(lightDirection(race.sky))

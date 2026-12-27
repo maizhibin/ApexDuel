@@ -28,7 +28,9 @@ const approx = (a: number, b: number, tol = 0.00001) => assert.ok(Math.abs(a - b
 function lap(record?: RecordLap) {
   const race = makeRace(course, 5, settings, record)
   race.phase = 'racing'
-  const controls = [{ ...idleControls(), gas: true }, idleControls()] as const
+  const car = race.cars[0]
+  race.brains[0] = makeAI(course, car.spec, settings.difficulty, 0, car.offset)
+  const controls = [idleControls(), idleControls()] as const
   for (let i = 0; i < 95 / timeStep && !race.trial?.completed; i++) stepRace(race, controls)
   assert.equal(race.phase, 'racing')
   assert.ok(race.trial?.result)
@@ -114,6 +116,43 @@ test('sector timing interpolates first forward crossings and preserves the path 
   approx(timing.lapStart, 5.75 * dt)
   assert.equal(timing.recording[0].distance, 0)
   approx(timeDelta(next, 3, dt * 3.5) ?? 0, 2 * dt)
+})
+
+test('lap and sector ghosts retain turns through π and negative distances after a reload', () => {
+  const car = makeRace(course, 3, settings).cars[0]
+  car.distance = 0
+  const timing = createTrial(car, 9)
+  const dt = 1 / 12
+  const path = [1, -1, -2, 0, 3, 2, 6, 9]
+  for (const [i, distance] of path.entries()) {
+    const before = car.distance
+    car.distance = distance
+    car.yaw = (i + 1) * 1.4
+    advanceTrial(timing, car, before, i * dt, dt)
+  }
+  const db = storage()
+  recordBook(db).saveTrial('turn', timing)
+  const saved = recordBook(db).open('turn')
+  assert.ok(saved?.lap?.trace)
+  const next = createTrial(car, 9, saved.lap, saved.sectors)
+  const pose = ghostPose(next, 2.5 * dt)
+  assert.ok(pose)
+  approx(pose.distance, -1.5)
+  approx(pose.yaw, 3.5, 0.0024)
+  approx(timeDelta(next, 1, 4 * dt) ?? 0, 3 * dt)
+  next.bySector = true
+  next.splits = [5 * dt]
+  approx(ghostPose(next, 6 * dt)?.yaw ?? 0, 8.4, 0.0024)
+  assert.equal(
+    createTrial(car, 9, { ...saved.lap, trace: saved.lap.trace.slice(0, -4) }).reference,
+    undefined,
+  )
+})
+
+test('an original eight-byte ghost still restores its yaw', () => {
+  const legacy = { ...fixed(1 / 12), trace: 'AAAAAAAARkAAAAHCAABGQA==' }
+  const trial = createTrial(makeRace(course, 3, settings).cars[0], 9, legacy)
+  approx(ghostPose(trial, 0)?.yaw ?? 0, 70 / 220)
 })
 
 test('record keys separate location, direction, model, weather and light while allowing retuning', () => {
@@ -266,13 +305,19 @@ test('a flying start carries speed, timing and the new personal ghost into each 
   const car = race.cars[0]
   const initial = trial.result
   assert.ok(initial)
-  const keys = [{ ...idleControls(), gas: true }, idleControls()] as const
+  const keys = [idleControls(), idleControls()] as const
   assert.ok(car.speed > 35)
   assert.ok(Math.abs(trial.lapStart - initial.time) < 1e-6)
   assert.equal(trial.recording[0].distance, 0)
   approx(trial.reference?.[0].distance ?? 0, grid)
   assert.equal(ghostPose(trial, trial.lapStart)?.distance, course.length + grid)
   const marks: number[][] = []
+  // Alternate four driving styles so flying laps can win different sectors
+  // instead of repeating the same line and tying at millisecond precision.
+  const drivers = Array.from({ length: 4 }, (_, index) =>
+    makeAI(course, car.spec, settings.difficulty, index, car.offset),
+  )
+  race.brains[0] = (...args) => drivers[trial.completed % drivers.length](...args)
   for (let i = 0; i < 400 / timeStep && trial.completed < 8; i++) {
     const prev = car.speed
     const before = trial.completed
@@ -466,13 +511,18 @@ test('a trip through a wide Nordschleife runoff keeps both ghosts after reload',
   const track = circuits[7]
   const race = makeRace(track, 1, settings)
   race.phase = 'racing'
-  const keys = [{ ...idleControls(), gas: true }, idleControls()] as const
+  const car = race.cars[0]
+  const driver = makeAI(track, car.spec, settings.difficulty, 0, car.offset)
+  // Run wide into Aremberg's gravel, then let the driver steer back on track.
+  const wide = { ...idleControls(), axis: -0.9, pedal: -0.25 }
+  race.brains[0] = (...args) => (car.distance >= 3820 && car.distance < 3860 ? wide : driver(...args))
+  const keys = [idleControls(), idleControls()] as const
   const trial = race.trial
   assert.ok(trial)
   let offset = 0
   for (let i = 0; i < 750 / timeStep && !trial.completed; i++) {
     stepRace(race, keys)
-    offset = Math.max(offset, Math.abs(race.cars[0].offset))
+    if (track.vergeAt(car.distance, car.offset).sand) offset = Math.max(offset, Math.abs(car.offset))
   }
   assert.ok(offset > 12)
   assert.equal(trial.completed, 1)

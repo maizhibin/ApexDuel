@@ -177,7 +177,8 @@ test('TCS and progressive RT input reduce rear slip as the first bend opens onto
       tc = 0,
       right = 0
     for (let i = 0; i < 120; i++) {
-      tick(car, pedal, 0.3 * Math.min((120 - i) / 70, 1))
+      // The driver supplies the entire turn-in and progressively unwinds it.
+      tick(car, pedal, 0.4 * Math.min((120 - i) / 70, 1))
       slip = Math.max(slip, Math.abs(car.slip))
       spin = Math.max(spin, car.wheelspin)
       tc = Math.max(tc, car.tc)

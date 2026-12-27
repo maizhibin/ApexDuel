@@ -1,5 +1,21 @@
 // The source copy doubles as a type-checked key. Use complete messages for new labels.
 export const messages = {
+  '松开方向只让前轮回正，车头不会自动对齐赛道。出弯时请自行修正方向。':
+    'Letting go centers the front wheels. Steer to line up with the road as you exit the corner.',
+  '可以在赛道上掉头或逆行。护栏仍会阻挡车辆，逆行穿过终点线不会开启新圈。':
+    'You can turn around and drive against the race direction. Barriers still stop the car, and crossing the line backward does not start a new lap.',
+  '右摇杆左右环视、上下调整俯仰。按住 R3 后视，松开恢复原视角。Y / LB 仍可切换视角。':
+    'Look left and right with the right stick and adjust pitch up and down. Hold R3 to look back, then release to restore the view. Y / LB still cycles cameras.',
+  '按住后视按钮查看后方，松开恢复视角。':
+    'Hold the rear-view button to look back and release to restore the view.',
+  '按住 V 查看后方，松开恢复视角。': 'Hold V to look back and release to restore the view.',
+  'P1 按住 V、P2 按住 N 查看后方，松开恢复视角。':
+    'Hold V for P1 or N for P2 to look back. Release to restore the view.',
+  按住后视按钮查看后方: 'Hold the rear-view button to look back',
+  按住后视: 'Hold for rear view',
+  环视: 'Look around',
+  '先绑定方向、油门和刹车，右摇杆和其他按键可跳过。':
+    'Bind steering, throttle and brake first. The right stick and other buttons can be skipped.',
   跟车: 'Chase',
   车内: 'Cockpit',
   前车窗: 'Windshield',
@@ -219,8 +235,8 @@ export const messages = {
   米: 'm',
   未刹停: 'No stop',
   左手转向: 'Steer with your left thumb',
-  '左右推摇杆，轻推微调，推到边缘打满方向，松手回正。':
-    'Nudge the stick to make small corrections. Push to the edge for full lock and release to center.',
+  '左右推摇杆，轻推微调，推到边缘打满方向，松手让前轮回中。':
+    'Nudge the stick to make small corrections. Push to the edge for full lock and release to center the front wheels.',
   右手控速: 'Pedals on the right',
   '按住油门加速，直接滑到刹车就能边转弯边减速。停车后继续按住刹车可倒车。':
     'Hold the throttle to accelerate. Slide onto the brake while steering. Keep braking at a stop to reverse.',
@@ -339,7 +355,7 @@ export const messages = {
   'W 加速　S 刹车或倒车　A D 转向': 'W Gas　S Brake / reverse　A D Steer',
   '空格开始或暂停　L 引导线　I 操控设置': 'Space Start / Pause　L Line　I Controls',
   虚拟摇杆: 'Touch controls',
-  '轻推微调，松手回正': 'Nudge to steer. Release to center.',
+  '轻推微调，松手前轮回正': 'Nudge to steer. Release to center the wheels.',
   '按住刹车，停车后倒车': 'Hold the brake to reverse.',
   '浏览器未开放手柄接口。请通过 HTTPS 打开游戏，或改用键盘和触控。':
     'Gamepads unavailable. Use HTTPS, keyboard or touch.',

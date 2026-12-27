@@ -90,12 +90,15 @@ test('low-speed steering stays visible, reverses promptly and tapers at racing s
       const sign = turn.right ? 1 : -1
       const slow = driver(model, 10)
       const fast = driver(model, 60)
+      // Start wide so the rack is measured before any barrier impact.
+      fast.offset = -5 * sign
       for (let i = 0; i < 120; i++) {
         drive(track, slow, turn, timeStep)
         drive(track, fast, turn, timeStep)
-        assert.ok(Math.abs(fast.rack) < 4 * degree, model)
+        assert.ok(Math.abs(fast.rack) < 4 * degree && fast.jolt < 0.2, model)
       }
-      assert.ok(slow.rack * sign > 12 * degree && slow.rack * sign < 26 * degree, model)
+      // Sustained input can now reach the configured lock during a U-turn.
+      assert.ok(slow.rack * sign > 12 * degree && slow.rack * sign <= slow.kit.lock, model)
       assert.ok(fast.rack * sign > 0 && slow.yaw * sign > 0)
       for (let i = 0; i < 24; i++) drive(track, slow, { ...idle, axis: -sign }, timeStep)
       assert.ok(slow.rack * sign < 0)

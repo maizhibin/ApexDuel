@@ -192,6 +192,7 @@ async function run() {
   function release() {
     inputs.release()
     pads.release()
+    if (view.glance() && race.phase === 'grid') render()
   }
   document.addEventListener('fullscreenchange', syncTools)
   homeScreen.addEventListener('change', syncTools)
@@ -777,9 +778,12 @@ async function run() {
   warmCameras()
   // Static screens don't redraw the 3D scene. Keep the menus usable by
   // controller, and sample just before physics on live racing frames.
+  let lastGridFrame = 0
   function menuFrame(now: number) {
     if (modal || race.phase === 'grid') {
       pads.poll(now)
+      if (!modal && race.phase === 'grid' && view.glance(keys, (now - lastGridFrame) / 1000)) render()
+      lastGridFrame = now
       replay.active?.tick(now)
       updatePanel?.()
     }
@@ -799,6 +803,7 @@ async function run() {
     pads.poll(now)
     if (modal) return
     const delta = Math.max(0, (now - previous) / 1000)
+    view.glance(keys, delta)
     previous = now
     accumulator += Math.min(delta, 0.25)
     const trial = race.trial

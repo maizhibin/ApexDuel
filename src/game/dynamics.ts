@@ -20,12 +20,22 @@ export function wallLimit(car: Car, wall = barrier) {
   return (
     wall -
     0.058 -
-    0.5 * (car.spec.width * Math.cos(car.yaw) + car.spec.length * Math.abs(Math.sin(car.yaw)))
+    0.5 * (car.spec.width * Math.abs(Math.cos(car.yaw)) + car.spec.length * Math.abs(Math.sin(car.yaw)))
   )
 }
 
 export function maxTurnRate(speed: number) {
   return Math.min(1.37, 38 / (Math.abs(speed) + 5))
+}
+
+// AI must rejoin in the race direction. After a spin near a wall the
+// slightly longer turn toward the centre of the road has room to finish.
+export function rejoinHeading(car: Car) {
+  const turn = 2 * Math.PI
+  const angle = car.yaw - Math.round(car.yaw / turn) * turn
+  if (Math.abs(angle) > 2.35 && car.offset * Math.sign(angle) > 0.8)
+    return angle - Math.sign(angle) * turn
+  return angle
 }
 
 // Ackermann steering: use the hub's actual signed distance from the centre
@@ -40,21 +50,20 @@ export function steeringInput(input: Controls) {
 }
 
 // Wheel angle at the centre of the front axle, also recorded by both replay
-// formats. On a circuit the lane assist can be centring the car while the
-// driver is still turning. Blend its correction with the requested turn
-// radius. Free driving already follows the driver's steering directly.
+// formats. Only a computer driver has a separate line-following correction.
 function roadWheels(
   car: Car,
   axis: number,
   requested: number,
   guided: number,
+  ai: boolean,
   limit: number,
   dt: number,
 ) {
   const speed = Math.abs(car.speed)
   const wheelbase = car.spec.front + car.spec.rear
   const direct = Math.atan2(requested * wheelbase, Math.max(6, speed))
-  const driver = car.street ? 0 : 0.52 * clamp(2 * Math.abs(car.steer), 0, 1)
+  const driver = ai ? 0.52 * clamp(2 * Math.abs(car.steer), 0, 1) : 0
   const tracking = guided + driver * (clamp(direct, -limit, limit) - guided)
   // Bound a sharp correction at speed, but retain the selected parking lock.
   const travel = Math.min(limit, 0.024 + Math.atan2(1.55 * wheelbase * maxTurnRate(speed), speed))
@@ -63,7 +72,7 @@ function roadWheels(
   car.rack = smooth(car.rack, clamp(target, -travel, travel), 22 - 11 * parking, dt)
   // In free drive a half-stick parking manoeuvre really uses half the lock.
   // Keep the loaded rack separate so pre-start steering can't move a car.
-  const freeParking = car.street ? parking : 0
+  const freeParking = ai ? 0 : parking
   const contact = guided + freeParking * (axis * limit - guided)
   car.guidedRack = smooth(car.guidedRack, contact, 22 - 11 * freeParking, dt)
 }
@@ -120,7 +129,7 @@ function steer(car: Car, axis: number, pad: boolean, dt: number) {
   return smooth(car.steer, target, response * rate, dt)
 }
 
-export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
+export function drive(circuit: Circuit, car: Car, input: Controls, dt: number, ai = false) {
   const s = car.spec
   const sin = Math.sin(car.yaw),
     cos = Math.cos(car.yaw)
@@ -301,26 +310,30 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const roadTurn = (v * cos - car.slip * sin) * section.bend * scale
   // A keyboard input asks for a turn rate. A damped steering rack translates
   // the demand to a wheel angle; lateral motion still comes from the tyres.
-  const sideAngle = Math.atan2(car.slip * dir, Math.max(7, speed))
-  const error = car.yaw + clamp(sideAngle, -0.24, 0.24) * 0.82
-  const assist =
-    -Math.sign(car.offset) *
-    clamp((Math.abs(car.offset) - (width + 0.15)) * 0.36, 0, 0.63) *
-    (1 - Math.abs(car.steer))
   const steering =
     1 + (lock / ((Math.PI * 24) / 180) - 1) * clamp((20 - speed) / 12, 0, 1) * car.steer ** 2
   // On a slippery surface, soften rapid digital inputs instead of repeatedly
   // saturating the front tyres. There is still full lock for tight turns.
   const response = clamp(0.3 + (0.7 * s.grip) / vehicles[car.model].grip, 0.68, 1)
-  // A free drive uses world yaw. No centering toward the ring as a driver
-  // takes a junction or crosses the centreline to turn around.
   const requested = car.steer * maxTurnRate(v) * steering * response
-  const demand = street ? requested * dir : roadTurn * 0.62 + (requested + assist) * dir - error * 4.5
+  let demand = requested * dir
+  if (ai && !street) {
+    const sideAngle = Math.atan2(car.slip * dir, Math.max(7, speed))
+    const error = rejoinHeading(car) + clamp(sideAngle, -0.24, 0.24) * 0.82
+    const assist =
+      -Math.sign(car.offset) *
+      clamp((Math.abs(car.offset) - (width + 0.15)) * 0.36, 0, 0.63) *
+      (1 - Math.abs(car.steer))
+    demand = roadTurn * 0.62 + (requested + assist) * dir - error * 4.5
+  }
   const rate = clamp(demand, -1.55 * steering, 1.55 * steering)
-  const targetAngle = dir * ((rate * wheelbase) / Math.max(speed, 6) + 0.14 * (rate - car.yawRate))
+  // A release centres the steering rack, never the chassis. Allow the
+  // tyres to settle any residual yaw instead of commanding opposite lock.
+  const targetAngle =
+    !ai && axis === 0 ? 0 : dir * ((rate * wheelbase) / Math.max(speed, 6) + 0.14 * (rate - car.yawRate))
   const turnLock = Math.min(lock, 0.42 + (lock - 0.42) * clamp((23 - speed) / 13, 0, 1))
   const guided = clamp(targetAngle, -turnLock, turnLock)
-  roadWheels(car, axis, requested, guided, turnLock, dt)
+  roadWheels(car, axis, requested, guided, ai, turnLock, dt)
   // A stationary contact patch cannot generate a lateral force by steering
   // alone. Blend in dynamic tyre slip as the car begins rolling.
   const slipFront =
@@ -347,7 +360,8 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
     car.yawRate = smooth(car.yawRate, (v * Math.tan(car.guidedRack)) / wheelbase, blend * 32, dt)
     car.slip = smooth(car.slip, b * car.yawRate, blend * 35, dt)
   }
-  if (!street) car.yaw = clamp(car.yaw + (car.yawRate - roadTurn) * dt, -0.5, 0.5)
+  const previousYaw = car.yaw
+  if (!street) car.yaw += (car.yawRate - roadTurn) * dt
   // Lift-off engine braking must not disappear the instant a trigger moves.
   const motorDrag = manual && v > 0 ? (1.15 + 2.35 * coupled) * (car.shift > 0 ? 0.2 : 1) : 2.4
   const overrun = car.revCut
@@ -372,6 +386,17 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   else {
     car.offset += lateralSpeed * dt
     car.distance += dt * (car.speed * Math.cos(car.yaw) - car.slip * Math.sin(car.yaw)) * scale
+    // The step above predicts motion in track coordinates. Express the
+    // driver's actual heading in the new road frame using its exact turn.
+    // Braking, reversing and changes of curvature must not steer the car.
+    if (!ai && 'tx' in section) {
+      const end = circuit.at(car.distance)
+      const turn = Math.atan2(
+        section.tx * end.tz - section.tz * end.tx,
+        section.tx * end.tx + section.tz * end.tz,
+      )
+      car.yaw = previousYaw + (car.yawRate * dt - turn)
+    }
   }
   const sideways = clamp((Math.max(Math.abs(slipRear), Math.abs(slipFront)) - 0.083) * 6, 0, 1)
   car.skid = Math.max(sideways * clamp(speed / 12, 0, 1), car.frontLock, car.rearLock, car.wheelspin)
@@ -383,11 +408,18 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
     const hit = side * lateralSpeed
     if (hit > 0) {
       car.cruising = false
-      car.jolt = Math.max(car.jolt, clamp(hit * 0.125, 0.21, 1))
-      car.speed *= clamp(0.94 - hit * 0.026, 0.48, 0.94)
-      car.yaw = -side * dir * clamp(0.024 + hit * 0.01, 0.025, 0.14)
-      car.yawRate = -side * dir * 0.095
-      car.slip = -side * Math.min(3.2, hit * 0.24)
+      car.jolt = Math.max(car.jolt, Math.min(hit * 0.15, 1))
+      // Resolve the impact in the body frame, with limited friction along
+      // the barrier. Never set a heading, even for a head-on collision.
+      const forward = Math.sin(car.yaw) * side
+      const right = Math.cos(car.yaw) * side
+      const impulse = hit * 1.14
+      const friction = hit * clamp(speed * 0.006, 0.035, 0.36)
+      const scrape = clamp(car.speed * right - car.slip * forward, -friction, friction)
+      car.speed = clamp(car.speed - impulse * forward - scrape * right, -12, car.kit.limit)
+      car.slip = clamp(car.slip - impulse * right + scrape * forward, -12, 12)
+      const arm = dir * right * 0.5 * s.length
+      car.yawRate = clamp(car.yawRate - clamp((arm * hit) / yawInertia(car), -0.85, 0.85), -1.6, 1.6)
     }
     car.offset = side * wallLimit(car, wall)
   }

@@ -6,7 +6,9 @@ export type Mark = { time: number; trace?: string }
 export type Pose = Pick<Car, 'distance' | 'offset' | 'yaw' | 'rack' | 'braking'>
 export type Frame = Pose & { progress: number }
 export const hz = 12
-const bytes = 8
+const legacyBytes = 8
+const wideBytes = 11
+const widePrefix = '2:'
 export const limit = 24 * 60 * hz
 
 export function frame(car: Pose, previous: number): Frame {
@@ -17,24 +19,33 @@ export function frame(car: Pose, previous: number): Frame {
 // Uniform 12 Hz samples plus an exact final crossing. Distances are in track
 // coordinates so the same recording works on hills and in a reversed world.
 export function encode(frames: Frame[]) {
+  // Keep compact saves for ordinary laps. Full turns need continuous angles
+  // at the original precision, including when a sector begins mid-turn.
+  const wide = frames.some((f) => Math.abs(f.yaw) > 0.5)
+  const bytes = wide ? wideBytes : legacyBytes
   const data = new DataView(new ArrayBuffer(frames.length * bytes))
   for (const [i, f] of frames.entries()) {
     const p = i * bytes
     data.setInt32(p, Math.round(f.distance * 50))
     data.setInt16(p + 4, Math.round(f.offset * 100))
-    data.setInt8(p + 6, Math.round(f.yaw * 220))
-    data.setUint8(p + 7, (Math.round(f.rack * 84) + 64) | (f.braking ? 128 : 0))
+    if (wide) data.setInt32(p + 6, Math.round(f.yaw * 220))
+    else data.setInt8(p + 6, Math.round(f.yaw * 220))
+    data.setUint8(p + bytes - 1, (Math.round(f.rack * 84) + 64) | (f.braking ? 128 : 0))
   }
   const raw = new Uint8Array(data.buffer)
   let result = ''
   for (let i = 0; i < raw.length; i += 8192) result += String.fromCharCode(...raw.subarray(i, i + 8192))
-  return btoa(result)
+  return (wide ? widePrefix : '') + btoa(result)
 }
 
 export function decode(record: Mark, length: number, start = 0) {
-  if (!record.trace || record.trace.length > limit * 12) return
+  if (!record.trace) return
   try {
-    const raw = atob(record.trace)
+    const wide = record.trace.startsWith(widePrefix)
+    const bytes = wide ? wideBytes : legacyBytes
+    const prefix = wide ? widePrefix.length : 0
+    if (record.trace.length > prefix + Math.ceil((limit * bytes) / 3) * 4) return
+    const raw = atob(record.trace.slice(prefix))
     const size = raw.length / bytes
     if (
       !Number.isInteger(size) ||
@@ -51,8 +62,8 @@ export function decode(record: Mark, length: number, start = 0) {
       const offset = data.getInt16(p + 4) / 100
       // Aremberg and other runoffs extend well beyond the normal barriers.
       if (distance > length + 0.02 || Math.abs(offset) > 20) return
-      const yaw = data.getInt8(p + 6) / 220
-      const b = data.getUint8(p + 7)
+      const yaw = (wide ? data.getInt32(p + 6) : data.getInt8(p + 6)) / 220
+      const b = data.getUint8(p + bytes - 1)
       const rack = ((b & 127) - 64) / 84
       progress = Math.max(progress, distance)
       frames.push({ distance, offset, yaw, rack, braking: !!(b & 128), progress })

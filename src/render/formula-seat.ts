@@ -50,6 +50,8 @@ export function openCabin(
         [side * 0.272, -0.222, -0.799],
         [side * 0.298, -0.187, -0.41],
         [side * 0.234, -0.163, -0.13],
+        [side * 0.247, -0.121, 0.06],
+        [side * 0.245, -0.086, 0.32],
       ],
       0.054,
     )
@@ -61,6 +63,8 @@ export function openCabin(
         [side * 0.224, -0.212, -0.729],
         [side * 0.24, -0.181, -0.34],
         [side * 0.208, -0.16, -0.09],
+        [side * 0.201, -0.111, 0.07],
+        [side * 0.198, -0.078, 0.29],
       ],
       0.029,
     )
@@ -72,6 +76,8 @@ export function openCabin(
         [side * 0.452, -0.294, -0.788],
         [side * 0.505, -0.253, -0.48],
         [side * 0.521, -0.18, -0.239],
+        [side * 0.452, -0.16, 0.105],
+        [side * 0.38, -0.107, 0.35],
       ],
       0.096,
     )
@@ -94,8 +100,10 @@ export function openCabin(
   // The monocoque continues all the way to the seat under the arms.
   box(shell, m.deep, [0, -0.675, -0.56], [1.37, 0.115, 1.28], 0.035)
   for (const side of [-1, 1]) {
-    box(shell, m.carbon, [side * 0.36, -0.478, -0.605], [0.212, 0.474, 1.065], 0.035).rotation.z =
+    box(shell, m.carbon, [side * 0.36, -0.478, -0.39], [0.212, 0.474, 1.5], 0.035).rotation.z =
       -side * 0.135
+    box(shell, m.cloth, [side * 0.257, -0.255, 0.065], [0.147, 0.237, 0.44], 0.04)
+    rod(shell, m.carbon, [side * 0.312, -0.079, -0.173], [side * 0.295, -0.15, -0.124], 0.035, 0.046)
     box(shell, m.rubber, [side * 0.522, -0.481, -0.738], [0.177, 0.4, 0.52], 0.042)
   }
   box(shell, m.carbon, [0, -0.45, -0.824], [0.681, 0.609, 0.143], 0.046)

@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
 import { garage, vehicles } from '../src/game/vehicles.ts'
+import { keyboardLap } from './drive-lap.ts'
 
 const offline = pathToFileURL(resolve('dist/APEX-DUEL.html')).href
 const status = (page: Page, phase: string) =>
@@ -360,6 +361,39 @@ test('only the moving driver sees the rear straight move in the mirror', async (
   expect(await changedFraction(page, right, await mirrorGlass(page, 1))).toBe(0)
 })
 
+test('releasing steering keeps a diagonal course across the starting straight', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 0, 1) })
+  await page.clock.pauseAt(new Date(2026, 0, 1, 0, 0, 2))
+  await load(page)
+  await page.click('#trial')
+  await page.keyboard.press('Space')
+  const advance = async (ticks: number) => {
+    for (let i = 0; i < ticks; i++) await page.clock.fastForward(250)
+  }
+  await advance(12)
+  await status(page, 'racing')
+  await page.keyboard.down('w')
+  await advance(12)
+  await page.keyboard.down('d')
+  await page.clock.fastForward(150)
+  await page.keyboard.up('d')
+  // Let the tyres settle. Measure travel in two consecutive windows using
+  // only the displayed map, with neither AI cars nor overlapping markers.
+  await page.clock.fastForward(100)
+  const position = () =>
+    page.locator('#map #dot-0').evaluate((dot) => ['cx', 'cy'].map((k) => Number(dot.getAttribute(k))))
+  const angle = ([x, y]: number[], [u, v]: number[]) => (Math.atan2(v - y, u - x) * 180) / Math.PI
+  await advance(3)
+  const a = await position()
+  await advance(3)
+  const b = await position()
+  await advance(3)
+  const c = await position()
+  await page.keyboard.up('w')
+  expect(angle(a, b)).toBeGreaterThan(3)
+  expect(angle(b, c)).toBeCloseTo(angle(a, b), 1)
+})
+
 test('all interiors, camera preferences and single-player input stay independent', async ({ page }) => {
   test.setTimeout(90000)
   const errors: string[] = []
@@ -494,22 +528,17 @@ test('solo races support both key sets, five independent rivals, a scored finish
   await expect(page.locator('#ai-settings')).toContainText('AI × 5 · 专业')
   await expect(page.locator('#panel-1')).toBeHidden()
   await page.keyboard.press('Space')
-  await page.keyboard.down('ArrowUp')
-  for (let i = 0; i < 18; i++) await page.clock.fastForward(250)
+  const lap = keyboardLap(page, 'solo', 5)
+  await lap.driveUntil(() => lap.race.elapsed >= 1.5, true)
   await status(page, 'racing')
   await expect(page.locator('#order > div')).toHaveCount(6)
   await expect(page.locator('#map circle')).toHaveCount(6)
   await expect(page.locator('#order')).toContainText('AI 5')
   expect(await speed(page, 1)).toBeGreaterThan(30)
-  await page.keyboard.down('w')
-  await page.keyboard.up('ArrowUp')
-  await page.clock.fastForward(250)
+  await lap.driveUntil(() => lap.race.elapsed >= 1.75)
   await expect(page.locator('#panel-0 .gas')).toHaveClass(/down/)
-  for (let i = 0; i < 320; i++) {
-    await page.clock.fastForward(250)
-    if (i % 20 === 19 && (await page.locator('body').getAttribute('data-status')) === 'finished') break
-  }
-  await page.keyboard.up('w')
+  await lap.driveUntil(() => lap.race.phase === 'finished')
+  await lap.release()
   await status(page, 'finished')
   const result = page.locator('dialog[data-mode=result]')
   await expect(result.locator('.summary')).toHaveText('飞翼高速环道 · 1 圈 · 专业 AI')
@@ -543,16 +572,9 @@ test('one full lap, two scored finishes and a fresh race on the same circuit', a
   await page.locator('.laps label').first().click()
   await page.getByRole('button', { name: '确认设置' }).click()
   await page.keyboard.press('Space')
-  await page.keyboard.down('w')
-  await page.keyboard.down('ArrowUp')
-
-  // Fast-forward rendering only. The app still integrates both cars at 120 Hz.
-  for (let i = 0; i < 360; i++) {
-    await page.clock.fastForward(250)
-    if (i % 20 === 19 && (await page.locator('body').getAttribute('data-status')) === 'finished') break
-  }
-  await page.keyboard.up('w')
-  await page.keyboard.up('ArrowUp')
+  const lap = keyboardLap(page, 'duel')
+  await lap.driveUntil(() => lap.race.phase === 'finished')
+  await lap.release()
   await status(page, 'finished')
   const result = page.locator('dialog[data-mode=result]')
   await expect(result.locator('.summary')).toHaveText('飞翼高速环道 · 1 圈')
@@ -598,9 +620,8 @@ test('split-screen can add four AI without losing either control set or mixing s
   await expect(page.locator('#map circle')).toHaveCount(4)
   await page.locator('#duel').click()
   await page.keyboard.press('Space')
-  await page.keyboard.down('w')
-  await page.keyboard.down('ArrowUp')
-  for (let i = 0; i < 22; i++) await page.clock.fastForward(250)
+  const lap = keyboardLap(page, 'duel', 4)
+  await lap.driveUntil(() => lap.race.elapsed >= 2.5)
   await status(page, 'racing')
   await expect(page.locator('.position')).toHaveText([/\/ 6 名/, /\/ 6 名/])
   await expect(page.locator('#map circle')).toHaveCount(6)
@@ -609,12 +630,8 @@ test('split-screen can add four AI without losing either control set or mixing s
   expect((await page.locator('#order .human span').allTextContents()).sort()).toEqual(['P1', 'P2'])
   expect(await speed(page, 1)).toBeGreaterThan(60)
   expect(await speed(page, 2)).toBeGreaterThan(60)
-  for (let i = 0; i < 330; i++) {
-    await page.clock.fastForward(250)
-    if (i % 20 === 19 && (await page.locator('body').getAttribute('data-status')) === 'finished') break
-  }
-  await page.keyboard.up('w')
-  await page.keyboard.up('ArrowUp')
+  await lap.driveUntil(() => lap.race.phase === 'finished')
+  await lap.release()
   await status(page, 'finished')
   const result = page.locator('dialog[data-mode=result]')
   const names = await result.locator('tbody strong').allTextContents()
@@ -1163,7 +1180,7 @@ test.describe('touchscreen', () => {
           }
           // In portrait the running order spans the blank space on both sides of the map.
           const selector =
-            '.camera-switch,.setup-tag,.player[data-view="cockpit"] .mirror-space,.player .key,.joystick,#city-go,#start,.speedo,#setup,.lap-box,.clock,nav button,.brand,.modes,.car-pick,#ai-settings,#order > div,.position,.turn,.feedback,#map'
+            '.camera-switch,.rear-view,.setup-tag,.player[data-view="cockpit"] .mirror-space,.player .key,.joystick,#city-go,#start,.speedo,#setup,.lap-box,.clock,nav button,.brand,.modes,.car-pick,#ai-settings,#order > div,.position,.turn,.feedback,#map'
           const nodes = [...document.querySelectorAll(selector)].filter(
             (node) => node.getClientRects().length,
           )
@@ -1201,7 +1218,10 @@ test.describe('touchscreen', () => {
     })
   }
 
-  test('two drivers can use four simultaneous touch points', async ({ page, browserName }) => {
+  test('two drivers can steer, use pedals and look back with six simultaneous touch points', async ({
+    page,
+    browserName,
+  }) => {
     test.skip(browserName !== 'chromium', 'Multiple contact input uses Chromium touch events')
     await page.setViewportSize({ width: 844, height: 390 })
     await load(page)
@@ -1212,9 +1232,12 @@ test.describe('touchscreen', () => {
       await point(page, '.p1 .gas', 2),
       await point(page, '.p2 .joystick', 3, 0.15),
       await point(page, '.p2 .gas', 4),
+      await point(page, '#rear-0', 5),
+      await point(page, '#rear-1', 6),
     ]
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
     await expect(page.locator('.joystick.down,.gas.down')).toHaveCount(4)
+    await expect(page.locator('.player[data-rear]')).toHaveCount(2)
     await expect(page.locator('.p1 .right.down,.p2 .left.down')).toHaveCount(2)
     await status(page, 'racing')
     await expect.poll(() => speed(page, 1)).toBeGreaterThan(15)
@@ -1223,7 +1246,8 @@ test.describe('touchscreen', () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints })
     await expect(page.locator('.p1 .key.brake.down,.p2 .gas.down,.joystick.down')).toHaveCount(4)
     await expect(page.locator('.p1 .gas.down,.p2 .key.brake.down')).toHaveCount(0)
+    await expect(page.locator('.player[data-rear]')).toHaveCount(2)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
-    await expect(page.locator('.keys .down')).toHaveCount(0)
+    await expect(page.locator('.keys .down, .player[data-rear], .rear-view.down')).toHaveCount(0)
   })
 })

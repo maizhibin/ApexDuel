@@ -1,4 +1,4 @@
-import { tr } from '../i18n.ts'
+import { pick, tr } from '../i18n.ts'
 import { clamp } from './circuit.ts'
 import type { Controls } from './race.ts'
 
@@ -54,12 +54,18 @@ const pressThreshold = 0.55
 const releaseThreshold = 0.2
 export type Layout = {
   steer: Axis
+  lookX?: Axis
+  lookY?: Axis
+  rear?: number
   gas: Pedal
   brake: Pedal
   keys: Partial<Record<Command, number>>
 }
 export const standard: Layout = {
   steer: { axis: 0, center: 0, sign: 1 },
+  lookX: { axis: 2, center: 0, sign: 1 },
+  lookY: { axis: 3, center: 0, sign: 1 },
+  rear: 11,
   gas: { button: 7 },
   brake: { button: 6 },
   keys: buttons,
@@ -103,22 +109,37 @@ export function readPad(pad: Hardware, layout: Layout, options: Preferences, pre
   }
   const trigger = (level: number) => unit((100 * level - options.trigger) / (100 - options.trigger))
   const stick = physicalAxis(pad, layout.steer)
+  const look = (channel?: Axis) => {
+    const value = channel ? physicalAxis(pad, channel) : 0
+    const travel = unit((Math.abs(value) * 100 - options.dead) / (100 - options.dead))
+    return travel ? Math.sign(value) * travel : 0
+  }
+  const rear = layout.rear === undefined ? undefined : pad.buttons[layout.rear]
   return {
     held,
     stick,
+    lookX: look(layout.lookX),
+    lookY: look(layout.lookY),
+    rear: !!rear?.pressed || unit(rear?.value ?? 0) >= pressThreshold,
     axis: shapeStick(stick, options),
     gas: trigger(pressure(pad, layout.gas)),
     brake: trigger(pressure(pad, layout.brake)),
   }
 }
 export type Reading = ReturnType<typeof readPad>
-export function drivingInput({ axis, gas, brake, held }: Reading, dpad: boolean): Controls {
+export function drivingInput(
+  { axis, gas, brake, held, lookX, lookY, rear }: Reading,
+  dpad: boolean,
+): Controls {
   const digital = dpad
     ? Number(!!(held & (1 << buttons.right))) - Number(!!(held & (1 << buttons.left)))
     : 0
   const steer = digital || axis
   return {
     pad: true,
+    lookX,
+    lookY,
+    rear,
     axis: steer,
     pedal: brake > 0 ? -brake : gas,
     blockReverse: gas > 0,
@@ -142,6 +163,9 @@ export const steps = [
   ['guide', tr('按下引导线键')],
   ['confirm', tr('按下确认键（手动升挡）')],
   ['back', tr('按下返回键（手动降挡）')],
+  ['lookX', pick('把右摇杆推到最右，再松开', 'Push the right stick fully right, then release')],
+  ['lookY', pick('把右摇杆推到最下，再松开', 'Push the right stick fully down, then release')],
+  ['rear', pick('按下后视键（R3）', 'Press the rear view button (R3)')],
 ] as const
 export function calibration(pad: Hardware) {
   const rest = Array.from(pad.axes)
@@ -168,9 +192,17 @@ export function calibration(pad: Hardware) {
     const name = steps[step][0]
     const channel = { axis, center: rest[axis], sign: Math.sign(raw.axes[axis] - rest[axis]) }
     warning = ''
-    if (name === 'steer') {
+    if (name === 'steer' || name === 'lookX' || name === 'lookY') {
       if (axis < 0 || Math.abs(rest[axis]) > 0.45) return
-      layout.steer = channel
+      if (
+        [layout.steer, layout.gas, layout.brake, layout.lookX].some(
+          (p) => p && 'axis' in p && p.axis === axis,
+        )
+      ) {
+        warning = tr('这个方向已分配，请换一个')
+        return
+      }
+      layout[name] = channel
     } else if ((name === 'gas' || name === 'brake') && axis >= 0) {
       const other = layout.gas
       if (
@@ -188,6 +220,7 @@ export function calibration(pad: Hardware) {
         return
       }
       if (name === 'gas' || name === 'brake') layout[name] = { button }
+      else if (name === 'rear') layout.rear = button
       else keys[name] = button
     }
     step++
@@ -196,7 +229,10 @@ export function calibration(pad: Hardware) {
   return {
     sample,
     skip() {
-      if (step >= 3 && step < steps.length && !releasing) step++
+      if (step >= 3 && step < steps.length && !releasing) {
+        warning = ''
+        step++
+      }
     },
     status: () => ({
       step,
@@ -219,6 +255,9 @@ export function layoutFits(layout: Layout | null, pad: Hardware) {
   return !!(
     layout?.steer &&
     axis(layout.steer) &&
+    (layout.lookX === undefined || (layout.lookX && axis(layout.lookX))) &&
+    (layout.lookY === undefined || (layout.lookY && axis(layout.lookY))) &&
+    (layout.rear === undefined || button(layout.rear)) &&
     pedal(layout.gas) &&
     pedal(layout.brake) &&
     layout.keys &&

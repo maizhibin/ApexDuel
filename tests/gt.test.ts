@@ -110,7 +110,7 @@ test('GTs have six gears, P1 and Formula seven, with distinct launches on the sa
   assert.ok(speedInBend(vehicles.huracan, 0.01) > speedInBend(vehicles.amg, 0.01))
 })
 
-test('braking shares cornering grip, then slip and steering settle after release', () => {
+test('braking shares cornering grip', () => {
   for (const model of garage) {
     const r = running({ vehicles: [model, model] })
     const [a, b] = r.cars
@@ -118,9 +118,20 @@ test('braking shares cornering grip, then slip and steering settle after release
     advance(r, 0.2, { ...idle, right: true }, { ...brake, right: true })
     assert.ok(b.speed < a.speed && b.lateral < a.lateral)
     assert.ok(a.slip < -0.6 && a.yaw > 0)
-    advance(r, 1.6)
+  }
+})
+
+test('a steering tap leaves a new heading even as wheel angle and slip settle', () => {
+  for (const model of garage) {
+    const r = running({ vehicles: [model, model] })
+    for (const car of r.cars) car.speed = 50
+    // A shorter pulse leaves both cars room to settle without hitting a wall.
+    advance(r, 0.1, { ...idle, right: true }, { ...brake, right: true })
+    const release = r.cars.map((car) => car.yaw)
+    advance(r, 1.2)
     for (const car of r.cars) {
-      assert.ok(Math.abs(car.slip) < 0.18 && Math.abs(car.yaw) < 0.01 && Math.abs(car.rack) < 0.01)
+      assert.ok(Math.abs(car.slip) < 0.18 && Math.abs(car.yawRate) < 0.01 && Math.abs(car.rack) < 0.01)
+      assert.ok(car.yaw > release[car.id] && car.yaw > 0.05, model)
       assert.ok(car.offset > (car.id === 0 ? -2.8 : 2.8) + 0.8)
     }
   }

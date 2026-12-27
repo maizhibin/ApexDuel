@@ -13,6 +13,8 @@ import {
   stepRace,
   timeStep,
 } from '../src/game/race.ts'
+import { racingLine } from '../src/game/racing-line.ts'
+import { testDriver } from './test-driver.ts'
 
 const idle = idleControls()
 const gas = { ...idle, gas: true }
@@ -77,7 +79,8 @@ test('the grid and three-second countdown lock starts even with both throttles h
 test('throttle, steering, braking and reversing are independent for each player', () => {
   const r = running()
   const [a, b] = r.cars
-  advance(r, 1, { ...gas, left: true }, idle)
+  advance(r, 0.6, gas, idle)
+  advance(r, 0.4, { ...gas, left: true }, idle)
   assert.ok(a.offset < -3 && a.speed > 10)
   assert.equal(b.speed, 0)
   assert.equal(b.offset, 2.8)
@@ -216,29 +219,35 @@ test('all circuits allow a full three-lap race and reward braking and steering',
     const a = r.cars[0]
     // One player follows the bend, the other holds the accelerator.
     const timeScale = Math.max(1, c.length / 2300)
-    for (let i = 0; i < 1100 * timeScale && r.phase === 'racing'; i++) {
-      const curve = c.at(a.distance + a.speed * 0.22).bend
-      const ahead = c.at(a.distance + a.speed).bend
-      const target = Math.sqrt(41 / Math.max(0.0001, Math.abs(curve), Math.abs(ahead)))
-      const steer =
-        Math.sign(curve) * 1.4 + curve * a.speed ** 2 * 0.075 - a.offset * 0.65 - a.yaw * a.speed * 0.54
+    const interval = 0.1
+    const steer = testDriver(c)
+    const { forCar } = racingLine(c)
+    for (let i = 0; i < (220 * timeScale) / interval && r.phase === 'racing'; i++) {
+      // Use the full braking preview and leave steering reserve through
+      // high-speed sweepers. Only digital key presses reach the simulation.
+      const { urgency } = forCar(a, 3 * c.length - a.distance)
+      const { left, right, lift } = steer(a)
       advance(
         r,
-        0.2,
+        interval,
         {
-          gas: a.speed < target + 0.5,
-          brake: a.speed > target + 4,
-          left: steer < -0.8,
-          right: steer > 0.8,
+          gas: urgency < 0.75 && (!lift || a.speed < 50),
+          brake: urgency > 0.85,
+          left,
+          right,
         },
         gas,
       )
     }
-    assert.equal(r.phase, 'finished')
-    assert.equal(a.lapTimes.length, 3)
-    assert.ok(a.finish !== null && a.finish < 170 * timeScale)
-    assert.equal(standings(r)[0].id, 0)
-    assert.ok(a.lapTimes.every((t) => t > c.length / 100))
+    const where = `${c.name} ${c.reversed ? 'reverse' : 'forward'} · ${a.lapTimes.join(' / ')}`
+    assert.equal(r.phase, 'finished', where)
+    assert.equal(a.lapTimes.length, 3, where)
+    assert.ok(a.finish !== null && a.finish < 170 * timeScale, where)
+    assert.equal(standings(r)[0].id, 0, where)
+    assert.ok(
+      a.lapTimes.every((t) => t > c.length / 100),
+      where,
+    )
   }
 })
 

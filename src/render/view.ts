@@ -36,11 +36,11 @@ function matches(visual: Finish | undefined, model: Model, tyre: Tyre, livery: L
   return visual?.model === model && visual.tyre === tyre && sameLivery(visual.livery, livery)
 }
 
-function world(circuit: Circuit, trees: THREE.Texture) {
+function world(circuit: Circuit, trees: THREE.Texture, changed: () => void) {
   const root = new THREE.Group()
   const mat = surfaceMaterials(circuit.theme === 'fjord', circuit.series === 'city')
   const city = circuit.series === 'city'
-  const updateRoad = city ? cityWorld(root, circuit, mat, trees) : addRoad(root, circuit, mat)
+  const updateRoad = city ? cityWorld(root, circuit, mat, trees, changed) : addRoad(root, circuit, mat)
   const venue = city ? undefined : addVenue(root, circuit, mat, trees)
   if (!city) {
     ringMarkers(root, circuit)
@@ -65,12 +65,13 @@ export function makeView(
   const scene = new THREE.Scene()
   const active = [false, false]
   let refresh = false
-  const { sky, trees } = sceneryTextures(() => {
+  function sceneryChanged() {
     // The race clock stays at zero on the grid. Re-align the mirrors so
     // their frame-rate limiter doesn't keep a reflection of the old sky.
     active.fill(false)
     refresh = true
-  })
+  }
+  const { sky, trees } = sceneryTextures(sceneryChanged)
   const panorama = makeSky(sky)
   scene.add(panorama)
   scene.fog = new THREE.FogExp2(0x95b8cc, 0.0031)
@@ -233,13 +234,17 @@ export function makeView(
         course.venue?.dispose()
         disposeGroup(course.root)
       }
-      course = world(race.circuit, trees)
+      const current = race.circuit
+      course = world(current, trees, () => {
+        if (course?.circuit === current) sceneryChanged()
+      })
       lighting.bind(course.root, race.circuit, course.mat)
       scene.add(course.root)
       prepared.fill(false)
       refresh = true
     }
     course.updateRoad(race, shot?.driver, !reducedMotion.matches)
+    lighting.avenue.expose(race.sky)
     course.venue?.updateCrowd(race.elapsed - race.countdown, !reducedMotion.matches, race.sky)
     if (lighting.update(race, !reducedMotion.matches) || refresh) {
       lighting.capture(renderer, race.sky, refresh)
@@ -251,6 +256,7 @@ export function makeView(
     }
     if (!w || !h) return
     syncCars(race)
+    if (race.circuit.series === 'city') for (const model of models) lighting.avenue.car(model.group)
     const { night, dusk, rain, snow } = race.sky
     groundShadow.material.opacity = night ? 0.23 : (dusk ? 0.61 : 0.52) * (1 - 0.7 * (snow ? 1 : rain))
     groundShadow.material.color.setHex(dusk ? 0x100e20 : 0x060a18)
@@ -479,6 +485,7 @@ export function makeView(
     }
     ghost.hide()
     // The garage can borrow these models between races.
+    lighting.avenue.hide()
     for (const show of detail) show?.(false)
     measured = race
     return renderer.info.render

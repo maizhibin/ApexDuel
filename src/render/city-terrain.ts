@@ -3,6 +3,7 @@ import type { Point } from '../game/circuit.ts'
 import { hillRows } from '../game/city-data.ts'
 import { hangzhouInWater, hangzhouPoint, hangzhouWater } from '../game/hangzhou.ts'
 import type { Race } from '../game/race.ts'
+import { lakeAir, lakeHorizon } from './beishan-sky.ts'
 import { lightDirection } from './daylight.ts'
 import { batch, seeded, solid, type XYZ } from './graphics.ts'
 import type { Surfaces } from './surfaces.ts'
@@ -115,7 +116,13 @@ export function cityTerrain(parent: THREE.Group, mat: Surfaces) {
     sun = { value: new THREE.Vector3() }
   const material = solid(undefined, { vertexColors: false })
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { lakeTime: time, lakeSky: sky, lakeSun: sun })
+    Object.assign(shader.uniforms, {
+      lakeTime: time,
+      lakeSky: sky,
+      lakeSun: sun,
+      lakeSide: { value: parent.rotation.y === 0 ? 1 : -1 },
+      ridge: { value: lakeHorizon() },
+    })
     shader.vertexShader =
       'varying vec3 lakePosition;\n' +
       shader.vertexShader.replace(
@@ -126,6 +133,7 @@ export function cityTerrain(parent: THREE.Group, mat: Surfaces) {
       `varying vec3 lakePosition;
       uniform float lakeTime;
       uniform vec3 lakeSky,lakeSun;
+      ${lakeAir}
       float hashWave(vec2 p) {
         vec3 p3=fract(vec3(p.xyx)*.1031);
         p3+=dot(p3,p3.yzx+33.33);
@@ -155,6 +163,22 @@ export function cityTerrain(parent: THREE.Group, mat: Surfaces) {
       vec3 jade=mix(vec3(.018,.124,.138),vec3(.046,.245,.24),grain);
       vec3 skyTint=mix(vec3(.29,.54,.69),vec3(.81,.47,.34),twilight);
       vec3 color=mix(jade,skyTint,.54*grazing+.07+.2*wave);
+      // The real banks occlude the water. Reflect the same distant ridge
+      // as the sky, with fine ripples fading to a smoother far shore.
+      float bay=lakeVisit();
+      if(bay>0.){
+        float near=1.-smoothstep(25.,195.,dist);
+        float ripple=waterNoise(p*vec2(1.8,10.5)+lakeTime*vec2(-.33,1.19));
+        vec3 surface=normalize(vec3(wake-.5,0.,wave-.5)*(.009+.065*near)+vec3((ripple-.5)*.024*near,1.,(ripple-.5)*.023*near));
+        mirror=mix(mirror,reflect(ray,surface),bay);
+        vec3 clouds=mix(vec3(.61,.726,.73),vec3(.834,.438,.201),twilight);
+        vec3 reflection=hills(clouds,mirror,twilight,wave,.032+.084*near);
+        vec3 deep=mix(vec3(.025,.085,.066),vec3(.072,.171,.165),grain*.55+wave*.45);
+        float fresnel=pow(1.-clamp(mirror.y,0.,1.),5.);
+        vec3 lake=mix(deep,reflection,.11+.42*fresnel);
+        lake*=.61+.39*smoothstep(7.,46.,dist)+.08*near*(ripple-.5);
+        color=mix(color,lake,bay);
+      }
       color=mix(color,vec3(.046,.091,.132)*(.57+.77*wave),rain*.77);
       color=mix(color,vec3(.009,.027,.055)*(.65+.62*wave),dark);
       float highlight=max(0.,dot(mirror,lakeSun));

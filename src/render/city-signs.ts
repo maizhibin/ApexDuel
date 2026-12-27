@@ -9,6 +9,7 @@ import {
   hangzhouRoadAt,
   hangzhouRoads,
 } from '../game/hangzhou.ts'
+import { onBeishan } from './beishan.ts'
 import { sectors } from './city-sectors.ts'
 import { type Batch, paintTexture, solid, type XYZ } from './graphics.ts'
 import { place } from './road.ts'
@@ -206,8 +207,10 @@ export function citySigns(root: Group, c: Circuit, mat: Surfaces, lamp: Material
       b.beam(place(p, x, 5.8), place(p, 5.22 * sign, 6.78), 0.115, '#707e81')
       for (const h of [5.92, 7.12])
         b.beam(place(p, 3.43 * sign, 6.78), place(p, 3.43 * sign, h), 0.137, '#778286')
-      plates(b, road.name, 'road', ...frame(b, p, 4.58 * sign, 6.65, 5.21, 1.53, sign))
-      if (road.name !== j.name) plates(b, j.name, 'road', ...frame(b, p, x, 3.03, 2.45, 0.74, sign))
+      // Stand the face and its backing clear of the mounting arm.
+      const face = onBeishan(s, c.length) ? c.at(s - sign * 0.24) : p
+      plates(b, road.name, 'road', ...frame(b, face, 4.58 * sign, 6.65, 5.21, 1.53, sign))
+      if (road.name !== j.name) plates(b, j.name, 'road', ...frame(b, face, x, 3.03, 2.45, 0.74, sign))
     }
   }
   for (const j of hangzhouBridges) {

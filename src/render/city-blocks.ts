@@ -3,6 +3,8 @@ import type { Point } from '../game/circuit.ts'
 import { buildingFootprints } from '../game/city-data.ts'
 import { cityPoints } from '../game/city-streets.ts'
 import { hangzhouInWater } from '../game/hangzhou.ts'
+import type { Avenue } from './beishan.ts'
+import { hallPlaque, heritagePlot, heritageWall } from './beishan-houses.ts'
 import { sectors } from './city-sectors.ts'
 import { lit, paintTexture, seeded, solid, tile, type XYZ } from './graphics.ts'
 import type { Surfaces } from './surfaces.ts'
@@ -103,12 +105,14 @@ function storefront() {
 }
 
 const palette = ['#f2e6d7', '#e1e2de', '#feecd4', '#ddd8cc', '#e3ebb9', '#d6e1e6', '#eee5db']
-export function cityBlocks(root: THREE.Group, mat: Surfaces) {
+export function cityBlocks(root: THREE.Group, mat: Surfaces, avenue: Avenue) {
   const blocks = new THREE.Group()
   blocks.name = 'city-blocks'
   root.add(blocks)
   const mass = sectors(blocks, mat.base, 402, 1080)
   const retail = sectors(root, mat.base, 300, 222)
+  const historic = sectors(root, avenue.iron, 150, 375)
+  const plaque = hallPlaque()
   const walls = [facade(0), facade(1), facade(2)]
   const shops = storefront()
   const rand = seeded(835)
@@ -117,7 +121,8 @@ export function cityBlocks(root: THREE.Group, mat: Surfaces) {
     const x = coords.reduce((n, p) => n + p.x, 0) / coords.length,
       z = coords.reduce((n, p) => n + p.z, 0) / coords.length
     if (westLakeReserved(x, z) || hangzhouInWater(x, z)) continue
-    const b = mass.at(x, z)
+    const plot = kind === 0 ? heritagePlot(x, z) : undefined
+    const b = (plot ? historic : mass).at(x, z)
     const office = kind === 2
     const stone = palette[Math.floor(rand() * palette.length)]
     const shade = office ? '#f9ffff' : stone
@@ -135,19 +140,21 @@ export function cityBlocks(root: THREE.Group, mat: Surfaces) {
         const brightness = 0.71 + 0.39 * Math.max(0, -nx * 0.86 + nz * 0.51)
         const color = lit(shade, brightness)
         const bays = Math.max(1, Math.round(length / (office ? 2.3 : 3.8)))
-        b.quad(
-          pt(a, -0.12),
-          pt(q, -0.12),
-          pt(q, h),
-          pt(a, h),
-          lit(color, 0.68),
-          texture,
-          0,
-          0,
-          bays / 6,
-          floors / 4,
-          color,
-        )
+        if (plot) heritageWall(b, avenue, plaque, plot, a, q, h, winding)
+        else
+          b.quad(
+            pt(a, -0.12),
+            pt(q, -0.12),
+            pt(q, h),
+            pt(a, h),
+            lit(color, 0.68),
+            texture,
+            0,
+            0,
+            bays / 6,
+            floors / 4,
+            color,
+          )
         if (kind !== 0 && length > 8 && rand() < 0.69) {
           const shop = retail.at(x, z)
           const sub = Math.min(8, Math.ceil(length / 12.5))
@@ -186,7 +193,26 @@ export function cityBlocks(root: THREE.Group, mat: Surfaces) {
         if (!office && kind === 0) {
           const lip = (p: Point): XYZ => [p.x + nx * 0.63, h + 0.04, p.z + nz * 0.63]
           const ridge = (p: Point): XYZ => [p.x * 0.85 + x * 0.15, h + 1.24, p.z * 0.85 + z * 0.15]
-          b.quad(lip(a), lip(q), ridge(q), ridge(a), lit('#4f595c', brightness))
+          if (plot) {
+            const count = Math.ceil(length / 5)
+            const line = (j: number) => ({
+              x: a.x + ((q.x - a.x) * j) / count,
+              z: a.z + ((q.z - a.z) * j) / count,
+            })
+            for (let j = 0; j < count; j++)
+              b.quad(
+                lip(line(j)),
+                lip(line(j + 1)),
+                ridge(line(j + 1)),
+                ridge(line(j)),
+                lit('#dadae1', brightness),
+                avenue.estate,
+                0.009,
+                0.008,
+                0.492,
+                0.493,
+              )
+          } else b.quad(lip(a), lip(q), ridge(q), ridge(a), lit('#4f595c', brightness))
           b.quad(pt(a, h - 0.29), pt(q, h - 0.29), lip(q), lip(a), '#43362c')
         }
       }
@@ -201,5 +227,5 @@ export function cityBlocks(root: THREE.Group, mat: Surfaces) {
       b.quad(roof(a), roof(b1), roof(c), roof(c), kind !== 0 ? '#b1b3b0' : '#565e5d')
     }
   }
-  return [mass.finish(), retail.finish()]
+  return [mass.finish(), retail.finish(), historic.finish()]
 }

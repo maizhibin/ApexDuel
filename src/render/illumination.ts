@@ -3,6 +3,8 @@ import type { Circuit } from '../game/circuit.ts'
 import { streetNetwork } from '../game/city-streets.ts'
 import type { Race } from '../game/race.ts'
 import { auroraNoise } from './aurora.ts'
+import { avenueLight, avenueLighting, streetSurface } from './beishan-light.ts'
+import { lakeArea, lakeHorizon } from './beishan-sky.ts'
 import type { Visual } from './cars.ts'
 import { lightDirection, probeKey } from './daylight.ts'
 import { batch, solid } from './graphics.ts'
@@ -228,6 +230,9 @@ const surface = `
   #endif
   #ifdef RACING_SURFACE
     vec2 lane=vec2((vMapUv.x-.5)*15.6,vMapUv.y*31.2);
+    #ifdef BEISHAN
+      outgoingLight=lakeRoad(outgoingLight,lane,trackPoint.xz);
+    #endif
     float flood=ringLength>0.?1.-smoothstep(70.,93.,min(lane.y,ringLength-lane.y)):1.;
     float grain=outgoingLight.g;
     float pools=.5+.5*cos((lane.y+22.)*6.2831853/spacing);
@@ -278,6 +283,14 @@ const surface = `
     shadow=max(shadow,.29*flood*postShade(lane,face)*(1.-afterDark));
   #endif
   vec3 shade=mix(sunlit,sunset,dusk)*(1.-shadow);
+  #ifdef BEISHAN
+    float branch=planeShade(trackPoint);
+    #ifdef TREES
+      shade*=mix(vec3(1.),vec3(.55,.64,.71),branch);
+    #else
+      shade*=mix(vec3(1.),vec3(.31,.39,.49),branch);
+    #endif
+  #endif
   shade=mix(shade,mix(vec3(.575,.674,.787),vec3(.384,.347,.429),dusk),overcast);
   shade=mix(shade,moonlit,afterDark);
   vec2 lamps=carLights();
@@ -291,6 +304,14 @@ const surface = `
     vec3 glow = mix(vec3(.43,.69,.91),vec3(1.,.65,.28),step(.55,litRoom));
     glow *= pane*smoothstep(.33,.44,litRoom)*(afterDark*.89+dusk*.28);
     outgoingLight = outgoingLight*(shade+beam) + glow;
+  #elif defined(ESTATE)
+    vec2 glass=fract(vMapUv*2.);
+    float pane=step(.5,vMapUv.y)*step(.205,glass.x)*step(glass.x,.795)*step(.14,glass.y)*step(glass.y,.89);
+    // A bay uses a single vertex tint. Keep the whole room lit together,
+    // even where a diagonal facade crosses a world-space grid line.
+    float room=fract(vColor.r*31.751);
+    float warm=pane*smoothstep(.31,.75,room)*smoothstep(.008,.048,outgoingLight.g);
+    outgoingLight=outgoingLight*(shade+beam)+vec3(.65,.341,.114)*warm*(afterDark+.36*dusk);
   #else
     outgoingLight*=shade+beam;
   #endif
@@ -301,10 +322,18 @@ const surface = `
     vec3 tint=mix(vec3(1.,.91,.74),vec3(1.,.47,.135),dusk);
     tint=mix(tint,vec3(.24,.4,.79),afterDark);
     float grainMask=clamp(.28+grain*5.,.3,1.25);
+    #ifdef BEISHAN
+      shine*=1.-branch;
+    #endif
     outgoingLight+=tint*shine*(.053+.085*dusk)*grainMask*(1.-overcast)*(1.-2.*shadow);
     outgoingLight+=vec3(.014,.021,.035)*grazing*grazing*(1.-.42*afterDark);
     if(reflectAmount>.001) outgoingLight=standingWater(outgoingLight,beam,grain,grazing);
     outgoingLight+=vec3(1.,.012,.006)*lamps.y*grainMask*(.036+.164*wetness+.071*ice+.047*afterDark);
+  #endif
+  #ifdef BEISHAN
+    float humidity=lakeVisit()*(1.-afterDark)*(1.-overcast*.8);
+    vec3 air=mix(vec3(.551,.625,.657),vec3(.52,.283,.155),dusk);
+    outgoingLight=mix(outgoingLight,air,humidity*(.101*smoothstep(18.,150.,length(delta))+.29*smoothstep(100.,650.,length(delta))));
   #endif
   if(dusk>.0){
     float haze=smoothstep(9.,157.,length(delta))*pow(max(0.,dot(ray,lightDir)),13.);
@@ -319,6 +348,7 @@ export function illumination(
   ambient: THREE.HemisphereLight,
 ) {
   const scenery = sceneryShadow()
+  const avenue = avenueLighting()
   const u = {
     ...scenery.uniforms,
     afterDark: { value: 0 },
@@ -353,6 +383,10 @@ export function illumination(
     if (circuit.theme === 'fjord') sky.material.uniforms.polarNoise.value ??= auroraNoise()
     clear.setHex(canyon ? 0xdab392 : 0xa3c5dc)
     scenery.bind(root)
+    const city = circuit.series === 'city'
+    sky.material.uniforms.lakeSide.value = city ? (circuit.reversed ? -1 : 1) : 0
+    if (city) sky.material.uniforms.ridge.value ??= lakeHorizon()
+    avenue.bind(root, city)
     lamps = floodlights(root, circuit, mat)
     u.spacing.value = lamps.spacing
     u.ringLength.value = circuit.series === 'ring' ? circuit.length : 0
@@ -371,23 +405,30 @@ export function illumination(
       )
         return
       bound.add(m)
+      if (m.name === 'beishan-stone') avenue.uniforms.streetMaterials.value = m.map
       const kind =
-        m.name === 'city-facade'
-          ? 'CITY_FACADE'
-          : m === mat.road
-            ? 'RACING_SURFACE'
-            : m === mat.paint || m === mat.finish
-              ? 'PAVEMENT'
-              : m.map === mat.grass.map || m === mat.gravel
-                ? 'INFIELD'
-                : m.alphaTest > 0
-                  ? 'TREES'
-                  : m.map && m !== mat.fence
-                    ? 'BILLBOARD'
-                    : 'SCENERY'
-      m.customProgramCacheKey = () => kind
+        m.name === 'beishan-estate'
+          ? 'ESTATE'
+          : m.name === 'beishan-stone'
+            ? 'SCENERY'
+            : m.name === 'city-facade'
+              ? 'CITY_FACADE'
+              : m === mat.road
+                ? 'RACING_SURFACE'
+                : m === mat.paint || m === mat.finish || m.name === 'pavement-detail'
+                  ? 'PAVEMENT'
+                  : m.map === mat.grass.map || m === mat.gravel
+                    ? 'INFIELD'
+                    : m.alphaTest > 0
+                      ? 'TREES'
+                      : m.map && m !== mat.fence
+                        ? 'BILLBOARD'
+                        : 'SCENERY'
+      m.customProgramCacheKey = () => (city ? `LAKE_${kind}` : kind)
       m.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, u)
+        if (city)
+          Object.assign(shader.uniforms, avenue.uniforms, { lakeSide: sky.material.uniforms.lakeSide })
         shader.vertexShader =
           'varying vec3 trackPoint;\n' +
           shader.vertexShader.replace(
@@ -396,6 +437,8 @@ export function illumination(
           )
         shader.fragmentShader =
           `#define ${kind}
+          ${kind === 'ESTATE' ? '#define SCENERY' : ''}
+          ${city ? `#define BEISHAN\n${lakeArea}${avenueLight}${streetSurface}` : ''}
           ${lighting}
           #ifdef RACING_SURFACE
           uniform float reflectAmount;
@@ -547,5 +590,9 @@ export function illumination(
     u.reflectAmount.value = 0
     u.mirrorImage.value = null
   }
-  return { bind, update, focus, reflect, clearReflection, capture: scenery.capture }
+  function capture(...args: Parameters<typeof scenery.capture>) {
+    scenery.capture(...args)
+    avenue.capture(...args)
+  }
+  return { bind, update, focus, reflect, clearReflection, capture, avenue }
 }

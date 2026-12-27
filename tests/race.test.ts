@@ -13,7 +13,8 @@ import {
   stepRace,
   timeStep,
 } from '../src/game/race.ts'
-import { speedInBend } from '../src/game/vehicles.ts'
+import { racingLine } from '../src/game/racing-line.ts'
+import { testDriver } from './test-driver.ts'
 
 const idle = idleControls()
 const gas = { ...idle, gas: true }
@@ -78,7 +79,8 @@ test('the grid and three-second countdown lock starts even with both throttles h
 test('throttle, steering, braking and reversing are independent for each player', () => {
   const r = running()
   const [a, b] = r.cars
-  advance(r, 1, { ...gas, left: true }, idle)
+  advance(r, 0.6, gas, idle)
+  advance(r, 0.4, { ...gas, left: true }, idle)
   assert.ok(a.offset < -3 && a.speed > 10)
   assert.equal(b.speed, 0)
   assert.equal(b.offset, 2.8)
@@ -218,29 +220,21 @@ test('all circuits allow a full three-lap race and reward braking and steering',
     // One player follows the bend, the other holds the accelerator.
     const timeScale = Math.max(1, c.length / 2300)
     const interval = 0.1
+    const steer = testDriver(c)
+    const { forCar } = racingLine(c)
     for (let i = 0; i < (220 * timeScale) / interval && r.phase === 'racing'; i++) {
-      const { speed, distance, offset, slip, yaw } = a
-      // A two-point preview misses short chicanes. Leave 200 ms to react,
-      // then allow 15 m/s² for braking on the way to each upcoming bend.
-      let target = a.spec.top
-      for (let j = 0; j <= 23; j++) {
-        const room = speed * j * interval
-        const bend = c.at(distance + speed * 0.2 + room).bend
-        const corner = speedInBend(a.spec, Math.abs(bend), 0.87)
-        target = Math.min(target, Math.sqrt(corner ** 2 + 2 * 15 * room))
-      }
-      const curve = c.at(distance + speed * 0.22).bend
-      const heading = yaw + Math.atan2(slip, Math.max(8, speed))
-      const steer =
-        0.4 * curve * speed - (5 * offset) / Math.max(speed, 20) - 4.6 * heading - 0.21 * a.steer
+      // Use the full braking preview and leave steering reserve through
+      // high-speed sweepers. Only digital key presses reach the simulation.
+      const { urgency } = forCar(a, 3 * c.length - a.distance)
+      const { left, right, lift } = steer(a)
       advance(
         r,
         interval,
         {
-          gas: speed < target + 0.5,
-          brake: speed > target + 3,
-          left: steer < -0.12,
-          right: steer > 0.12,
+          gas: urgency < 0.75 && (!lift || a.speed < 50),
+          brake: urgency > 0.85,
+          left,
+          right,
         },
         gas,
       )

@@ -30,7 +30,7 @@ function tips(mode: DeviceMode, id: Player) {
     </div>`
     : `<div class="manual-device">
       <div class="example-stick">${icon('wheel')}</div>
-      <div><strong>${tr('虚拟摇杆')}</strong><small>${tr('轻推微调，松手回正')}</small><small>${tr('按住刹车，停车后倒车')}</small><small>${tr('按住后视按钮查看后方')}</small></div>
+      <div><strong>${tr('虚拟摇杆')}</strong><small>${tr('轻推微调，松手前轮回正')}</small><small>${tr('按住刹车，停车后倒车')}</small><small>${tr('按住后视按钮查看后方')}</small></div>
       <div class="example-pedals"><b>${tr('刹车')}</b><b>${tr('油门')}</b></div>
     </div>`
 }

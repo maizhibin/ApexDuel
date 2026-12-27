@@ -60,7 +60,6 @@ function driver(id: number, model: Model, rules: Rules, sky: Conditions, human: 
     speed: 0,
     yaw: 0,
     steer: 0,
-    turnTime: 0,
     spin: 0,
     rearSpin: 0,
     frontLock: 0,

@@ -566,6 +566,9 @@ test('a pad U-turn keeps forward gears and race progress while glancing back', a
   const panel = page.locator('#panel-0')
   await page.evaluate(() => window.changePad(0, { axes: { 0: 1 }, buttons: { 7: 0.33 } }))
   for (let i = 0; i < 18; i++) await page.clock.fastForward(200)
+  // Finish the rotation manually before unwinding. Straightening the
+  // wheels will no longer straighten a half-completed U-turn.
+  await page.clock.fastForward(133)
   await expect(panel.locator('.feedback')).toHaveText('逆向行驶')
   await expect(panel.locator('.gear')).toHaveText('1')
   await page.evaluate(() =>

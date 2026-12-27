@@ -2,12 +2,29 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { makeAI } from '../src/game/ai.ts'
 import { racecraft } from '../src/game/ai-traffic.ts'
-import { circuitFor, circuits, grid } from '../src/game/circuit.ts'
-import { idleControls, makeRace, type Race, stepRace, timeStep } from '../src/game/race.ts'
+import { circuitFor, circuits, clamp, grid } from '../src/game/circuit.ts'
+import { maxTurnRate } from '../src/game/dynamics.ts'
+import { type Car, idleControls, makeRace, type Race, stepRace, timeStep } from '../src/game/race.ts'
 import type { Weather } from '../src/game/setup.ts'
 import { type Difficulty, defaults, type Model, type Rules } from '../src/game/vehicles.ts'
 
 const neutral = [idleControls(), idleControls()] as const
+
+// Cruise along a fixed lane using the same steering input available to a
+// player. The feedforward follows the bend; feedback corrects heading and
+// lateral drift without changing the car's pose.
+function laneSteering(race: Race, car: Car, lane: number) {
+  const bend = race.circuit.at(car.distance).bend
+  const roadTurn = (car.speed * bend) / (1 - car.offset * bend)
+  const heading = Math.atan2(Math.sin(car.yaw), Math.cos(car.yaw))
+  const requested =
+    1.2 * roadTurn +
+    0.5 * (roadTurn - car.yawRate) -
+    2 * heading -
+    0.3 * (car.offset - lane) -
+    0.05 * car.slip
+  return { ...idleControls(), axis: clamp(requested / maxTurnRate(car.speed), -1, 1) }
+}
 
 test('AI rejoins after spins, reversing out of a head-on wall contact when necessary', () => {
   for (const weather of ['clear', 'rain', 'snow'] as const) {
@@ -150,9 +167,9 @@ test('allow for a second cruiser blocking the preferred side and hold the pass a
       r.brains[rival.id] = makeAI(r.circuit, rival.spec, r.rules.difficulty, 0, rival.offset)
       let clearance = Infinity
       while (r.elapsed < 24 && rival.distance < r.circuit.length + blocker.distance + 8) {
-        stepRace(r, neutral)
+        stepRace(r, [laneSteering(r, lead, 0), laneSteering(r, blocker, 3.2 * side)])
         for (const car of [lead, blocker]) {
-          assert.equal(car.jolt, 0)
+          assert.equal(car.jolt, 0, `${weather} · ${side} · car ${car.id} at ${car.distance} m`)
           if (Math.abs(rival.distance - r.circuit.length - car.distance) < 4.8)
             clearance = Math.min(clearance, Math.abs(car.offset - rival.offset))
         }
@@ -238,7 +255,7 @@ test('a player hundreds of metres ahead or behind cannot change the controls or 
 // Count the actual position corrections made by race.contact(), including
 // very light side touches. drive() writes distance once per step. Each
 // additional write before finish is one half of a corrected pair.
-function observeContacts(race: Race) {
+function observeContacts(race: Race, controls: () => typeof neutral = () => neutral) {
   const writes = new Uint8Array(race.cars.length)
   const last = new Float64Array(race.cars.length ** 2).fill(-1)
   let first = -1,
@@ -266,7 +283,7 @@ function observeContacts(race: Race) {
   }
   return () => {
     writes.fill(0)
-    stepRace(race, neutral)
+    stepRace(race, controls())
     assert.equal(first, -1)
     return contacts
   }
@@ -298,7 +315,7 @@ function closeOnCruiser(start: number, weather: Weather, gap = 18, reverse = fal
   Object.assign(player, { distance: start + gap, offset: side * 2.5, speed: 20, cruising: true })
   Object.assign(rival, { distance: start, offset: side * 2.8, speed: 43 })
   r.brains[1] = makeAI(r.circuit, rival.spec, r.rules.difficulty, 0, rival.offset)
-  const advance = observeContacts(r)
+  const advance = observeContacts(r, () => [laneSteering(r, player, side * 2.5), idleControls()])
   const scenario = JSON.stringify({ start, weather, gap, reverse, side })
   let braked = false,
     peakDirt = 0,

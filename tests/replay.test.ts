@@ -6,6 +6,7 @@ import { idleControls, makeRace, stepRace, timeStep } from '../src/game/race.ts'
 import { raceRecorder, replaySeconds, replayStep } from '../src/game/replay.ts'
 import { defaults } from '../src/game/vehicles.ts'
 import { angles, replayCamera } from '../src/render/replay-camera.ts'
+import { testDriver } from './test-driver.ts'
 
 const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-7, `${a} ≠ ${b}`)
 const go = { ...idleControls(), gas: true }
@@ -149,8 +150,17 @@ test('repeated finish review leaves the actual lap, record and garage intact', (
   const recorder = raceRecorder(race)
   race.phase = 'racing'
   recorder.capture()
+  const steer = testDriver(race.circuit)
+  const car = race.cars[0]
+  const input = idleControls()
   for (let i = 0; i < 120 * 100 && !race.trial?.completed; i++) {
-    stepRace(race, [go, go])
+    if (i % 12 === 0) {
+      const { left, right } = steer(car)
+      input.left = left
+      input.right = right
+      input.gas = car.speed < 34
+    }
+    stepRace(race, [input, go])
     recorder.capture()
   }
   assert.ok(race.trial?.result)

@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
 import { garage, vehicles } from '../src/game/vehicles.ts'
+import { keyboardLap } from './drive-lap.ts'
 
 const offline = pathToFileURL(resolve('dist/APEX-DUEL.html')).href
 const status = (page: Page, phase: string) =>
@@ -360,6 +361,39 @@ test('only the moving driver sees the rear straight move in the mirror', async (
   expect(await changedFraction(page, right, await mirrorGlass(page, 1))).toBe(0)
 })
 
+test('releasing steering keeps a diagonal course across the starting straight', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 0, 1) })
+  await page.clock.pauseAt(new Date(2026, 0, 1, 0, 0, 2))
+  await load(page)
+  await page.click('#trial')
+  await page.keyboard.press('Space')
+  const advance = async (ticks: number) => {
+    for (let i = 0; i < ticks; i++) await page.clock.fastForward(250)
+  }
+  await advance(12)
+  await status(page, 'racing')
+  await page.keyboard.down('w')
+  await advance(12)
+  await page.keyboard.down('d')
+  await page.clock.fastForward(150)
+  await page.keyboard.up('d')
+  // Let the tyres settle. Measure travel in two consecutive windows using
+  // only the displayed map, with neither AI cars nor overlapping markers.
+  await page.clock.fastForward(100)
+  const position = () =>
+    page.locator('#map #dot-0').evaluate((dot) => ['cx', 'cy'].map((k) => Number(dot.getAttribute(k))))
+  const angle = ([x, y]: number[], [u, v]: number[]) => (Math.atan2(v - y, u - x) * 180) / Math.PI
+  await advance(3)
+  const a = await position()
+  await advance(3)
+  const b = await position()
+  await advance(3)
+  const c = await position()
+  await page.keyboard.up('w')
+  expect(angle(a, b)).toBeGreaterThan(3)
+  expect(angle(b, c)).toBeCloseTo(angle(a, b), 1)
+})
+
 test('all interiors, camera preferences and single-player input stay independent', async ({ page }) => {
   test.setTimeout(90000)
   const errors: string[] = []
@@ -494,30 +528,17 @@ test('solo races support both key sets, five independent rivals, a scored finish
   await expect(page.locator('#ai-settings')).toContainText('AI × 5 · 专业')
   await expect(page.locator('#panel-1')).toBeHidden()
   await page.keyboard.press('Space')
-  await page.keyboard.down('ArrowUp')
-  for (let i = 0; i < 18; i++) await page.clock.fastForward(250)
+  const lap = keyboardLap(page, 'solo', 5)
+  await lap.driveUntil(() => lap.race.elapsed >= 1.5, true)
   await status(page, 'racing')
   await expect(page.locator('#order > div')).toHaveCount(6)
   await expect(page.locator('#map circle')).toHaveCount(6)
   await expect(page.locator('#order')).toContainText('AI 5')
   expect(await speed(page, 1)).toBeGreaterThan(30)
-  await page.keyboard.down('w')
-  await page.keyboard.up('ArrowUp')
-  await page.clock.fastForward(250)
+  await lap.driveUntil(() => lap.race.elapsed >= 1.75)
   await expect(page.locator('#panel-0 .gas')).toHaveClass(/down/)
-  // Brake for the opening bend in traffic. A full-speed contact with
-  // the pack can now spin the player's car all the way around.
-  for (let i = 0; i < 15; i++) await page.clock.fastForward(250)
-  await page.keyboard.up('w')
-  await page.keyboard.down('s')
-  for (let i = 0; i < 5; i++) await page.clock.fastForward(250)
-  await page.keyboard.up('s')
-  await page.keyboard.down('w')
-  for (let i = 0; i < 320; i++) {
-    await page.clock.fastForward(250)
-    if (i % 20 === 19 && (await page.locator('body').getAttribute('data-status')) === 'finished') break
-  }
-  await page.keyboard.up('w')
+  await lap.driveUntil(() => lap.race.phase === 'finished')
+  await lap.release()
   await status(page, 'finished')
   const result = page.locator('dialog[data-mode=result]')
   await expect(result.locator('.summary')).toHaveText('飞翼高速环道 · 1 圈 · 专业 AI')
@@ -551,16 +572,9 @@ test('one full lap, two scored finishes and a fresh race on the same circuit', a
   await page.locator('.laps label').first().click()
   await page.getByRole('button', { name: '确认设置' }).click()
   await page.keyboard.press('Space')
-  await page.keyboard.down('w')
-  await page.keyboard.down('ArrowUp')
-
-  // Fast-forward rendering only. The app still integrates both cars at 120 Hz.
-  for (let i = 0; i < 360; i++) {
-    await page.clock.fastForward(250)
-    if (i % 20 === 19 && (await page.locator('body').getAttribute('data-status')) === 'finished') break
-  }
-  await page.keyboard.up('w')
-  await page.keyboard.up('ArrowUp')
+  const lap = keyboardLap(page, 'duel')
+  await lap.driveUntil(() => lap.race.phase === 'finished')
+  await lap.release()
   await status(page, 'finished')
   const result = page.locator('dialog[data-mode=result]')
   await expect(result.locator('.summary')).toHaveText('飞翼高速环道 · 1 圈')
@@ -606,9 +620,8 @@ test('split-screen can add four AI without losing either control set or mixing s
   await expect(page.locator('#map circle')).toHaveCount(4)
   await page.locator('#duel').click()
   await page.keyboard.press('Space')
-  await page.keyboard.down('w')
-  await page.keyboard.down('ArrowUp')
-  for (let i = 0; i < 22; i++) await page.clock.fastForward(250)
+  const lap = keyboardLap(page, 'duel', 4)
+  await lap.driveUntil(() => lap.race.elapsed >= 2.5)
   await status(page, 'racing')
   await expect(page.locator('.position')).toHaveText([/\/ 6 名/, /\/ 6 名/])
   await expect(page.locator('#map circle')).toHaveCount(6)
@@ -617,12 +630,8 @@ test('split-screen can add four AI without losing either control set or mixing s
   expect((await page.locator('#order .human span').allTextContents()).sort()).toEqual(['P1', 'P2'])
   expect(await speed(page, 1)).toBeGreaterThan(60)
   expect(await speed(page, 2)).toBeGreaterThan(60)
-  for (let i = 0; i < 330; i++) {
-    await page.clock.fastForward(250)
-    if (i % 20 === 19 && (await page.locator('body').getAttribute('data-status')) === 'finished') break
-  }
-  await page.keyboard.up('w')
-  await page.keyboard.up('ArrowUp')
+  await lap.driveUntil(() => lap.race.phase === 'finished')
+  await lap.release()
   await status(page, 'finished')
   const result = page.locator('dialog[data-mode=result]')
   const names = await result.locator('tbody strong').allTextContents()

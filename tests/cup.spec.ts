@@ -1,4 +1,8 @@
 import { expect, type Page, test } from '@playwright/test'
+import { enterCup, scoreRound, stageSetup } from '../src/game/cup.ts'
+import { makeRace } from '../src/game/race.ts'
+import { defaults } from '../src/game/vehicles.ts'
+import { keyboardRace } from './drive-lap.ts'
 
 const ready = (page: Page) =>
   expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 18000 })
@@ -29,16 +33,17 @@ test('a three-race cup resumes after reload, awards points once and preserves th
   await page.click('#cup-solo')
   await page.locator('#cup-level').selectOption('easy')
   await page.click('[data-cmd=cup-enter]')
+  let cup = enterCup({ id: 'rookie', mode: 'solo', difficulty: 'easy' }, defaults)
   for (let stage = 1; stage <= 3; stage++) {
     await expect(page.locator('#setup')).toContainText(`第 ${stage}/3 站`)
     await expect(page.locator('body')).toHaveAttribute('data-mode', 'solo')
     await page.keyboard.press('h')
-    await page.keyboard.down('w')
-    for (let i = 0; i < 800; i++) {
-      await page.clock.fastForward(250)
-      if (i % 20 === 19 && (await page.locator('body').getAttribute('data-status')) === 'finished') break
-    }
-    await page.keyboard.up('w')
+    const { circuit, rules, laps } = stageSetup(cup, defaults)
+    const driver = keyboardRace(page, makeRace(circuit, laps, rules))
+    await driver.driveUntil(() => driver.race.phase === 'finished')
+    await driver.release()
+    cup = scoreRound(cup, driver.race)
+    await expect(page.locator('body')).toHaveAttribute('data-status', 'finished')
     const score = page.locator('.cup-score')
     await expect(score).toContainText('已保存到本机')
     await expect(score.locator('tr.human')).toHaveCount(1)

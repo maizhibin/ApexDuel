@@ -61,7 +61,6 @@ export function returnToRing(race: Race, car: Car, origin = car.distance) {
       car.yaw =
       car.yawRate =
       car.steer =
-      car.turnTime =
       car.slip =
       car.rack =
       car.guidedRack =

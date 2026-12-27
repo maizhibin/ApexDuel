@@ -9,6 +9,63 @@ import { defaults, garage } from '../src/game/vehicles.ts'
 const idle = idleControls()
 const degree = Math.PI / 180
 
+test('neutral steering preserves the world heading, including a reversed car and a turning road', () => {
+  const course = circuits[0]
+  for (const distance of [0, 240]) {
+    for (const yaw of [-0.12, 0, 0.12, Math.PI + 0.12, Math.PI * 2 - 0.12]) {
+      for (const input of [
+        idle,
+        { ...idle, pad: true, axis: 0, pedal: 0.6 },
+        { ...idle, brake: true },
+      ]) {
+        const race = makeRace(course, 1, { ...defaults, mode: 'trial' })
+        race.phase = 'racing'
+        const [car] = race.cars
+        Object.assign(car, { speed: 30, distance, yaw, offset: 0 })
+        const heading = () => {
+          const p = course.at(car.distance)
+          return Math.atan2(p.tx, -p.tz) + car.yaw
+        }
+        const initial = heading()
+        for (let i = 0; i < 0.6 / timeStep; i++) {
+          stepRace(race, [input, idle])
+          assert.equal(car.rack, 0)
+          assert.equal(car.guidedRack, 0)
+          assert.ok(Math.abs(heading() - initial) < 1e-8)
+        }
+        if (distance) assert.ok(Math.abs(car.yaw - yaw) > 5 * degree)
+        else assert.ok(Math.abs(car.yaw - yaw) < 1e-8)
+      }
+    }
+  }
+})
+
+test('releasing a key or stick unwinds the front wheels without applying opposite lock', () => {
+  for (const pad of [false, true])
+    for (const side of [-1, 1]) {
+      const race = makeRace(circuits[0], 1, { ...defaults, mode: 'trial' })
+      race.phase = 'racing'
+      const [car] = race.cars
+      car.offset = 0
+      car.speed = 32
+      const input = pad
+        ? { ...idle, pad, axis: 0.6 * side }
+        : { ...idle, left: side < 0, right: side > 0 }
+      for (let i = 0; i < 0.15 / timeStep; i++) stepRace(race, [input, idle])
+      const released = car.yaw * side
+      assert.ok(released > degree && car.rack * side > degree)
+      for (let i = 0; i < 0.85 / timeStep; i++) {
+        const last = car.rack * side
+        stepRace(race, [{ ...idle, pad }, idle])
+        assert.ok(car.rack * side >= 0 && car.rack * side <= last)
+        assert.equal(car.guidedRack, car.rack)
+        assert.equal(car.jolt, 0)
+      }
+      assert.ok(Math.abs(car.rack) < 1e-6 && Math.abs(car.yawRate) < 0.01)
+      assert.ok(car.yaw * side > released && car.offset * side > 1)
+    }
+})
+
 test('every car can turn around to either side in forward gear on either layout', () => {
   for (const course of circuits.flatMap((c) => [c, circuitFor(c.index, true)]))
     for (const model of garage)

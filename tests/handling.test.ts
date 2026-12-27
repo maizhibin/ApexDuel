@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { circuitFor, circuits, clamp, grid, wrap } from '../src/game/circuit.ts'
-import { drive, maxTurnRate } from '../src/game/dynamics.ts'
+import { circuitFor, circuits, clamp, grid } from '../src/game/circuit.ts'
+import { drive } from '../src/game/dynamics.ts'
 import { drivingInput, readPad, settingsFor, standard } from '../src/game/gamepad.ts'
 import { type Car, idleControls, makeRace, timeStep } from '../src/game/race.ts'
 import { racingLine } from '../src/game/racing-line.ts'
 import type { Weather } from '../src/game/setup.ts'
 import { defaults, garage, gearIndex, type Model } from '../src/game/vehicles.ts'
+import { testDriver } from './test-driver.ts'
 
 const track = circuits[0]
 function straight(model: Model, speed: number, weather: Weather = 'clear') {
@@ -115,8 +116,13 @@ test('a moderate pad steering pulse settles on the recommended dry, wet and wint
       const car = straight(model, 42, weather)
       apply(car, 38, 0.52, -0.28)
       apply(car, 20, -0.32, 0.15)
-      apply(car, 175, 0, 0.26)
-      assert.ok(Math.abs(car.offset) < 4 && Math.abs(car.yaw) < 0.01, `${model} ${weather}`)
+      apply(car, 120, 0, 0.26)
+      // Once the wheels centre, the car keeps its new heading on the straight.
+      const heading = car.yaw
+      const offset = car.offset
+      apply(car, 55, 0, 0.26)
+      assert.ok(car.offset > offset && car.offset < car.roadEdge, `${model} ${weather}`)
+      assert.ok(heading > 0.01 && Math.abs(car.yaw - heading) < 0.01, `${model} ${weather}`)
       assert.ok(Math.abs(car.slip) < 0.15 && Math.abs(car.rack) < 0.01)
     }
 })
@@ -130,34 +136,19 @@ test('all standard gamepad setups can follow the line in both directions through
     buttons: Array.from({ length: 18 }, () => ({ value: 0, pressed: false, touched: false })),
   }
   for (const c of circuits.flatMap((c) => [c, circuitFor(c.index, true)])) {
-    const { path, forCar } = racingLine(c)
+    const { forCar } = racingLine(c)
+    const steer = testDriver(c)
     for (const weather of ['clear', 'rain', 'snow'] as const)
       for (const model of garage) {
         const car = makeRace(c, 1, { ...defaults, vehicles: [model, model], weather }).cars[0]
         const where = `${model} ${weather} ${c.name} ${c.reversed ? 'reverse' : 'forward'}`
         let margin = Infinity
         for (let i = 0; car.distance < c.length && i < Math.max(3000, (c.length * 20) / 14); i++) {
-          const { speed, distance, offset, yaw, slip } = car
+          const { distance } = car
           const { urgency } = forCar(car, c.length - distance)
-          const target = path[Math.floor(wrap(distance + speed * 0.45, c.length) / c.step)]
-          // Build up the lateral target gradually, then unwind while still approaching the line.
-          const tracking = clamp((target.offset - offset) * 1.6, -10, 10) * clamp(speed / 35, 0, 1)
-          const v = Math.max(speed, 12)
-          const lateral = clamp(tracking, -0.18 * v, 0.18 * v)
-          const heading = yaw + Math.atan2(slip, v)
-          const slow = clamp((34 - speed) / 12, 0, 1)
-          const unwind =
-            slow *
-            (2.7 * heading + 0.55 * (car.yawRate - c.at(distance).bend * speed) + 0.48 * car.steer)
-          const bend = c.at(distance + speed * 0.18).bend
-          const demand = clamp(
-            (bend * speed * 0.4 + (5 * lateral) / v - heading * 3.5 - car.steer * 0.22 - unwind) /
-              maxTurnRate(speed),
-            -1,
-            1,
-          )
-          pad.axes[0] = Math.sign(demand) * Math.abs(demand) ** 0.65
-          pad.buttons[7].value = clamp(1.1 - 2.09 * urgency, 0, 1)
+          const { axis, lift } = steer(car, true)
+          pad.axes[0] = Math.sign(axis) * Math.abs(axis) ** 0.65
+          pad.buttons[7].value = lift ? 0 : clamp(1.1 - 2.09 * urgency, 0, 1)
           pad.buttons[6].value = clamp((urgency - 0.52) * 2.1, 0, 1)
           const controls = drivingInput(readPad(pad, standard, options), false)
           for (let j = 0; j < 6; j++) {

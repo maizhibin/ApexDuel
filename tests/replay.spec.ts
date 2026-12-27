@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
+import { keyboardLap } from './drive-lap.ts'
 
 const offline = pathToFileURL(resolve('dist/APEX-DUEL.html')).href
 const storage = (page: Page) => page.evaluate(() => JSON.stringify(localStorage))
@@ -204,10 +205,10 @@ test('reviewing a completed trial never writes a second time or changes the repo
   })
   const errors = await load(page)
   await page.click('#start')
-  await page.keyboard.down('w')
-  for (let i = 0; i < 32 && (await page.locator('#panel-0 .current').textContent()) === '1'; i++)
-    await ticks(page, 10)
-  await page.keyboard.up('w')
+  const driver = keyboardLap(page, 'trial')
+  await driver.driveUntil(() => driver.race.trial?.completed === 1)
+  await driver.release()
+  await expect(page.locator('#panel-0 .current')).toHaveText('2')
   await page.keyboard.press('Escape')
   await page.click('[data-cmd=end-trial]')
   await expect(page.locator('#modal-title')).toHaveText('首次完赛')

@@ -5,16 +5,16 @@ import {
   type Circuit,
   circuitFor,
   circuits,
-  clamp,
   layouts,
   makeCircuit,
   wrap,
 } from '../src/game/circuit.ts'
-import { drive, maxTurnRate } from '../src/game/dynamics.ts'
+import { drive } from '../src/game/dynamics.ts'
 import { makeRace, timeStep } from '../src/game/race.ts'
 import { type Cue, racingLine, turnCue } from '../src/game/racing-line.ts'
 import type { Weather } from '../src/game/setup.ts'
 import { defaults, garage, type Model, vehicles } from '../src/game/vehicles.ts'
+import { testDriver } from './test-driver.ts'
 
 const routes = circuits.flatMap((c) => [c, circuitFor(c.index, true)])
 
@@ -170,45 +170,24 @@ test('small throttle changes near a colour boundary do not flicker the turn prom
 // follows the line in both runs. Only the throttle and brake strategy differ.
 function follow(c: Circuit, model: Model, heed: boolean, weather: Weather = 'clear') {
   const car = makeRace(c, 1, { ...defaults, mode: 'trial', weather, vehicles: [model, model] }).cars[0]
-  const { path, forCar } = racingLine(c)
-  const narrow = c.surveyed
+  const { forCar } = racingLine(c)
+  const steer = testDriver(c)
   const ticks = Math.max(1000, Math.ceil(c.length / 2.3))
   let cue: Cue = 'clear'
   let maxOver = -Infinity
   let firstLift = Infinity
   let firstBrake = Infinity
   for (let t = 0; t < ticks && car.distance < c.length; t++) {
-    const { speed, distance, offset, slip, yaw } = car
+    const { distance } = car
     const { urgency } = forCar(car, c.length - distance)
     cue = turnCue(urgency, cue)
     if (cue === 'lift') firstLift = Math.min(firstLift, distance)
     if (cue === 'brake') firstBrake = Math.min(firstBrake, distance)
-    // For narrow linked bends look a little farther ahead and allow for
-    // the rotation already in progress during the next 100 ms key press.
-    const target = path[Math.floor(wrap(distance + speed * (narrow ? 0.65 : 0.39), c.length) / c.step)]
-    // Ease across from the grid. At low speed aim for a shallow approach
-    // angle and unwind before the car has rotated all the way to the line.
-    const tracking =
-      clamp((target.offset - offset) * (narrow ? 1.45 : 1.9), -12, 12) * clamp(speed / 35, 0, 1)
-    const bend = c.at(distance + speed * (narrow ? 0.24 : 0.19)).bend
-    const v = Math.max(speed, 12)
-    const lateral = clamp(tracking, -0.18 * v, 0.18 * v)
-    const heading = yaw + Math.atan2(slip, v)
-    const slow = clamp((34 - speed) / 12, 0, 1)
-    const rotation = car.yawRate - c.at(distance).bend * speed
-    const unwind = slow * (2.7 * heading + 0.55 * rotation + 0.48 * car.steer)
-    // When sliding, the car's nose can already be past the target heading.
-    const excessYaw = yaw - clamp(yaw, -0.12, 0.12)
-    const yawCorrection = narrow ? (heading + 0.1 * rotation) * 2 : heading * 0.78 + 1.3 * excessYaw
-    // Account for steering already applied when entering the new routes'
-    // long braking zones at top speed. Inputs remain discrete key presses.
-    const damping = narrow ? car.steer * 0.35 : c.reversed || c.lapLength ? car.steer * 0.33 : 0
-    const steer =
-      (bend * speed * 0.36 + (5 * lateral) / v - yawCorrection - damping - unwind) / maxTurnRate(speed)
+    const { left, right, lift } = steer(car)
     const keys = {
-      left: steer < -0.265,
-      right: steer > 0.265,
-      gas: !heed || cue === 'clear',
+      left,
+      right,
+      gas: !heed || (cue === 'clear' && !lift),
       brake: heed && cue === 'brake',
     }
     for (let j = 0; j < 12; j++) {

@@ -102,6 +102,7 @@ test.describe('touch daily settings', () => {
       [320, 480],
       [375, 667],
       [390, 844],
+      [480, 260],
       [568, 260],
       [844, 390],
     ]) {
@@ -119,6 +120,7 @@ test.describe('touch daily settings', () => {
           submit &&
           daily.right <= close.left &&
           submit.bottom <= d.getBoundingClientRect().bottom &&
+          d.scrollHeight <= d.clientHeight &&
           d.scrollWidth <= d.clientWidth
         )
       })

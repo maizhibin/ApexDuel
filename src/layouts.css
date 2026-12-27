@@ -193,6 +193,28 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
+#layouts .gp-source {
+  grid-column: 1 / -1;
+  column-gap: 8px;
+}
+@media (min-width: 661px) and (min-height: 701px) {
+  #options .layouts[data-group="f1"] .layout {
+    gap: 5px;
+    padding-block: 7px;
+  }
+  #options .layouts[data-group="f1"] .circuit {
+    height: 52px;
+  }
+  #layouts[data-group="f1"] span {
+    font-size: clamp(10px, 1.45vw, 11px);
+    white-space: nowrap;
+  }
+  #layouts[data-group="f1"] .profile {
+    width: 100%;
+    margin-top: 6px;
+    height: 16px;
+  }
+}
 #options .layouts[data-group="f1"] strong {
   font-size: clamp(12px, 1.3vw, 15px);
   white-space: nowrap;
@@ -416,6 +438,16 @@
     height: 17px;
     margin-top: 6px;
   }
+  #options .layouts[data-group="f1"] .layout {
+    height: 78px;
+  }
+  #layouts[data-group="f1"] .relief {
+    display: block;
+    margin-top: 2px;
+  }
+  #layouts[data-group="f1"] .relief::before {
+    content: none;
+  }
 }
 @media (max-width: 1100px) {
   #setup .reverse {
@@ -487,6 +519,15 @@
     display: none;
   }
 }
+@media (orientation: portrait) and (max-height: 520px) {
+  #options .layouts[data-group="f1"] .layout {
+    height: 35px;
+    padding-block: 1px;
+  }
+  #options .layouts[data-group="f1"] svg.circuit {
+    height: 28px;
+  }
+}
 @media (orientation: portrait) and (max-height: 610px) {
   dialog[data-mode="setup"] {
     max-height: calc(100dvh - 8px);
@@ -531,6 +572,9 @@
   }
 }
 @media (orientation: landscape) and (min-width: 460px) and (max-height: 350px) {
+  #options .layouts[data-group="f1"] {
+    gap: 3px;
+  }
   #options #layouts:not([data-group="ring"]) .layout:not([data-fjord]) {
     line-height: 1;
     grid-template-rows: 1fr 1fr;
@@ -553,7 +597,12 @@
     height: 26px;
   }
   #options .layouts[data-group="f1"] .layout {
-    height: 30px;
+    height: clamp(27px, 10dvh, 30px);
+  }
+  #layouts .gp-source {
+    font-family: var(--digits);
+    column-gap: 6px;
+    line-height: 1.1;
   }
   #options footer {
     margin-top: 4px;

@@ -55,4 +55,4 @@ On snow with TCS off, moving the shift point from 97.5% to 45% cuts cumulative w
 
 ## Time Trial
 
-Automatic and manual transmissions have separate personal bests and ghosts. Each has four ABS/TCS combinations. Older setups default to automatic. Return to your original transmission and assist settings to race your previous records.
+Automatic and manual transmissions have separate personal bests and ghosts. Each has four ABS/TCS combinations. Older setups default to automatic. To race previous records on the same version of a circuit, return to your original transmission and assist settings.

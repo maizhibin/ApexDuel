@@ -113,8 +113,8 @@ export function makeRace(
   const traffic = city ? makeTraffic(circuit, rules.city?.traffic, tour) : []
   const cars = (tour ? field.slice(0, humans) : field).map((model, i) => {
     const car = driver(i, model, rules, sky, i < humans)
-    if (circuit.series === 'ring') {
-      car.offset = i % 2 === 0 ? -2.65 : 2.65
+    if (circuit.series === 'ring') car.offset = i % 2 === 0 ? -2.65 : 2.65
+    if (circuit.surveyed) {
       car.roadEdge = circuit.at(car.distance).halfWidth ?? asphaltEdge
     }
     if (circuit.series === 'city') car.offset = i % 2 === 0 ? 1.9 : 5.65
@@ -122,7 +122,7 @@ export function makeRace(
     return car
   })
   const trial =
-    rules.mode === 'trial' ? createTrial(cars[0], circuit.length, record, sectors) : undefined
+    rules.mode === 'trial' ? createTrial(cars[0], circuit.sectorEnds, record, sectors) : undefined
   const brains = cars.map((car) =>
     car.id < humans
       ? null

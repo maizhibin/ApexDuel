@@ -29,9 +29,10 @@ export function trialKey(circuit: Circuit, rules: Rules) {
     rules.weather,
     rules.time,
   ]
-  // A trace stores lane offsets, not world positions. A pre-survey
-  // Nordschleife ghost would brake for bends hundreds of metres away.
+  // Traces store lane offsets along the old route. They cannot follow
+  // a new survey or move their sector crossings to a new control line.
   if (circuit.series === 'ring') groups.push('survey-2025')
+  if (circuit.series === 'f1') groups.push('gp-2026')
   if (rules.setup[0].abs === false) groups.push('no-abs')
   if (rules.setup[0].tcs === false) groups.push('no-tcs')
   if (rules.setup[0].manual === true) groups.push('manual')
@@ -55,15 +56,16 @@ export function sectorTime(lap: RecordLap, i: number) {
   return lap.splits[i] - (lap.splits[i - 1] ?? 0)
 }
 
+type SectorEnds = Circuit['sectorEnds']
+
 // Existing standing-start records can supply a sector target even if no
 // separate sector traces were saved. Keep the old lap and its splits intact.
-function references(best: RecordLap | undefined, sectors: readonly Mark[], length: number) {
-  const reference = best && decode(best, length)
+function references(best: RecordLap | undefined, sectors: readonly Mark[], ends: SectorEnds) {
+  const reference = best && decode(best, ends[2])
   const targets: Mark[] = []
   const traces: (Frame[] | undefined)[] = []
-  for (let i = 0; i < 3; i++) {
-    const start = (length * i) / 3
-    const end = (length * (i + 1)) / 3
+  for (const [i, end] of ends.entries()) {
+    const start = ends[i - 1] ?? 0
     const lapMark = best && { time: sectorTime(best, i) }
     const useLap = lapMark && (!sectors[i] || quicker(lapMark, sectors[i]))
     const mark = useLap ? lapMark : sectors[i]
@@ -89,11 +91,19 @@ function references(best: RecordLap | undefined, sectors: readonly Mark[], lengt
   return { reference, targets, traces }
 }
 
-export function createTrial(car: Car, length: number, best?: RecordLap, sectors: readonly Mark[] = []) {
+export function createTrial(
+  car: Car,
+  course: number | SectorEnds,
+  best?: RecordLap,
+  sectors: readonly Mark[] = [],
+) {
+  const sectorEnds: SectorEnds =
+    typeof course === 'number' ? [course / 3, (2 * course) / 3, course] : course
   const first = frame(car, car.distance)
-  const history = references(best, sectors, length)
+  const history = references(best, sectors, sectorEnds)
   return {
-    length,
+    sectorEnds,
+    length: sectorEnds[2],
     // best/targets are personal records. result/sectors belong only to
     // this session, even if all its laps are slower than a previous one.
     prior: best,
@@ -133,7 +143,7 @@ export function syncTargets(trial: Trial, lap: RecordLap | undefined, sectors: r
     trial.priorSectors[i] = s
     return s
   })
-  Object.assign(trial, references(trial.best, merged, trial.length))
+  Object.assign(trial, references(trial.best, merged, trial.sectorEnds))
 }
 
 function closeSector(trial: Trial, split: number) {
@@ -179,10 +189,10 @@ function closeLap(trial: Trial, crossing: number, first: Frame) {
   trial.recording = [first]
 }
 
-// Use exactly the same finish distance as race.ts. Multiplying by three
-// before dividing can land one floating-point step beyond the finish.
-function nextGate(trial: Trial) {
-  return (trial.completed + (trial.splits.length + 1) / 3) * trial.length
+// Adding a lap to the base can round past the finish used by race.ts.
+function nextGate(trial: Trial, base: number) {
+  const i = trial.splits.length
+  return i === 2 ? (trial.completed + 1) * trial.length : base + trial.sectorEnds[i]
 }
 
 // A time trial has one continuous physics clock. Stop each timer on its
@@ -199,12 +209,12 @@ export function advanceTrial(trial: Trial, car: Car, before: number, elapsed: nu
   let from: Pose = previous
   let clock = elapsed
   let start = trial.lapStart + (trial.splits.at(-1) ?? 0)
-  let gate = nextGate(trial)
+  let gate = nextGate(trial, base)
   while (car.distance >= gate && before < gate) {
     const fraction = clamp((gate - before) / (car.distance - before), 0, 1)
     const crossing = elapsed + dt * fraction
     const pose = interpolate(previous, car, fraction)
-    const finish = { ...pose, distance: gate - base }
+    const finish = { ...pose, distance: trial.sectorEnds[trial.splits.length] }
     sample(trial.segment, from, pose, base, clock - start, crossing - clock, finish)
     closeSector(trial, crossing - trial.lapStart)
     if (trial.splits.length === 3) {
@@ -218,7 +228,7 @@ export function advanceTrial(trial: Trial, car: Car, before: number, elapsed: nu
     trial.segment = [frame(finish, finish.distance)]
     start = clock = crossing
     from = pose
-    gate = nextGate(trial)
+    gate = nextGate(trial, base)
   }
   sample(trial.segment, from, car, base, clock - start, elapsed + dt - clock)
   const lapTick = Math.max(elapsed, trial.lapStart)

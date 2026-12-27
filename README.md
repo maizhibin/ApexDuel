@@ -119,7 +119,7 @@ Each lap starts with the [Gold target](docs/en/MEDALS.md). The panel switches to
 
 Pause and choose **End session** to [review your fastest complete lap, medal and sector bests](docs/en/trial-medals.webp). In the sector panel, S2 · L1 means you set your best second sector on lap one. Replay shows up to 20 seconds leading into your fastest finish. Slower attempts leave your personal records intact.
 
-Open your records or select your best time at the top right of the grid. Each circuit keeps separate times by direction, car, weather, time of day, transmission and ABS/TCS combination. Use automatic gears with both assists on to challenge the earliest records. Tires and steering lock can vary within a group.
+Open your records or select your best time at the top right of the grid. Each circuit keeps separate times by direction, car, weather, time of day, transmission and ABS/TCS combination. To challenge early records on the same version of a circuit, use automatic gears with both assists on. Tires and steering lock can vary within a group.
 
 Times live in this browser. The most recently improved records have priority for ghost storage. A lap or sector lasting 24 minutes or more retains its time without a ghost. If storage is restricted, keep racing in the same tab. Switching back to racing restores your previous lap and opponent counts.
 
@@ -257,7 +257,9 @@ Start with one lap on the [Nordschleife](docs/en/nordschleife.webp). Large scree
 
 ![Six cars at the Nordschleife with live gaps, TCS and drafting cues in split screen](docs/en/nordschleife-race.webp)
 
-The [Nordschleife](docs/en/NORDSCHLEIFE.md) follows OpenStreetMap geometry and elevation data from Rhineland-Palatinate. The 20.832 km lap spans about 293 m of elevation. Crests, compressions and the concrete troughs at both Karussells affect grip. The four Grand Prix circuits are flat and hand-built from published maps. See [circuit sources and design choices](docs/en/CIRCUITS.md).
+The [Nordschleife](docs/en/NORDSCHLEIFE.md) follows OpenStreetMap geometry and elevation data from Rhineland-Palatinate. The 20.832 km lap spans about 293 m of elevation. Crests, compressions and the concrete troughs at both Karussells affect grip.
+
+The [Grand Prix guide](docs/en/GRAND-PRIX.md) covers corners, elevation and timing gates at all four venues. Road gradients and banking come from LiDAR at Monza, Silverstone and the Red Bull Ring. Shanghai uses a profile fitted to published engineering and race data. The revised layouts keep lap times and ghosts separate from earlier versions. Try the [Red Bull Ring time trial](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E7%BA%A2%E7%89%9B%E7%8E%AF%E8%B5%9B%E9%81%93/forward/clear/day/trial/1) to feel the climb to Turn 3 and the downhill braking zone for Turn 4. See [all circuits](docs/en/CIRCUITS.md).
 
 | Circuit | Lap length | Difficulty or character |
 | --- | ---: | --- |

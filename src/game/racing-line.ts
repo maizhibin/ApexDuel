@@ -10,7 +10,8 @@ function fitLine(circuit: Circuit) {
   const h = circuit.length / n
   // Keep the route guide on the right half of two-way city roads.
   const city = circuit.series === 'city'
-  const edge = city ? 2.15 : circuit.series === 'ring' ? 2.4 : asphaltEdge - 3.8
+  const gp = circuit.series === 'f1'
+  const edge = city ? 2.15 : circuit.series === 'ring' ? 2.4 : gp ? 3.8 : asphaltEdge - 3.8
   const knots = Array.from({ length: n }, (_, i) => circuit.at(h * i))
   // Adjacent arcs of a tightening bend can have the same sign. Minimising
   // curvature alone can put the whole second apex on the outside. Anchor
@@ -26,6 +27,20 @@ function fitLine(circuit: Circuit) {
       if (p.bend > -0.004) lower[i] = -room
     }
   }
+  if (gp) {
+    // At a hairpin the inside lane is shorter by the fraction d/R.
+    // Reserve room for the tyres and limit the cut before fitting the
+    // transition, otherwise a single metre can cost a third of the arc.
+    for (const [i, p] of knots.entries()) {
+      let room = Math.min(edge, (p.halfWidth ?? asphaltEdge) - 2.6)
+      for (let d = -16; d <= 16; d++) {
+        const k = Math.abs(circuit.samples[wrap(Math.round(h * i) + d, circuit.samples.length)].bend)
+        if (k > 0) room = Math.min(room, 0.18 / k)
+      }
+      lower[i] = -room
+      upper[i] = room
+    }
+  }
   const { samples, step } = circuit
   let entry = 0
   while (entry < samples.length) {
@@ -35,7 +50,10 @@ function fitLine(circuit: Circuit) {
     if ((end - entry) * step >= 4 * h) {
       const knot = Math.floor(((entry + end) * step) / (2 * h))
       const bound = inside > 0 ? lower : upper
-      bound[knot] = bound[(knot + 1) % n] = inside * edge * 0.85
+      for (const i of [knot, (knot + 1) % n]) {
+        const room = gp ? Math.abs(bound[i]) : edge
+        bound[i] = inside * Math.min(room, edge * 0.85)
+      }
     }
     entry = Math.max(end, entry + 1)
   }
@@ -188,7 +206,10 @@ function build(circuit: Circuit) {
       // Extra stopping distance under sustained lock, calibrated against
       // full-pressure braking on dry, wet and snowy approaches. Keep the
       // same apex and reaction margins for drivers who can feather the brake.
-      const reserve = base ? 0.95 - 0.21 * Math.sqrt(Math.max(0, 1 - car.spec.grip / base.grip)) : 1
+      const grip = base ? 0.95 - 0.21 * Math.sqrt(Math.max(0, 1 - car.spec.grip / base.grip)) : 1
+      // GP chicanes need some tyre force for the change of direction
+      // during trail braking, especially on the new narrow entries.
+      const reserve = circuit.series === 'f1' ? 0.85 * grip : grip
       plan = {
         lift: speedProfile(path, circuit.step, car.spec, margins.lift, reserve),
         brake: speedProfile(path, circuit.step, car.spec, margins.brake, reserve),

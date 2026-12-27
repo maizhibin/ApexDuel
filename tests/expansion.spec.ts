@@ -159,6 +159,28 @@ test('each category remembers its own track when switching between all three', a
     await page.click(`[data-cmd="${series}"]`)
     await expect(page.locator('input[name=layout]:checked')).toHaveValue(String(index))
     await expect(page.locator('input[name=direction]:checked')).toHaveValue('reverse')
+    if (series === 'f1') {
+      await expect(page.locator('.layout .relief')).toHaveText([
+        '高差 12.6 m',
+        '高差 11.3 m',
+        '高差 7.4 m',
+        '高差 63.3 m',
+      ])
+      await expect(profile).toHaveCount(4)
+      const lines = await profile
+        .locator('polyline')
+        .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('points')))
+      expect(new Set(lines).size).toBe(4)
+      for (const graph of await profile.all()) {
+        await expect(graph).toBeVisible()
+        await expect(graph).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)')
+      }
+      await expect(page.locator('.gp-source a').first()).toHaveAttribute(
+        'href',
+        /openstreetmap.org\/copyright$/,
+      )
+      await expect(page.locator('.gp-source a').last()).toHaveAttribute('href', /docs\/GRAND-PRIX\.md$/)
+    }
   }
 })
 

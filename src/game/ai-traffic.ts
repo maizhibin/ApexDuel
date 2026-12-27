@@ -1,9 +1,11 @@
 import { type Circuit, clamp, mix, wrap } from './circuit.ts'
 import type { TrafficCar } from './city-traffic.ts'
 import type { Car } from './race.ts'
+import { tyreGrip } from './vehicles.ts'
 
 type Traffic = {
   ordinary?: boolean
+  tight?: boolean
   other: Pick<Car, 'id' | 'offset' | 'speed'>
   gap: number
   left: number
@@ -15,7 +17,7 @@ type Traffic = {
   drift: number
 }
 
-function lateralSpeed(car: Car) {
+export function lateralSpeed(car: Car) {
   return car.speed * Math.sin(car.yaw) + car.slip * Math.cos(car.yaw)
 }
 
@@ -89,9 +91,10 @@ export function racecraft(
   function passTraffic(car: Car, speed: number, line: number, target: number, wet: number) {
     const vx = lateralSpeed(car)
     // Leave the oncoming lane clear, including around a blind turn.
-    const edge = car.roadEdge - 1.45
+    const edge = car.roadEdge - (circuit.series === 'f1' && traffic.some((t) => t.tight) ? 1.25 : 1.45)
     line = chooseLane(car, traffic, line, street.length ? -1.72 : -edge, edge)
-    let urgent = false,
+    let tight = false,
+      urgent = false,
       hazard = false
     for (const t of traffic) {
       const { other, nose, halfWidth, gap, drift } = t
@@ -112,6 +115,10 @@ export function racecraft(
       if (separation > halfWidth + (other.speed < 7 ? 0.25 : 0.42)) continue
       const free = Math.abs(line - other.offset) - halfWidth
       hazard = true
+      if (t.tight && side === t.side && free > 0) {
+        tight = true
+        urgent = true
+      }
       // Match a blocked lane's pace or buy the time needed to move clear.
       const room = free > 0.32
       const shift = clamp(halfWidth + 0.45 - lateral, 0, 5)
@@ -122,10 +129,18 @@ export function racecraft(
         : other.speed + (space - 3.8 - wet) * 0.7
       if (!room || closing > 0) target = Math.min(target, Math.max(2.2, limit))
     }
-    return { line, target, hazard, urgent }
+    return { line, target, hazard, urgent, tight }
   }
 
-  return (car: Car, cars: Car[], line: number, freeSpeed: number, wet: number, straight: boolean) => {
+  return (
+    car: Car,
+    cars: Car[],
+    line: number,
+    freeSpeed: number,
+    wet: number,
+    straight: boolean,
+    bend: number,
+  ) => {
     const speed = Math.max(0, car.speed)
     const stopped = stationaryCars(car, cars, speed, freeSpeed)
     let target = stopped.target
@@ -198,10 +213,32 @@ export function racecraft(
       const look = clamp((gap - nose) / Math.max(7, closing), 0.58, 0.72)
       const shift = clamp(0.13 * acceleration + drift * look, -2.6, 2.6)
       const late = closing > 12 && gap < nose + closing * 1.1 && Math.abs(dx) > 0.18 && !committed
-      const width =
-        halfWidth +
-        (alongside ? 1.19 : other.speed < 7 ? 0.85 : 0.99) +
-        wet * (other.speed < 7 ? 0 : 0.14)
+      const side = alongside || late ? Math.sign(dx) : committed
+      // On a narrow GP road, crossing a slower car's rear bumper for the
+      // wider lane can take longer than the remaining time to contact.
+      const spare = car.roadEdge - 1.25 - side * other.offset - halfWidth
+      let tight = false
+      if (
+        circuit.series === 'f1' &&
+        side &&
+        gap >= 0 &&
+        closing > 10 &&
+        gap < nose + closing * 0.76 &&
+        spare > 0 &&
+        spare < 1
+      ) {
+        const v2 = speed * speed
+        // Estimate the time for the longer move from lateral grip and bend
+        // acceleration, then allow a short delay for the steering rack.
+        const grip = tyreGrip(car.spec, v2) + side * bend * v2
+        const crossing = Math.sqrt((2 * (halfWidth + Math.abs(dx))) / Math.max(1, grip))
+        tight = gap < nose + closing * (crossing + 0.035 + wet * 0.015)
+      }
+      const width = tight
+        ? halfWidth + 0.54
+        : halfWidth +
+          (alongside ? 1.19 : other.speed < 7 ? 0.85 : 0.99) +
+          wet * (other.speed < 7 ? 0 : 0.14)
       traffic.push({
         other,
         gap,
@@ -211,7 +248,8 @@ export function racecraft(
         alongside,
         left: other.offset + Math.min(0, shift) - width,
         right: other.offset + Math.max(0, shift) + width,
-        side: alongside || late ? Math.sign(dx) : committed,
+        side,
+        tight,
       })
     }
     // Ordinary drivers keep their lane. Account for a bus's longer body
@@ -248,7 +286,7 @@ export function racecraft(
     }
     if (traffic.length === 0) {
       if (tow) line = mix(line, tow.offset, 1 - 0.52 * wet)
-      return { line, target, hazard: false, urgent: false }
+      return { line, target, hazard: false, urgent: false, tight: false }
     }
     return passTraffic(car, speed, line, target, wet)
   }

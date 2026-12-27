@@ -5,7 +5,6 @@ import { approachSignal } from '../game/city-signals.ts'
 import { type Championship, calendar } from '../game/cup.ts'
 import { shiftCue } from '../game/gearbox.ts'
 import { numberText, patterns } from '../game/livery.ts'
-import { ringMap } from '../game/nordschleife.ts'
 import {
   type Car,
   type Controls,
@@ -47,7 +46,7 @@ export function setIcon(button: HTMLElement, name: Icon, label: string) {
 export function mapPath(c: Circuit, count = 0) {
   if (c.series === 'city') return cityMap(c, count)
   const stride = Math.max(5, Math.floor(c.samples.length / 1500))
-  const project = c.series === 'ring' ? ringMap : ({ x, z }: Point) => [-z, x]
+  const project = c.project ?? (({ x, z }: Point) => [-z, x])
   const points = c.samples.filter((_, index) => index % stride === 0).map(project)
   const minX = Math.min(...points.map((p) => p[0]))
   const maxX = Math.max(...points.map((p) => p[0]))
@@ -500,7 +499,7 @@ export function makeHUD() {
             : `${pick('设置 AI 对手，', 'AI setup, ')}${race.rules.opponents} ${pick('名，', 'AI, ')}${difficulties[race.rules.difficulty]}`,
       )
       outline = mapPath(c, race.cars.length)
-      const credit = c.series === 'city' || c.series === 'ring'
+      const credit = c.series === 'city' || c.surveyed
       map.classList.toggle('credited', credit)
       map.innerHTML = outline.svg + (credit ? '<small>© OpenStreetMap contributors</small>' : '')
       map.setAttribute('aria-hidden', String(single && !race.tour))
@@ -577,9 +576,8 @@ export function makeHUD() {
             a[1] -= amount * dy
             b[0] += amount * dx
             b[1] += amount * dy
-            // T13 is near the bottom of the north-up map. Move a close
-            // pair together so neither dot is pushed into the attribution.
-            if (race.circuit.series === 'ring') {
+            // Keep dots on north-up maps clear of the attribution.
+            if (race.circuit.surveyed) {
               const shift = clamp(0, 8 - Math.min(a[1], b[1]), 116 - Math.max(a[1], b[1]))
               a[1] += shift
               b[1] += shift

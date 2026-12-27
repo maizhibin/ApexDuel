@@ -14,6 +14,7 @@ export default defineConfig({
             { name: 'three', test: /node_modules[\\/]three[\\/]/ },
             // Stable, reproducible geographic data changes much less often than the game.
             { name: 'hangzhou', test: /[\\/]game[\\/](?:city|hangzhou)-data\.ts$/ },
+            { name: 'grand-prix', test: /[\\/]game[\\/]grand-prix-data\.ts$/ },
             { name: 'nordschleife', test: /[\\/]game[\\/]nordschleife-data\.ts$/ },
           ],
         },

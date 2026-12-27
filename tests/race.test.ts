@@ -37,9 +37,11 @@ test('every layout closes smoothly with continuous, correctly oriented lanes', (
     for (let i = 0; i < length; i++) {
       const a = at(i),
         b = at(i + 1)
-      const ring = circuit.series === 'ring'
-      assert.ok(Math.abs(Math.hypot(a.x - b.x, a.z - b.z, ring ? a.height - b.height : 0) - 1) < 0.004)
-      assert.ok(Math.abs(a.bend) < (ring ? 0.05 : 0.024))
+      const dh = circuit.surveyed ? a.height - b.height : 0
+      assert.ok(Math.abs(Math.hypot(a.x - b.x, a.z - b.z, dh) - 1) < 0.004)
+      // Rettifilo and Shanghai T14 have centreline radii below 12 metres.
+      const limit = circuit.series === 'f1' ? 0.096 : circuit.series === 'ring' ? 0.05 : 0.024
+      assert.ok(Math.abs(a.bend) < limit)
       assert.ok(Math.abs(Math.hypot(a.tx, a.tz) - 1) < 0.001)
       const right = at(i, barrier)
       assert.ok(Math.abs(Math.hypot(a.x - right.x, a.z - right.z) - barrier) < 0.005)

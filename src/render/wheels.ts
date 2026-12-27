@@ -21,7 +21,7 @@ export function halfTrack(body: Vehicle | undefined, front: boolean) {
 // Let the wheels extend beneath the body across a ridge. The Formula
 // diffuser runs very close to the ground; closed cars have more clearance.
 export function suspension(circuit: Circuit, distance: number, offset: number, closed: boolean) {
-  if (circuit.series !== 'ring') return
+  if (!circuit.surveyed) return
   const p = circuit.at(distance)
   const axle = axleHeight(p, offset)
   const travel = Math.max(0, axleCrown(p, offset, axle) - (closed ? 0.024 : 0))

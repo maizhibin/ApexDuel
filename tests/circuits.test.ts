@@ -31,9 +31,17 @@ test('real courses have their reference lengths, clockwise direction and the cor
       assert.ok(c.at(-80).bend > 0.03 && c.at(180).bend < -0.03)
       continue
     }
-    // The lakeside start follows a shorter pair of tangents on Beishan Street.
-    const straight = c.series === 'city' ? 80 : 150
-    for (let d = -straight; d <= straight; d += 5) {
+    if (c.series === 'f1') {
+      // At Monza the control line is 309 m behind the grid, still on
+      // the gentle sweep exiting Alboreto. Keep the measured trajectory.
+      for (let d = -65; d <= 65; d++) {
+        const p = c.at(d)
+        assert.ok(Math.abs(p.x) < 1.25 && Math.abs(p.z + d) < 0.1, c.name)
+      }
+      continue
+    }
+    // The lakeside start follows a short tangent on Beishan Street.
+    for (let d = -80; d <= 80; d += 5) {
       const p = c.at(d)
       assert.ok(Math.abs(p.x) < 0.001 && Math.abs(p.z + d) < 0.001, c.name)
     }
@@ -99,15 +107,14 @@ test('the new originals preserve previous IDs and give three different rhythm an
 test('mountains and bridges preserve their grid slope and clear the ground along their full length', () => {
   for (const c of circuits) {
     const city = c.series === 'city'
-    if (!city && c.series !== 'ring' && c.theme !== 'lake' && c.theme !== 'fjord') {
+    if (!c.elevated) {
       assert.ok(
         c.samples.every((p) => p.height === 0 && p.grade === 0),
         c.name,
       )
       continue
     }
-    const ring = c.series === 'ring'
-    if (!ring)
+    if (!c.surveyed)
       for (let d = -180; d <= 180; d++) {
         assert.equal(c.heightAt(d), 0)
         assert.equal(c.at(d).grade, 0)
@@ -117,18 +124,19 @@ test('mountains and bridges preserve their grid slope and clear the ground along
       const d = i * c.step
       const a = c.at(d - 1)
       const b = c.at(d + 1)
-      const grade = (b.height - a.height) / (ring ? Math.hypot(b.x - a.x, b.z - a.z) : 2)
+      const grade = (b.height - a.height) / (c.surveyed ? Math.hypot(b.x - a.x, b.z - a.z) : 2)
       // The six short bridge approaches level off over 56 m. A one-meter
       // finite difference at the bank also samples the flat road beside it.
       assert.ok(
-        Math.abs(p.grade) < (ring ? 0.16 : 0.1) && Math.abs(p.grade - grade) < (city ? 0.001 : 0.0002),
+        Math.abs(p.grade) < (c.surveyed ? 0.16 : 0.1) &&
+          Math.abs(p.grade - grade) < (city ? 0.001 : 0.0002),
       )
       const edge = p.halfWidth ?? asphaltEdge
-      for (const side of [-c.wall, -edge, 0, edge, c.wall]) {
+      for (const side of [-c.vergeAt(d, -1).wall, -edge, 0, edge, c.vergeAt(d, 1).wall]) {
         const point = c.at(d, side)
         const gap = point.height - c.groundAt(point.x, point.z)
         if (city) assert.ok(Math.abs(gap - p.height - 0.06) < 1e-5)
-        else if (ring)
+        else if (c.surveyed)
           assert.ok(gap > 0.15 && gap < 3, `terrain clearance at ${d} m and ${side} m offset`)
         else assert.ok(gap > 0.04 && gap < 0.35, `terrain clearance at ${d} m and ${side} m offset`)
       }
@@ -142,9 +150,10 @@ test('non-adjacent sections have space for both sets of barriers, boards and lig
     // for the combined uncertainty at both ends of each distance check.
     const stride = Math.floor(4 / step)
     const near = Math.ceil(100 / step)
-    // Near the Karussell the road doubles back on a wooded slope. There
-    // are no stadium lights here, just an Armco barrier and verge.
-    const clearance = (2 * (wall + (series === 'ring' ? 3 : 15)) + 4) ** 2
+    // The GP hairpins and Karussell turn back on themselves. Surveyed
+    // roads place fixtures close to their rails and check setbacks locally.
+    const margin = series === 'ring' || series === 'f1' ? 3 : 15
+    const clearance = (2 * (wall + margin) + 4) ** 2
     for (let i = 0; i < samples.length; i += stride) {
       const a = samples[i]
       const end = Math.min(samples.length, i + samples.length - near)

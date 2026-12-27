@@ -1,9 +1,10 @@
 import { axleBank, crossHeight } from './cross-section.ts'
-import { grandPrixLayouts } from './grand-prix.ts'
+import { grandPrixLayouts, type Verge } from './grand-prix.ts'
 import { hangzhou, hangzhouElevation } from './hangzhou-course.ts'
-import { nordschleife, ringGround } from './nordschleife.ts'
+import { nordschleife } from './nordschleife.ts'
 import { fjordProfile, lakeProfile, originalRoutes, type Theme } from './original-routes.ts'
 import { ringVerge, ringWall } from './ring-verges.ts'
+import type { surveyRoad } from './survey.ts'
 import { applyElevation, hillside } from './terrain.ts'
 
 // World coordinates are metres. At the grid the car faces -Z and its right is +X.
@@ -29,7 +30,9 @@ type Layout = {
   theme?: Theme
   country?: string
   lapLength?: number
-} & ({ points: readonly Corner[] } | { survey: () => RoadSample[]; lapLength: number })
+  splits?: readonly [number, number]
+  verge?: (s: number, side: number, base: Verge) => Verge
+} & ({ points: readonly Corner[] } | ReturnType<typeof surveyRoad>)
 
 export const layouts: Layout[] = [
   {
@@ -203,13 +206,19 @@ function sampledCircuit(
   samples: RoadSample[],
   rotatedGround?: (x: number, z: number) => number,
 ) {
+  const splits = layout.splits ?? [length / 3, (2 * length) / 3]
+  const sectorEnds: readonly [number, number, number] =
+    reversed && layout.splits
+      ? [length - splits[1], length - splits[0], length]
+      : [splits[0], splits[1], length]
   const count = samples.length
-  const mountain = layout.series === 'ring' || layout.theme === 'lake' || layout.theme === 'fjord'
+  const surveyed = 'survey' in layout
+  const mountain = surveyed || layout.theme === 'lake' || layout.theme === 'fjord'
   const elevated = mountain || layout.series === 'city'
   const ring = layout.series === 'ring'
   const groundAt =
     rotatedGround ??
-    (mountain ? hillside(samples, layout.theme, ring ? ringGround : undefined) : () => -0.06)
+    (mountain ? hillside(samples, layout.theme, surveyed ? layout.ground : undefined) : () => -0.06)
   const step = length / count
   const sample = (i: number) => samples[wrap(i, count)]
   function heightAt(distance: number) {
@@ -257,17 +266,18 @@ function sampledCircuit(
   const series: Series = layout.series ?? 'original'
   const wall = ring ? ringWall : barrier
   const standardVerge = { wall, sand: false }
-  function vergeAt(distance: number, lateral: number) {
-    if (!ring) return standardVerge
-    return reversed
-      ? ringVerge(wrap(-distance, length), -lateral)
-      : ringVerge(wrap(distance, length), lateral)
+  const verge = layout.verge ?? (ring ? ringVerge : undefined)
+  function vergeAt(distance: number, lateral: number): Verge {
+    if (!verge) return standardVerge
+    const sign = reversed ? -1 : 1
+    return verge(wrap(distance * sign, length), lateral * sign, standardVerge)
   }
   return {
     ...layout,
     series,
     index,
     reversed,
+    sectorEnds,
     length,
     step,
     samples,
@@ -275,6 +285,8 @@ function sampledCircuit(
     heightAt,
     groundAt,
     elevated,
+    surveyed,
+    project: surveyed ? layout.project : undefined,
     wall,
     vergeAt,
   }

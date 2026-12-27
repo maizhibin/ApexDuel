@@ -2,7 +2,7 @@
 
 # 赛道与行驶方向
 
-《巅峰对决》提供七条原创赛道、四条 F1 大奖赛布局、纽博格林北环和杭州西湖环线。13 条赛道均可正向或反向跑，共 26 种路线。纽北按三维中心线计算圈长，其余路线采用平面中心线长度，比赛用时会随走线、车速和天气变化。
+《巅峰对决》提供七条原创赛道、四条 F1 大奖赛布局、纽博格林北环和杭州西湖环线。13 条赛道均可正向或反向跑，共 26 种路线。四条大奖赛路线和纽北按三维中心线计算圈长，其余路线采用平面中心线长度，比赛用时会随走线、车速和天气变化。
 
 ## 原创赛道
 
@@ -23,10 +23,10 @@
 
 | 场地 | 游戏单圈 | 正向跑法 | 路线与圈长参考 |
 | --- | ---: | --- | --- |
-| 🇮🇹 蒙扎国家赛车场 | 5.793 km | 主直道末端先右后左，连续过两个 Lesmo 右弯，出 Ascari 后加速，再过逐渐放宽的 Parabolica。 | [FIA 意大利站赛道图](https://www.fia.com/system/files/decision-document/2025_italian_grand_prix_-_event_notes_-_circuit_map_pit_lane_emergency_exit_map_quarantine_zone_and_red_zones.pdf#page=2) · [蒙扎弯道介绍](https://www.monzanet.it/tracciato-pista-monza/) |
-| 🇬🇧 银石赛道 | 5.891 km | 先过 Abbey 和 Farm，在 The Loop 收紧线路。跑完 Copse 后接 Maggotts、Becketts 与 Chapel，沿 Hangar 直道驶入 Stowe。 | [FIA 英国站赛道图](https://www.fia.com/system/files/decision-document/2025_british_grand_prix_-_event_notes_-_circuit_map_v2.pdf#page=2) · [银石弯道图](https://www.silverstone.co.uk/sites/default/files/pdf/British%20GT%202025%20Map.pdf#page=1) |
-| 🇨🇳 上海国际赛车场 | 5.451 km | 一号弯起向右越收越紧，三、四号弯反向展开。七、八号弯连续变向，十三号弯驶上后直道，提前准备十四号发夹弯。 | [FIA 中国站赛道图](https://www.fia.com/system/files/decision-document/2026_chinese_grand_prix_-_competition_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_battery_containment_area_and_red_zone.pdf#page=2) · [F1 中国站介绍](https://www.formula1.com/en/racing/2025/china/circuit) |
-| 🇦🇹 红牛环赛道 | 4.326 km | 起步右转后经过二号缓弯，重刹进三号右弯。中段连续左转，末段过 Rindt 和最后一个右弯回到主直道。 | [FIA 奥地利站赛道图](https://www.fia.com/system/files/decision-document/2025_spielberg_event_-_circuit_map_-_spielberg_2025_0.pdf#page=2) · [红牛环圈长与弯名](https://www.redbullring.com/en/events-tickets/formula-1/formula-1-circuit/) |
+| 🇮🇹 蒙扎国家赛车场 | 5.793 km | 主直道末端先右后左，连续过两个 Lesmo 右弯，出 Ascari 后加速，再过逐渐放宽的 Parabolica。 | [FIA 意大利站赛道图](https://www.fia.com/system/files/decision-document/2026_italian_grand_prix_-_competition_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_and_red_zone.pdf#page=2) · [蒙扎弯道介绍](https://www.monzanet.it/tracciato-pista-monza/) |
+| 🇬🇧 银石赛道 | 5.891 km | 先过 Abbey 和 Farm，在 The Loop 收紧线路。跑完 Copse 后接 Maggotts、Becketts 与 Chapel，沿 Hangar 直道驶入 Stowe。 | [FIA 英国站赛道图](https://www.fia.com/system/files/decision-document/2026_british_grand_prix_-_competition_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_and_red_zone.pdf#page=2) · [银石弯道图](https://www.silverstone.co.uk/sites/default/files/pdf/British%20GT%202025%20Map.pdf#page=1) |
+| 🇨🇳 上海国际赛车场 | 5.451 km | 一号弯起向右越收越紧，三、四号弯反向展开。七、八号弯连续变向，十三号弯驶上后直道，提前准备十四号发夹弯。 | [FIA 中国站赛道图](https://www.fia.com/system/files/decision-document/2026_chinese_grand_prix_-_competition_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_battery_containment_area_and_red_zone.pdf#page=2) · [F1 中国站介绍](https://www.formula1.com/en/racing/2026/china) |
+| 🇦🇹 红牛环赛道 | 4.326 km | 起步右转后经过二号缓弯，重刹进三号右弯。中段连续左转，末段过 Rindt 和最后一个右弯回到主直道。 | [FIA 奥地利站赛道图](https://www.fia.com/system/files/decision-document/2026_austrian_grand_prix_-_competition_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_and_red_zone.pdf#page=2) · [红牛环圈长与弯名](https://www.redbullring.com/en/events-tickets/formula-1/formula-1-circuit/) |
 | 🇩🇪 纽博格林北环 | 20.832 km | 从 T13 出发，穿过 Hatzenbach 连弯和 Flugplatz。越过 Fuchsröhre 谷底后向 Breidscheid 下行，随后爬坡穿过 Karussell，沿 Döttinger Höhe 长直道冲向末段。 | [纽博格林官方计时说明](https://www.nuerburgring.de/info/nuerburgring/records?locale=en) · [北环分段与公里标](https://www.doc-scholl.de/fileadmin/website/Strecken%C3%BCbersicht/Streckenplaene/Streckenskizze_NBR.pdf) · [分段驾驶参考](https://www.nordschleife-erfahren.de/streckenuebersicht/streckenverlauf/) |
 
 ## 城市系列 · 杭州
@@ -41,9 +41,9 @@
 
 ## 游戏内的调整
 
-四条大奖赛路线按公开赛道图中的发车方向、主要弯序和相对位置手工建模。[大奖赛控制点](../src/game/grand-prix.ts)定义相邻直线的交点和转弯半径，[赛道生成器](../src/game/circuit.ts)用相切圆弧连接各段，再等比例缩放至参考圈长。纽北从[路网和地形数据](../src/game/nordschleife.ts)恢复三维路线。地图、路面、物理、引导线和 AI 共用赛道采样点。
+[四站大奖赛路书](GRAND-PRIX.md)列出了各站高差、主要弯道和两处分段线。[三维中心线](../src/game/survey.ts)以 OpenStreetMap 坐标为基础，欧洲三站采用测绘地形，上海按工程资料和赛会数据拟合。反向比赛按相反顺序通过同一组分段线。[纽北](../src/game/nordschleife.ts)使用相同的路面采样方法。小地图、路面、物理、引导线和 AI 共用这些采样点。
 
-纽北有变化的路宽、纵坡和横坡，两个回环的内侧混凝土槽有独立的倾斜角度。其余竞速主线采用统一路宽，杭州支路按道路等级设置宽度。镜湖、冰湾和杨公堤六桥也有起伏。游戏省略独立维修通道，部分赛道调整了急弯半径，以便键盘和触屏驾驶。制动点和圈速仅适用于游戏。
+纽北有变化的路宽、纵坡和横坡，两个回环的内侧混凝土槽有独立的倾斜角度。蒙扎、上海和红牛环按路段调整路宽，银石按平均宽度 15 m 处理。杭州支路按道路等级设置宽度。镜湖、冰湾和杨公堤六桥也有起伏。游戏省略独立维修通道，部分赛道调整了急弯半径，以便键盘和触屏驾驶。制动点和圈速仅适用于游戏。
 
 ## 场景与地标
 

@@ -82,6 +82,13 @@ function axleDirt(center: number, halfTrack: number, edge: number) {
   return 0.5 * (outside(center - halfTrack, edge) + outside(center + halfTrack, edge))
 }
 
+// Each tyre builds drag over the first 20 cm of the gravel strip.
+// A sliding car can have one front or rear tyre in it at a time.
+function axleGravel(center: number, halfTrack: number, inner: number, outer: number) {
+  const load = (x: number) => clamp(5 * Math.min(x - inner, outer - x), 0, 1)
+  return 0.5 * (load(Math.abs(center - halfTrack)) + load(Math.abs(center + halfTrack)))
+}
+
 // Single-track tyre model in the car's body frame. All forces below are
 // divided by mass. Braking and steering share a friction circle.
 function tyre(slipAngle: number, limit: number, drive: number, stiffness: number) {
@@ -119,18 +126,29 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
     cos = Math.cos(car.yaw)
   const w = s.width * 0.402 * cos
   const street = car.street
-  const ring = circuit.series === 'ring'
-  const section = street ?? circuit.at(car.distance, ring ? car.offset : 0)
+  const surveyed = circuit.surveyed
+  const section = street ?? circuit.at(car.distance, surveyed ? car.offset : 0)
   const forces = 'halfWidth' in section ? roadForces(section) : undefined
   const width = ('halfWidth' in section && section.halfWidth) || asphaltEdge
   car.roadEdge = width
-  const gravel = ring && circuit.vergeAt(car.distance, car.offset).sand
-  car.kerb = !gravel && (!('halfWidth' in section) || hasKerb(section, car.offset))
+  // A gravel strip at a GP exit sits behind the kerb. The tyre must
+  // actually reach it. Aremberg's gravel starts at the white line.
+  const verge = surveyed ? circuit.vergeAt(car.distance, car.offset) : undefined
+  const sand = verge?.sand && verge.gravelGap === undefined
+  car.kerb = !sand && (!('halfWidth' in section) || hasKerb(section, car.offset))
   const dirtEdge = car.kerb ? width : width - 0.94
   const offRoad = street && clamp((street.edge + 0.6) * 0.66, 0, 1)
-  const frontDirt = offRoad ?? axleDirt(car.offset + s.front * sin, w, dirtEdge)
-  const rearDirt = offRoad ?? axleDirt(car.offset - s.rear * sin, w, dirtEdge)
+  const frontX = car.offset + s.front * sin
+  const rearX = car.offset - s.rear * sin
+  const frontDirt = offRoad ?? axleDirt(frontX, w, dirtEdge)
+  const rearDirt = offRoad ?? axleDirt(rearX, w, dirtEdge)
   const dirt = (frontDirt + rearDirt) * 0.5
+  let gravel = sand ? dirt : 0
+  if (verge?.sand && verge.gravelGap !== undefined) {
+    const inner = width + verge.gravelGap
+    const outer = inner + (verge.gravelWidth ?? Infinity)
+    gravel = 0.5 * (axleGravel(frontX, w, inner, outer) + axleGravel(rearX, w, inner, outer))
+  }
   const edge = street
     ? street.edge > -0.6
     : car.kerb && Math.abs(car.offset) > width - 0.62 && Math.abs(car.offset) < width + 1.35
@@ -210,7 +228,8 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number) {
   const resistance =
     0.34 +
     airDrag * (1 - car.draft * 0.29) +
-    dirt * (0.5 + 0.055 * speed + 0.0058 * squared + (gravel ? Math.min(3.5, speed * 0.14) : 0))
+    dirt * (0.5 + 0.055 * speed + 0.0058 * squared) +
+    gravel * Math.min(3.5, speed * 0.14)
   // The circuit grade is rise per horizontal metre. Project gravity along
   // the car, outside the tyre friction budget. Maintain the low-speed hold.
   const slope = slopeAcceleration(section.grade) * cos * clamp(speed / 1.5, 0, 1)

@@ -58,10 +58,11 @@ function floodlights(root: THREE.Group, circuit: Circuit, mat: Surfaces) {
         positions.push(...place(pt, side - sign * 2.52, 7.81))
         continue
       }
-      const post = sign * (circuit.wall + 0.31)
+      const post = sign * (circuit.vergeAt(i * spacing - 22, sign).wall + 0.31)
       const lamp = post - sign * 1.74
       const base = place(pt, post, 0),
         top = place(pt, post, 9.4)
+      if (circuit.series === 'f1') base[1] = Math.min(base[1], circuit.groundAt(base[0], base[2]) - 0.12)
       lamps.beam(base, top, 0.16, '#737d8c')
       lamps.beam(place(pt, post, 8.44), place(pt, lamp, 9.4), 0.09, '#657386')
       lamps.beam(top, place(pt, lamp, 9.4), 0.16, '#9eacc1')

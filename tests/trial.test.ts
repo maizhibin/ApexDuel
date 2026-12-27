@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { makeAI } from '../src/game/ai.ts'
 import { circuitFor, circuits, grid } from '../src/game/circuit.ts'
 import { idleControls, makeRace, stepRace, timeStep } from '../src/game/race.ts'
 import {
@@ -126,6 +127,82 @@ test('record keys separate location, direction, model, weather and light while a
     trialKey(course, { ...settings, setup: [{ ...settings.setup[0], lock: 40 }, settings.setup[1]] }),
   ])
   assert.equal(keys.size, 6)
+})
+
+test('fractional circuits complete a lap exactly at the race finish distance', () => {
+  const { cars, trial } = makeRace(course, 1, settings)
+  assert.ok(trial)
+  const car = cars[0]
+  for (let lap = 1; lap <= 8; lap++) {
+    const before = car.distance
+    car.distance = lap * course.length
+    advanceTrial(trial, car, before, (lap - 1) * timeStep, timeStep)
+    assert.equal(trial.completed, lap)
+    assert.equal(trial.reference?.at(-1)?.distance, course.length)
+  }
+})
+
+test('GP sectors use the control line in both directions across laps and restored ghosts', () => {
+  const controls = [idleControls(), idleControls()] as const
+  for (const [index, s1, s2, length] of [
+    [3, 1909, 3732, 5793],
+    [4, 1823, 4287, 5891],
+    [5, 1430, 2999, 5451],
+    [6, 1215, 2912, 4326],
+  ]) {
+    for (const reversed of [false, true]) {
+      const track = circuitFor(index, reversed)
+      const ends = reversed ? [length - s2, length - s1, length] : [s1, s2, length]
+      const key = trialKey(track, settings)
+      assert.ok(key.endsWith('|gp-2026'))
+      const race = makeRace(track, 1, settings)
+      const car = race.cars[0]
+      const trial = race.trial
+      assert.ok(trial)
+      race.phase = 'racing'
+      race.brains[0] = makeAI(track, car.spec, settings.difficulty, 0, car.offset)
+      while (trial.completed < 2 && race.elapsed < 400) {
+        const i = trial.splits.length
+        const gate = trial.completed * length + ends[i]
+        const before = car.distance
+        const clock = race.elapsed - trial.lapStart
+        stepRace(race, controls)
+        if (i === trial.splits.length) continue
+        assert.ok(before < gate && gate <= car.distance, `${key} gate ${gate}`)
+        const split = i === 2 ? trial.last?.time : trial.splits[i]
+        approx(split ?? -1, clock + timeStep * ((gate - before) / (car.distance - before)))
+      }
+      assert.equal(trial.completed, 2, key)
+      assert.equal(trial.lapStart, car.lastCrossing)
+      const db = storage()
+      recordBook(db).saveTrial(key, trial)
+      const saved = recordBook(db).open(key)
+      assert.ok(saved?.lap?.trace)
+      assert.equal(saved.sectors.filter((sector) => sector.trace).length, 3)
+      const best = saved.lap
+      const otherTab = makeRace(track, 1, settings).trial
+      assert.ok(otherTab)
+      recordBook(db).saveTrial(key, otherTab)
+      for (const next of [
+        makeRace(track, 1, settings, best, undefined, saved.sectors).trial,
+        makeRace(track, 1, settings, best).trial,
+        otherTab,
+      ]) {
+        assert.ok(next?.reference)
+        assert.deepEqual(
+          next.traces.map((trace) => trace?.at(-1)?.distance),
+          ends,
+        )
+        next.bySector = true
+        for (const i of [1, 2]) {
+          next.splits = best.splits.slice(0, i)
+          const t = best.splits[i - 1]
+          assert.equal(ghostPose(next, t)?.distance, ends[i - 1])
+          assert.equal(timeDelta(next, ends[i - 1], t), 0)
+        }
+      }
+    }
+  }
 })
 
 function storage(max = Infinity) {

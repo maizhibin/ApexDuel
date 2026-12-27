@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { CameraMode } from '../game/camera.ts'
 import { clamp } from '../game/circuit.ts'
+import { driverPose } from '../game/city-drive.ts'
 import type { Car, Race } from '../game/race.ts'
 import { paintTexture, seeded } from './graphics.ts'
 import { glassDarkness, hasWetGlass, tyreSpray } from './rain-state.ts'
@@ -104,9 +105,9 @@ function wheelMist(scene: THREE.Scene) {
       if (!amount || count >= maxRivals) continue
       const rear = other.spec.rear
       const length = clamp(other.speed * 0.22, 3, 12)
-      const lateral = other.offset - Math.sin(other.yaw) * rear
-      const from = race.circuit.at(other.distance - rear - 0.31, lateral)
-      const to = race.circuit.at(other.distance - rear - 0.31 - length, lateral)
+      const lateral = -Math.sin(other.yaw) * rear
+      const from = driverPose(race.circuit, other, -rear - 0.31, lateral)
+      const to = driverPose(race.circuit, other, -rear - 0.31 - length, lateral)
       root.value[count].set(from.x, from.height, from.z, other.spec.width * 0.5 - 0.16)
       tangent.value[count].set(-from.tx * length, -from.grade * length, -from.tz * length, amount)
       tail.value[count].set(to.x, to.height, to.z, other.braking ? 1 : 0.14)

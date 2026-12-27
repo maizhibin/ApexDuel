@@ -7,7 +7,9 @@ import { brakeForce, speedInBend, tyreGrip, type Vehicle, vehicles } from './veh
 function fitLine(circuit: Circuit) {
   const n = Math.round(circuit.length / 7)
   const h = circuit.length / n
-  const edge = asphaltEdge - 3.8
+  // Keep the route guide on the right half of two-way city roads.
+  const city = circuit.series === 'city'
+  const edge = city ? 2.15 : asphaltEdge - 3.8
   const knots = Array.from({ length: n }, (_, i) => circuit.at(h * i))
   // Adjacent arcs of a tightening bend can have the same sign. Minimising
   // curvature alone can put the whole second apex on the outside. Anchor
@@ -60,11 +62,12 @@ function fitLine(circuit: Circuit) {
     const i = Math.floor(u)
     const t = u - i
     const offset =
+      (city ? 3.6 : 0) +
       ((1 - t) ** 3 * offsets[wrap(i - 1, n)] +
         (4 - 6 * t ** 2 + 3 * t ** 3) * offsets[i] +
         (4 - 6 * (1 - t) ** 2 + 3 * (1 - t) ** 3) * offsets[(i + 1) % n] +
         t ** 3 * offsets[(i + 2) % n]) /
-      6
+        6
     const { x, z } = circuit.at(index * circuit.step, offset)
     return { x, z, offset }
   })

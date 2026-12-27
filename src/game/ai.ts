@@ -1,5 +1,6 @@
 import { racecraft } from './ai-traffic.ts'
 import { type Circuit, clamp, mix, smooth, wrap } from './circuit.ts'
+import type { TrafficCar } from './city-traffic.ts'
 import { maxTurnRate } from './dynamics.ts'
 import type { Car, Controls } from './race.ts'
 import { racingLine } from './racing-line.ts'
@@ -86,6 +87,7 @@ export function makeAI(
   difficulty: Difficulty,
   index: number,
   lane: number,
+  street: readonly TrafficCar[] = [],
 ) {
   const level = levels[difficulty]
   const style = styles[index % styles.length]
@@ -99,7 +101,7 @@ export function makeAI(
     return mix(speeds[i % speeds.length], speeds[(i + 1) % speeds.length], u - i)
   }
   const launch = level.reaction + ((index * 7) % 4) * 0.046
-  const traffic = racecraft(circuit, style.patience, plan)
+  const traffic = racecraft(circuit, style.patience, plan, street)
   let aim: number | undefined
   let avoiding = false
   let emergency = false
@@ -121,7 +123,9 @@ export function makeAI(
     const i = Math.floor(probe)
     const ideal = mix(path[i % path.length].offset, path[(i + 1) % path.length].offset, probe - i)
     const turn = clamp(near * 100, -1, 1)
-    const line = style.bias + ideal * style.width * (1 - 0.57 * wet) - 0.48 * wet * turn
+    const middle = circuit.series === 'city' ? 3.3 : 0
+    const line =
+      middle + style.bias + (ideal - middle) * style.width * (1 - 0.57 * wet) - 0.48 * wet * turn
     const target = plan(d + 3 + speed * 0.105)
     const straight = speed > 23 && Math.abs(near) < 0.0035 && plan(d + speed * 1.25) > speed - 2
     const pass = traffic(car, cars, line, target, wet, straight)
@@ -150,7 +154,7 @@ export function makeAI(
     const axis = clamp(demand / (maxTurnRate(speed) * clamp(0.3 + 0.7 * grip, 0.68, 1)), -1, 1)
     const edge = clamp((Math.abs(car.offset) - 5.5) / 2, 0, 1)
     const delta = pass.target * (1 - 0.16 * edge) - speed
-    let brake = pass.hazard ? 0.48 : 1
+    let brake = pass.hazard ? (street.length ? 0.71 : 0.48) : 1
     if (emergency) brake = mix(0.9, 0.3, clamp((Math.abs(car.steer) - 0.75) * 6, 0, 1))
     const pedal = pedalFor(delta, input.pedal ?? 0, level.gas, brake, dt)
     input.axis = axis

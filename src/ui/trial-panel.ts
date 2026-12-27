@@ -3,6 +3,7 @@ import { formatTime, type Race } from '../game/race.ts'
 import { assistLabel, timeNames, weatherNames } from '../game/setup.ts'
 import { isRecord, type RecordLap, type Trial, timeDelta } from '../game/trial.ts'
 import { english, pick, tr, trackText } from '../i18n.ts'
+import { osm } from './city.ts'
 import { icon } from './icons.ts'
 
 const duration = (lap: RecordLap, i: number) => lap.splits[i] - (lap.splits[i - 1] ?? 0)
@@ -95,6 +96,7 @@ export function trialPanel(race: Race, map: string) {
       ${delta === undefined ? '' : `<strong class="${color(delta)}">${diff(delta)} s</strong>`}</div>${medals.progress}</div>
       ${map}
       ${medals.times}
+      ${race.circuit.series === 'city' ? osm : ''}
     </section>
     ${
       lap

@@ -1,4 +1,5 @@
 import { grandPrixLayouts } from './grand-prix.ts'
+import { hangzhou, hangzhouElevation } from './hangzhou-course.ts'
 import { nordschleife, ringProfile } from './nordschleife.ts'
 import { fjordProfile, lakeProfile, originalRoutes, type Theme } from './original-routes.ts'
 import { applyElevation, hillside } from './terrain.ts'
@@ -14,7 +15,7 @@ export type Sample = Point & {
 }
 type RoadSample = Required<Sample>
 type Corner = readonly [x: number, z: number, radius: number]
-type Series = 'original' | 'f1' | 'ring'
+type Series = 'original' | 'f1' | 'ring' | 'city'
 type Layout = {
   name: string
   difficulty: string
@@ -73,6 +74,7 @@ export const layouts: Layout[] = [
   ...grandPrixLayouts,
   nordschleife,
   ...originalRoutes,
+  hangzhou,
 ]
 
 export const asphaltEdge = 7.8
@@ -106,7 +108,12 @@ function roundedPath(layout: Layout) {
     const b = direction(p, points[(i + 1) % points.length])
     const angle = Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z)
     const tan = Math.tan(Math.abs(angle) / 2)
-    const reach = Math.min(p.radius * tan, 0.48 * Math.min(a.length, b.length))
+    // City fillets are fitted in pairs to the available road length by the
+    // importer. Clamping them again would tighten asymmetric junctions.
+    const reach =
+      layout.series === 'city'
+        ? p.radius * tan
+        : Math.min(p.radius * tan, 0.48 * Math.min(a.length, b.length))
     const radius = (Math.sign(angle) * reach) / tan
     const cx = p.x - a.x * reach - a.z * radius
     const cz = p.z - a.z * reach + a.x * radius
@@ -167,6 +174,7 @@ export function makeCircuit(layout: Layout, index = layouts.indexOf(layout)) {
   if (layout.series === 'ring') applyElevation(samples, step, ringProfile)
   if (layout.theme === 'lake') applyElevation(samples, step, lakeProfile)
   if (layout.theme === 'fjord') applyElevation(samples, step, fjordProfile)
+  if (layout.series === 'city') applyElevation(samples, step, hangzhouElevation)
   return sampledCircuit(layout, index, false, length, samples)
 }
 
@@ -179,8 +187,9 @@ function sampledCircuit(
   rotatedGround?: (x: number, z: number) => number,
 ) {
   const count = samples.length
-  const elevated = layout.series === 'ring' || layout.theme === 'lake' || layout.theme === 'fjord'
-  const groundAt = rotatedGround ?? (elevated ? hillside(samples, layout.theme) : () => -0.06)
+  const mountain = layout.series === 'ring' || layout.theme === 'lake' || layout.theme === 'fjord'
+  const elevated = mountain || layout.series === 'city'
+  const groundAt = rotatedGround ?? (mountain ? hillside(samples, layout.theme) : () => -0.06)
   const step = length / count
   const sample = (i: number) => samples[wrap(i, count)]
   function heightAt(distance: number) {

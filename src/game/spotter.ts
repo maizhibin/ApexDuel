@@ -1,4 +1,6 @@
 import { clamp, wrap } from './circuit.ts'
+import { driverPose } from './city-drive.ts'
+import { trafficPoint } from './city-traffic.ts'
 import type { Car, Race } from './race.ts'
 
 type Level = 0 | 1 | 2
@@ -54,6 +56,65 @@ function proximity(car: Car, other: Car, distance: number, bend: number, previou
   return 0
 }
 
+// A free driver may turn onto a side street, cross the ring road or make a
+// U-turn. Project nearby bodies onto the driver's actual heading. A bus has
+// a longer blind spot than a car, even after the front axle passes.
+function streetWarnings(race: Race, car: Car, levels: Level[], sides: Sides) {
+  const { circuit } = race
+  const eye = driverPose(circuit, car)
+  const heading = Math.atan2(eye.tx, -eye.tz) + car.yaw
+  const tx = Math.sin(heading),
+    tz = -Math.cos(heading)
+  function report(
+    id: number,
+    body: { width: number; length: number },
+    p: typeof eye,
+    yaw: number,
+    speed: number,
+  ) {
+    const held = !!levels[id]
+    levels[id] = 0
+    const x = p.x - eye.x,
+      z = p.z - eye.z
+    if (x * x + z * z > 32 ** 2) return
+    const side = z * tx - x * tz
+    const distance = Math.abs(side)
+    if (distance > 8 || distance < (body.width + car.spec.width) * (held ? 0.23 : 0.29)) return
+    const angle = Math.atan2(p.tx, -p.tz) + yaw - heading
+    const cos = Math.cos(angle),
+      sin = Math.abs(Math.sin(angle))
+    const room = distance - (car.spec.width + body.width * Math.abs(cos) + body.length * sin) / 2
+    if (room > (held ? 4.25 : 3.9)) return
+    const span = (car.spec.length + body.length * Math.abs(cos) + body.width * sin) / 2
+    const gap = x * tx + z * tz
+    if (gap > span + (held ? 0.25 : 0)) return
+    const behind = -gap - span
+    const closing = Math.max(0, speed * cos - car.speed)
+    if (behind > (held ? 2.15 : 1.6) + Math.min(closing * 1.1, 12)) return
+    const level = behind <= 0 || (room < 1.15 && behind <= Math.min(closing * 0.24, 3)) ? 2 : 1
+    levels[id] = level
+    const edge = side < 0 ? 'left' : 'right'
+    if (level > sides[edge]) sides[edge] = level
+  }
+  if (race.tour)
+    for (const other of race.cars) {
+      if (car !== other) report(other.id, other.spec, driverPose(circuit, other), other.yaw, other.speed)
+    }
+  for (const v of race.traffic) {
+    const id = race.cars.length + v.id
+    if (
+      !v.branch &&
+      Math.abs(
+        wrap(v.distance - car.distance + circuit.length / 2, circuit.length) - circuit.length / 2,
+      ) > 78
+    ) {
+      levels[id] = 0
+      continue
+    }
+    report(id, v, trafficPoint(circuit, v), v.yaw, v.speed)
+  }
+}
+
 // One history per viewer, one entry per rival. The strongest warning wins
 // on each side. Reuse the output and never write to the simulation.
 export function blindSpots() {
@@ -65,6 +126,8 @@ export function blindSpots() {
       levels.length = 0
       return sides
     }
+    if (race.tour || race.traffic.length) streetWarnings(race, car, levels, sides)
+    if (race.tour) return sides
     const { length, at } = race.circuit
     let bend: number | undefined
     for (const other of race.cars) {

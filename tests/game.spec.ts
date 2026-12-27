@@ -1160,7 +1160,7 @@ test.describe('touchscreen', () => {
             }
           }
           const selector =
-            '.camera-switch,.setup-tag,.player[data-view="cockpit"] .mirror-space,.player .key,.joystick,#start,.speedo,#setup,.lap-box,.clock,nav button,.brand,.modes,.car-pick,#ai-settings,#order,.position,.turn,.feedback,#map'
+            '.camera-switch,.setup-tag,.player[data-view="cockpit"] .mirror-space,.player .key,.joystick,#city-go,#start,.speedo,#setup,.lap-box,.clock,nav button,.brand,.modes,.car-pick,#ai-settings,#order,.position,.turn,.feedback,#map'
           const nodes = [...document.querySelectorAll(selector)].filter(
             (node) => node.getClientRects().length,
           )

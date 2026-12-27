@@ -34,9 +34,9 @@ test('only exact daily links resolve, changing at Beijing midnight regardless of
   }
 })
 
-test('every sliding 24-day window covers all layouts twice with opposite directions and varied conditions', () => {
+test('every sliding 26-day window covers all layouts twice with opposite directions and varied conditions', () => {
   const period = circuits.length * 2
-  assert.equal(period, 24)
+  assert.equal(period, 26)
   for (const mode of modes) {
     const calendar: SharedRace[] = Array.from({ length: period * 3 }, (_, i) =>
       dailyRace(mode, midnight + i * day),
@@ -59,13 +59,16 @@ test('daily grids use legal fields, distinct tracks and keep vehicle and tuning 
   const original = structuredClone(defaults)
   const duelCounts = new Set()
   const soloLevels = new Set()
-  for (let i = -24; i < 365; i++) {
+  for (let i = -26; i < 365; i++) {
     const races = modes.map((mode) => dailyRace(mode, i * day))
     assert.equal(new Set(races.map((r) => r.circuit.index)).size, modes.length)
     for (const race of races) {
       const { rules, circuit, laps } = race
       assert.ok([1, 3].includes(laps))
-      if (circuit.series === 'ring' || rules.mode === 'trial') assert.equal(laps, 1)
+      if (circuit.series === 'ring' || rules.mode === 'trial' || circuit.series === 'city')
+        assert.equal(laps, 1)
+      if (circuit.series === 'city' && rules.mode !== 'trial')
+        assert.deepEqual(rules.city, { traffic: 'normal', tour: false })
       const grid = sharedGrid(local, race)
       assert.equal(grid.rules.setup, defaults.setup)
       assert.equal(grid.rules.vehicles, defaults.vehicles)

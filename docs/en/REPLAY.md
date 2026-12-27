@@ -52,7 +52,7 @@ The game updates heat 120 times per second, using actual braking force, wheel ro
 
 ## Recording and playback
 
-The game samples the race 30 times per second. A fixed-size memory buffer stores every car's position, orientation, steering, separate front and rear wheel travel, front and rear disc heat, braking and headlight states. It also stores precipitation and standing water. Six cars use about 470 KiB.
+The game samples the race 30 times per second. A fixed-size memory buffer stores every car's position, orientation, steering, separate front and rear wheel travel, front and rear disc heat, braking and headlight states. It also stores precipitation and standing water. Six race cars use about 470 KiB with traffic off. West Lake also records the position, speed, heading and braking of each traffic vehicle. The six-car buffer uses about 2.5 MiB with Normal traffic and 3.8 MiB with Heavy traffic. Two-player free drive with Heavy traffic uses about 4.0 MiB, including traffic on side streets, world positions and jumps between stops.
 
 Opening the replay copies the buffer and adds the exact state at the pause or finish. During playback and seeking, the game interpolates between adjacent samples and reconstructs each car's heading and pitch along the circuit. The recorded heat of each axle follows the playback position, including when paused, scrubbing backwards or playing in slow motion.
 

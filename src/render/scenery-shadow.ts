@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { Conditions } from '../game/setup.ts'
 import { lightDirection } from './daylight.ts'
 
-const staticGroups = new Set(['scenery-port', 'scenery-bridge', 'scenery-rocks'])
+const staticGroups = new Set(['scenery-port', 'scenery-bridge', 'scenery-rocks', 'city-blocks'])
 type ShadowRenderer = Pick<THREE.WebGLRenderer, 'render' | 'getRenderTarget' | 'setRenderTarget'>
 
 // Fit a single orthographic texture to the static casters, including changes

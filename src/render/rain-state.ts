@@ -48,6 +48,10 @@ export function wiper(race: Race, driver: Car, animate: boolean) {
 // Measure along the racing surface so a car on a neighbouring hairpin can't
 // throw water across the barrier. Gap wraps even when the leader is lapping.
 function separation(race: Race, driver: Car, rival: Car) {
+  if (driver.street && rival.street) {
+    const { x, z, heading } = driver.street
+    return (rival.street.x - x) * Math.sin(heading) - (rival.street.z - z) * Math.cos(heading)
+  }
   return wrap(rival.distance - driver.distance - driver.coast, race.circuit.length)
 }
 
@@ -64,7 +68,12 @@ export function incomingSpray(race: Race, driver: Car) {
     const amount = tyreSpray(race, driver, rival)
     if (!amount) continue
     const gap = separation(race, driver, rival)
-    const lateral = Math.abs(rival.offset - driver.offset)
+    const p = driver.street,
+      q = rival.street
+    const lateral =
+      p && q
+        ? Math.abs((q.x - p.x) * Math.cos(p.heading) + (q.z - p.z) * Math.sin(p.heading))
+        : Math.abs(rival.offset - driver.offset)
     const wake = 1 - fade(1, 2.2 + 0.062 * gap, lateral)
     strongest = Math.max(strongest, amount * wake * (1 - fade(8, 21, gap)))
   }
@@ -86,7 +95,7 @@ export function glassState(race: Race, car: Car, animate: boolean) {
   const coat = Math.max(falling, 0.32 * water) + 0.47 * wake
   // Use actual distance, not speed times clock. Braking or resuming the
   // simulation must not teleport the rivulets to new positions on the pane.
-  const travel = animate ? (car.distance + car.coast) * 0.0025 - clock * 0.027 : 0
+  const travel = animate ? (car.street?.travel ?? car.distance + car.coast) * 0.0025 - clock * 0.027 : 0
   const slip = animate ? clamp(car.yaw * 0.57 + car.lateral * 0.007, -0.31, 0.31) : 0
   return {
     ...wiper(race, car, animate),

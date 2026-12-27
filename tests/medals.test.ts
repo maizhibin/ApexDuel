@@ -93,9 +93,20 @@ test('representative standing starts still match the reference table', () => {
     [0, false, 'm4', 'clear'],
     [11, true, 'nova', 'showers'],
     [7, true, 'formula', 'snow'],
+    [12, false, 'm4', 'rain'],
+    [12, true, 'orion', 'showers'],
   ] as const) {
     const c = circuitFor(index, reversed)
-    const r = makeRace(c, 1, { ...trial, weather, vehicles: [model, model] })
+    // A saved free-drive setup must never add traffic to a timed lap.
+    const r = makeRace(c, 1, {
+      ...trial,
+      weather,
+      vehicles: [model, model],
+      city: { tour: true, traffic: 'heavy' },
+    })
+    assert.equal(r.tour, false)
+    assert.equal(r.traffic.length, 0)
+    assert.equal(r.cars.length, 1)
     const car = r.cars[0]
     r.brains[0] = makeAI(c, car.spec, 'hard', 0, car.offset)
     r.phase = 'racing'

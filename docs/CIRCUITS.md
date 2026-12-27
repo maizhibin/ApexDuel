@@ -2,7 +2,7 @@
 
 # 赛道与行驶方向
 
-《巅峰对决》提供七条原创赛道、四条 F1 大奖赛布局和纽博格林北环。12 条赛道均可正向或反向跑，共 24 种路线。游戏按赛道中心线在平面地图上的距离计算圈长，比赛用时会随走线、车速和天气变化。
+《巅峰对决》提供七条原创赛道、四条 F1 大奖赛布局、纽博格林北环和杭州西湖环线。13 条赛道均可正向或反向跑，共 26 种路线。游戏按赛道中心线在平面地图上的距离计算圈长，比赛用时会随走线、车速和天气变化。
 
 ## 原创赛道
 
@@ -29,6 +29,10 @@
 | 🇦🇹 红牛环赛道 | 4.326 km | 起步右转后经过二号缓弯，重刹进三号右弯。中段连续左转，末段过 Rindt 和最后一个右弯回到主直道。 | [FIA 奥地利站赛道图](https://www.fia.com/system/files/decision-document/2025_spielberg_event_-_circuit_map_-_spielberg_2025_0.pdf#page=2) · [红牛环圈长与弯名](https://www.redbullring.com/en/events-tickets/formula-1/formula-1-circuit/) |
 | 🇩🇪 纽博格林北环 | 20.832 km | 从 T13 出发，穿过 Hatzenbach 连弯和 Flugplatz。越过 Fuchsröhre 谷底后向 Breidscheid 下行，随后爬坡穿过 Karussell，沿 Döttinger Höhe 长直道冲向末段。 | [纽博格林官方计时说明](https://www.nuerburgring.de/info/nuerburgring/records?locale=en) · [北环分段与公里标](https://www.doc-scholl.de/fileadmin/website/Strecken%C3%BCbersicht/Streckenplaene/Streckenskizze_NBR.pdf) · [分段驾驶参考](https://www.nordschleife-erfahren.de/streckenuebersicht/streckenverlauf/) |
 
+## 城市系列 · 杭州
+
+**杭州西湖环线，12.192 公里。** 顺时针沿北山街、环城西路、庆春路、延安路、解放路、南山路、杨公堤环湖。竞速时沿主线行驶，自由巡游可以驶入沿线街区。[杭州地图数据](HANGZHOU-DATA.md)记录了道路、湖岸和地形的坐标、授权与游戏化调整。
+
 ## 纽北与反向比赛
 
 北环采用独立的 20.832 km 全圈，起终点均在 T13，不经过南侧 GP 赛道。山地路线的高低变化参考[纽博格林官方赛道史第 5 部分](https://nuerburgring.de/news/roadto100-teil-5-nordschleife-sektion-1-nordkehre-hatzenbach-hocheichen?locale=de)。游戏压缩了山路的起伏，Breidscheid 比 T13 低 153 m，经过 Hohe Acht 时已回升约 145 m。起跑区保持水平，沿途最大坡度约为 8.2%。
@@ -39,7 +43,7 @@
 
 五条真实场地路线按公开赛道图中的发车方向、主要弯序和相对位置手工建模。[大奖赛控制点](../src/game/grand-prix.ts)和[北环控制点](../src/game/nordschleife.ts)定义相邻直线的交点和转弯半径，[赛道生成器](../src/game/circuit.ts)用相切圆弧连接各段，再等比例缩放至参考圈长。地图、路面、物理、引导线和 AI 都读取这组采样点。运行时无需加载官方赛道图或第三方游戏模型。
 
-游戏采用统一宽度的路面，省略横向倾角和独立维修通道。北环、镜湖和冰湾有起伏，其他赛道均为平面。部分急弯扩大了半径，复合弯会用多段圆弧表示，以便键盘和触屏驾驶。各段距离、制动点和圈速仅适用于游戏。
+竞速主线采用统一路宽，省略横向倾角和独立维修通道。杭州的支路按道路等级设置宽度。北环、镜湖、冰湾和杨公堤六桥有起伏，其他赛道均为平面。部分急弯扩大了半径，复合弯会用多段圆弧表示，以便键盘和触屏驾驶。各段距离、制动点和圈速仅适用于游戏。
 
 ## 场景与地标
 
@@ -55,5 +59,5 @@
 
 | 命令 | 车阵与天气 | 赛程 |
 | --- | --- | --- |
-| `pnpm test:field --quick` | 单人 Mustang 搭配 5 辆 AI，双人 M4 和方程式赛车搭配 4 辆 AI。覆盖晴、雨、雪、阵雨。 | 24 条路线 × 3 档难度 × 4 种天气 × 2 个车阵，共 576 场，每场 3 圈。 |
-| `pnpm test:field clear` | 单人任选一辆车，搭配 1、3 或 5 辆 AI。双人遍历所有车型组合，搭配 2 或 4 辆 AI。可把 `clear` 换成 `rain`、`snow` 或 `showers`。 | 遍历全部路线、三档难度及 3 圈和 5 圈赛程。若车库有 N 款车，每种天气共 144 × (3N + 2N²) 场。 |
+| `pnpm test:field --quick` | 单人 Mustang 搭配 5 辆 AI，双人 M4 和方程式赛车搭配 4 辆 AI。覆盖晴、雨、雪、阵雨。 | 26 条路线 × 3 档难度 × 4 种天气 × 2 个车阵，共 624 场，每场 3 圈。 |
+| `pnpm test:field clear` | 单人任选一辆车，搭配 1、3 或 5 辆 AI。双人遍历所有车型组合，搭配 2 或 4 辆 AI。可把 `clear` 换成 `rain`、`snow` 或 `showers`。 | 遍历全部路线、三档难度及 3 圈和 5 圈赛程。若车库有 N 款车，每种天气共 156 × (3N + 2N²) 场。 |

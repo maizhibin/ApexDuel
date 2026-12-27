@@ -1,6 +1,8 @@
 import { makeAI } from './ai.ts'
 import { stepBrakeHeat } from './brake-heat.ts'
 import { type Circuit, clamp, grid, type Point, smooth, wrap } from './circuit.ts'
+import { driverPose, enterStreet, type StreetState } from './city-drive.ts'
+import { makeTraffic, stepTraffic } from './city-traffic.ts'
 import { drive, wallLimit, yawInertia } from './dynamics.ts'
 import { liveryFor } from './livery.ts'
 import { type Conditions, conditions, equipment, factory, lampsOn } from './setup.ts'
@@ -46,6 +48,7 @@ function driver(id: number, model: Model, rules: Rules, sky: Conditions, human: 
     lights: lampsOn(setup.lamps, sky),
     cruising: false,
     distance: grid + 10.8 * Math.floor(id / 2),
+    street: undefined as StreetState | undefined,
     coast: 0,
     offset: id % 2 === 0 ? -2.8 : 2.8,
     speed: 0,
@@ -100,10 +103,20 @@ export function makeRace(
 ) {
   const humans = rules.mode === 'duel' ? 2 : 1
   const sky = conditions(rules.weather, rules.time, 0)
-  const cars = field.map((model, i) => driver(i, model, rules, sky, i < humans))
+  const city = circuit.series === 'city' && rules.mode !== 'trial'
+  const tour = city && !!rules.city?.tour
+  const traffic = city ? makeTraffic(circuit, rules.city?.traffic, tour) : []
+  const cars = (tour ? field.slice(0, humans) : field).map((model, i) => {
+    const car = driver(i, model, rules, sky, i < humans)
+    if (circuit.series === 'city') car.offset = i % 2 === 0 ? 1.9 : 5.65
+    if (tour) enterStreet(circuit, car)
+    return car
+  })
   const trial = rules.mode === 'trial' ? createTrial(cars[0], circuit.length, record) : undefined
   const brains = cars.map((car) =>
-    car.id < humans ? null : makeAI(circuit, car.spec, rules.difficulty, car.id - humans, car.offset),
+    car.id < humans
+      ? null
+      : makeAI(circuit, car.spec, rules.difficulty, car.id - humans, car.offset, traffic),
   )
   return {
     circuit,
@@ -112,6 +125,8 @@ export function makeRace(
     humans,
     brains,
     trial,
+    traffic,
+    tour,
     laps: trial ? 1 : laps,
     raceLaps: laps,
     phase: 'grid' as Phase,
@@ -159,7 +174,7 @@ export function finishDeadline(race: Race) {
 const dot = (a: Point, b: Point) => a.x * b.x + a.z * b.z
 
 function hull(car: Car, circuit: Circuit) {
-  const p = circuit.at(car.distance, car.offset)
+  const p = driverPose(circuit, car)
   const heading = Math.atan2(p.tx, -p.tz) + car.yaw
   const forward = { x: Math.sin(heading), z: -Math.cos(heading) }
   const right = { x: -forward.z, z: forward.x }
@@ -177,7 +192,7 @@ function hull(car: Car, circuit: Circuit) {
 function contact(a: Car, b: Car, circuit: Circuit) {
   const length = circuit.length
   const delta = wrap(b.distance - a.distance + length / 2, length) - length / 2
-  if (Math.abs(delta) > 8 || Math.abs(b.offset - a.offset) > 6) return
+  if (!a.street && (Math.abs(delta) > 8 || Math.abs(b.offset - a.offset) > 6)) return
   const A = hull(a, circuit)
   const B = hull(b, circuit)
   const span = { x: B.p.x - A.p.x, z: B.p.z - A.p.z }
@@ -194,7 +209,7 @@ function contact(a: Car, b: Car, circuit: Circuit) {
   }
   // In a symmetric nose-to-nose squeeze both side axes are equally valid.
   // Use their bisector so the array order doesn't give either driver a push.
-  if (Math.abs(delta) < 0.01 && Math.abs(a.yaw + b.yaw) < 0.01) {
+  if (!a.street && Math.abs(delta) < 0.01 && Math.abs(a.yaw + b.yaw) < 0.01) {
     const side = Math.sign(b.offset - a.offset) || 1
     const angle = (a.yaw - b.yaw) / 2
     normal = { x: -A.p.tz * side, z: A.p.tx * side }
@@ -215,8 +230,13 @@ function contact(a: Car, b: Car, circuit: Circuit) {
     const nz = p.tx * normal.x + p.tz * normal.z
     const bound = wallLimit(car)
     const correction = sign * (penetration + 0.004) * weight
-    car.distance += (correction * nz) / (1 - car.offset * p.bend)
-    car.offset = clamp(car.offset + correction * nx, -bound, bound)
+    if (car.street) {
+      car.street.x += correction * normal.x
+      car.street.z += correction * normal.z
+    } else {
+      car.distance += (correction * nz) / (1 - car.offset * p.bend)
+      car.offset = clamp(car.offset + correction * nx, -bound, bound)
+    }
     const kick = impulse / car.spec.mass
     car.speed = clamp(car.speed + sign * dot(hull.forward, normal) * kick, -12, car.kit.limit)
     if (kick > 2) car.cruising = false
@@ -269,7 +289,8 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
   const commands = cars.map((car) =>
     car.finish !== null ? null : (race.brains[car.id]?.(car, cars, race.elapsed, dt) ?? inputs[car.id]),
   )
-  for (const car of cars) car.draft = smooth(car.draft, slipstream(car, cars, circuit.length), 6, dt)
+  if (!race.tour)
+    for (const car of cars) car.draft = smooth(car.draft, slipstream(car, cars, circuit.length), 6, dt)
   for (const car of cars) {
     const control = commands[car.id]
     if (control) drive(circuit, car, control, dt)
@@ -296,6 +317,12 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
     for (let j = i + 1; j < cars.length; j++) {
       if (cars[j].finish === null) contact(cars[i], cars[j], circuit)
     }
+  }
+  if (race.traffic.length)
+    stepTraffic(circuit, race.traffic, cars, race.sky, dt, race.tour ? race.elapsed : undefined)
+  if (race.tour) {
+    race.elapsed += dt
+    return
   }
   for (const car of cars) {
     if (car.finish !== null) continue

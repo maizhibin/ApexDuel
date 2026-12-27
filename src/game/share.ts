@@ -1,4 +1,5 @@
 import { type Circuit, circuitFor, circuits } from './circuit.ts'
+import { cityOptions } from './city-options.ts'
 import type { Race } from './race.ts'
 import { timeNames, weatherNames } from './setup.ts'
 import { difficulties, type Rules } from './vehicles.ts'
@@ -10,7 +11,7 @@ export type SharedRace = {
   circuit: Circuit
   laps: number
   rules: Pick<Rules, 'mode' | 'weather' | 'time'> &
-    Partial<Pick<Rules, 'opponents' | 'duelOpponents' | 'difficulty'>>
+    Partial<Pick<Rules, 'opponents' | 'duelOpponents' | 'difficulty' | 'city'>>
 }
 
 function option<T extends object>(values: T, key: string): key is keyof T & string {
@@ -34,6 +35,16 @@ export function readShare(hash: string): SharedRace | undefined {
   if (mode !== 'solo' && mode !== 'duel' && mode !== 'trial') return
   if (laps !== '1' && laps !== '3' && laps !== '5') return
   const rules: SharedRace['rules'] = { mode, weather, time }
+  if (route.series === 'city' && mode !== 'trial') {
+    const city = cityOptions(fields.at(-2), fields.at(-1))
+    if (!city) return
+    rules.city = city
+    fields.splice(-2)
+    if (city.tour) {
+      if (fields.length !== 6 || laps !== '1') return
+      return { circuit: circuitFor(route.index, direction === 'reverse'), laps: 1, rules }
+    }
+  }
   if (mode === 'trial') {
     if (fields.length !== 6 || laps !== '1') return
   } else if (mode === 'duel' && count === '0') {
@@ -58,19 +69,24 @@ export function readShare(hash: string): SharedRace | undefined {
 export function shareLink(mode: Rules['mode'], form: FormData) {
   const route = circuits.find((c) => String(c.index) === form.get('layout'))
   if (!route) return
+  const city =
+    route.series === 'city' && mode !== 'trial'
+      ? cityOptions(form.get('city-mode') ?? 'race', form.get('traffic') ?? 'normal')
+      : undefined
   const fields = [
     encodeURIComponent(route.name),
     form.get('direction'),
     form.get('weather'),
     form.get('time'),
     mode,
-    mode === 'trial' ? '1' : form.get('laps'),
+    mode === 'trial' || city?.tour ? '1' : form.get('laps'),
   ]
-  if (mode !== 'trial') {
+  if (mode !== 'trial' && !city?.tour) {
     const count = form.get('opponents')
     fields.push(count)
     if (count !== '0') fields.push(form.get('difficulty'))
   }
+  if (city) fields.push(city.tour ? 'tour' : 'race', city.traffic)
   const hash = prefix + fields.join('/')
   if (readShare(hash)) return site + hash
 }
@@ -78,7 +94,7 @@ export function shareLink(mode: Rules['mode'], form: FormData) {
 export function sharedGrid(local: Pick<Race, 'rules' | 'raceLaps'>, share: SharedRace) {
   return {
     circuit: share.circuit,
-    laps: share.rules.mode === 'trial' ? local.raceLaps : share.laps,
+    laps: share.rules.mode === 'trial' || share.rules.city?.tour ? local.raceLaps : share.laps,
     rules: { ...local.rules, ...share.rules },
   }
 }

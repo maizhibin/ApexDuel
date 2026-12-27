@@ -1,8 +1,10 @@
 import { type Circuit, clamp, mix, wrap } from './circuit.ts'
+import type { TrafficCar } from './city-traffic.ts'
 import type { Car } from './race.ts'
 
 type Traffic = {
-  other: Car
+  ordinary?: boolean
+  other: Pick<Car, 'id' | 'offset' | 'speed'>
   gap: number
   left: number
   right: number
@@ -20,8 +22,8 @@ function lateralSpeed(car: Car) {
 
 // Check the free side of every projected car and the midpoint of any gap
 // between two. Preserve an overlapping rival's lane before making a pass.
-function chooseLane(car: Car, traffic: Traffic[], line: number) {
-  const lanes = [line, -edge, edge]
+function chooseLane(car: Car, traffic: Traffic[], line: number, left: number) {
+  const lanes = [line, left, edge]
   for (const t of traffic) {
     lanes.push(t.left, t.right)
     for (const u of traffic) {
@@ -32,7 +34,7 @@ function chooseLane(car: Car, traffic: Traffic[], line: number) {
   let chosen = line
   let best = Infinity
   for (const x of lanes) {
-    if (Math.abs(x) > edge) continue
+    if (x < left || x > edge) continue
     let cost = Math.abs(x - line) * 0.55 + Math.abs(x - car.offset) * 0.45
     for (const t of traffic) {
       const side = Math.sign(x - t.other.offset)
@@ -50,7 +52,12 @@ function chooseLane(car: Car, traffic: Traffic[], line: number) {
 
 // Keep each pass on the chosen side until the rear bumper has cleared.
 // Distances wrap across the start line, including when lapping the field.
-export function racecraft(circuit: Circuit, patience: number, plan: (d: number) => number) {
+export function racecraft(
+  circuit: Circuit,
+  patience: number,
+  plan: (d: number) => number,
+  street: readonly TrafficCar[] = [],
+) {
   const length = circuit.length
   const sides: number[] = []
   const traffic: Traffic[] = []
@@ -82,7 +89,8 @@ export function racecraft(circuit: Circuit, patience: number, plan: (d: number) 
 
   function passTraffic(car: Car, speed: number, line: number, target: number, wet: number) {
     const vx = lateralSpeed(car)
-    line = chooseLane(car, traffic, line)
+    // Leave the oncoming lane clear, including around a blind turn.
+    line = chooseLane(car, traffic, line, street.length ? -1.72 : -edge)
     let urgent = false,
       hazard = false
     for (const t of traffic) {
@@ -95,6 +103,12 @@ export function racecraft(circuit: Circuit, patience: number, plan: (d: number) 
       const lateral = side * (car.offset - other.offset)
       const moving = side * (vx - drift)
       const separation = lateral + Math.min(0, moving) * clamp(space / Math.max(4, closing), 0.12, 0.4)
+      // A slow bus can be closing at over 40 m/s. Match its pace until
+      // the entire car has moved clear, with room to keep rolling in a queue.
+      if (t.ordinary && separation < halfWidth + 0.75 && closing > 0) {
+        const room = Math.max(0, space - 2.4)
+        target = Math.min(target, Math.max(4, other.speed + Math.sqrt(0.64 * car.spec.brake * room)))
+      }
       if (separation > halfWidth + (other.speed < 7 ? 0.25 : 0.42)) continue
       const free = Math.abs(line - other.offset) - halfWidth
       hazard = true
@@ -198,6 +212,38 @@ export function racecraft(circuit: Circuit, patience: number, plan: (d: number) 
         left: other.offset + Math.min(0, shift) - width,
         right: other.offset + Math.max(0, shift) + width,
         side: alongside || late ? Math.sign(dx) : committed,
+      })
+    }
+    // Ordinary drivers keep their lane. Account for a bus's longer body
+    // before closing in, without treating traffic as rivals to draft or rank.
+    for (const vehicle of street) {
+      if (vehicle.direction === -1) continue
+      const gap = wrap(vehicle.distance - car.distance + length * 0.5, length) - length * 0.5
+      const id = cars.length + vehicle.id
+      if (gap < -12 || gap > 255) sides[id] = 0
+      // Reduce speed progressively on approach to traffic. Leave more
+      // time for changes of lane when the road is wet.
+      if (gap > 0 && gap < 180) {
+        const passSpeed = 53 - 12 * wet
+        target = Math.min(target, Math.sqrt(passSpeed ** 2 + car.spec.brake * Math.max(0, gap - 70)))
+      }
+      const nose = 0.5 * (car.spec.length + vehicle.length) + 0.65
+      if (gap < -nose - 3 || gap > nose + 10 + Math.max(0, speed - vehicle.speed) * (3 + wet * 0.9))
+        continue
+      const halfWidth = (car.spec.width + vehicle.width) * 0.5
+      const width = halfWidth + 1.3 + 0.25 * wet
+      const alongside = gap < nose + 1.85
+      traffic.push({
+        ordinary: true,
+        other: { id, speed: vehicle.speed, offset: vehicle.offset },
+        gap,
+        nose,
+        halfWidth,
+        drift: 0,
+        alongside,
+        left: vehicle.offset - width,
+        right: vehicle.offset + width,
+        side: alongside ? Math.sign(car.offset - vehicle.offset) : (sides[id] ?? 0),
       })
     }
     if (traffic.length === 0) {

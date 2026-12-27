@@ -50,6 +50,8 @@ export const trackLabels: Record<string, string> = {
   上海国际赛车场: 'Shanghai International',
   红牛环赛道: 'Red Bull Ring',
   纽博格林北环: 'Nürburgring Nordschleife',
+  杭州西湖环线: 'Hangzhou · West Lake',
+  城市: 'City',
   德国: 'Germany',
   中国: 'China',
   英国: 'UK',
@@ -66,7 +68,7 @@ export const trackLabels: Record<string, string> = {
 }
 export const trackText = (name: string) => (english ? (trackLabels[name] ?? name) : name)
 
-export function changeLanguage() {
+export function changeLanguage(fragment?: string) {
   const next: Language = english ? 'zh-CN' : 'en'
   try {
     localStorage.setItem(preference, next)
@@ -75,6 +77,7 @@ export function changeLanguage() {
   }
   const url = new URL(location.href)
   url.searchParams.set('lang', next)
+  if (fragment) url.hash = fragment
   location.replace(url)
 }
 

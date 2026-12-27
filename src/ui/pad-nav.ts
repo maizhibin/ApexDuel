@@ -50,6 +50,9 @@ export function padNavigation(dialog: HTMLDialogElement, start: HTMLElement) {
     let choice: HTMLElement | undefined
     for (const node of nodes) {
       if (node === current) continue
+      // Preserve the direct Up shortcut from Start to Race setup. The
+      // lake shortcut remains reachable by moving down from the toolbar.
+      if (current === start && action === 'up' && node.id === 'city-go') continue
       const to = bounds(node)
       const x = to.x + (to.width - from.width) * 0.5 - from.x
       const y = to.y + (to.height - from.height) * 0.5 - from.y
@@ -62,7 +65,14 @@ export function padNavigation(dialog: HTMLDialogElement, start: HTMLElement) {
       const side = sameGrid
         ? Math.max(Math.round(Math.abs(x) * 0.01), Math.abs(x) - Math.abs(to.width - from.width) / 2)
         : Math.abs(x * dy - y * dx)
-      const score = ahead + side * 1.8 + (side * side) / Math.max(40, ahead)
+      // A narrow phone puts the tabs closer than the adjacent track.
+      // Horizontal presses still move to the next tile in the same row.
+      const adjacent =
+        dx &&
+        Math.abs(y) < 2 &&
+        current.matches('input[name=layout]') &&
+        node.matches('input[name=layout]')
+      const score = adjacent ? -1 / ahead : ahead + side * 1.8 + (side * side) / Math.max(40, ahead)
       if (score < best) {
         best = score
         choice = node

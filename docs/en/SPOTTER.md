@@ -15,7 +15,7 @@ During a race, watch the edges of your view. An arrow points toward the side wit
 
 Tap the question mark to open **How to play** and switch **Blind Spot Alerts** on or off. You can also change this while paused. Both drivers share this setting. It starts on and works independently of the racing line. Your browser remembers the setting locally when storage is available.
 
-Alerts cover nearby competitors. If several cars are on the same side, you see the most urgent alert. The arrows disappear when the cars clear one another and leave the blind spot. Look at the road for cars directly ahead and use the mirror for cars directly behind. Alerts stay hidden in Time Trial, on the grid, during the countdown, while paused, in replays and after you finish.
+Alerts cover nearby competitors. City routes also warn you about traffic alongside and just behind you, including on side streets. If several cars are on the same side, you see the most urgent alert. The arrows disappear when the cars clear one another and leave the blind spot. Look at the road for cars directly ahead and use the mirror for cars directly behind. Alerts stay hidden in Time Trial, on the grid, during the countdown, while paused, in replays and after you finish.
 
 ## Test coverage
 

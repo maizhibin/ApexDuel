@@ -28,3 +28,11 @@ Create one very wide continuous panoramic summer landscape, 3:1 aspect ratio, 38
 Use case: stylized-concept
 Asset type: game texture atlas of exactly four separate isolated realistic trees with genuine transparent background. Wide 2:1 horizontal landscape. Arrange exactly FOUR individual trees in one straight horizontal row, each standing upright centered within one of four equal width vertical columns. Trees must never touch or overlap one another. First a tall dense healthy conical alpine spruce with forest green needles, second a slender slightly crooked pine with tufted layered branches, third a lush rounded deciduous maple with vibrant leafy yellow-green canopy, fourth a columnar lush full green poplar tree. Beautiful realistic detailed natural foliage and branches with dark trunks, midsummer alpine valley, dazzling sunny day, warm sunshine catching the tops and left edges and cool deep green shadows within the canopies. Photographic quality, natural, detailed, crisp tree silhouettes with little openings through the leaves, seen from the side at ground level. Include entire silhouettes from the very tip to the base of their trunks, aligned to one baseline along bottom of the frame. Some clear transparent margin around each including between the four, no ground, no cast shadows, no bases or grass or roots, no sky, no frame, no lines, no text. Genuine transparency.
 ```
+
+## 西湖实景摄影
+
+城市选项和巡游地图使用以下实景照片，按 [Pexels 许可](https://www.pexels.com/license/)缩放并转换为 WebP。点地图中的照片可放大并查看署名。驾驶时的三维场景详见[杭州地图与地标](HANGZHOU-DATA.md)。
+
+- [西湖与雷峰塔](https://www.pexels.com/photo/view-of-the-west-lake-and-the-leifeng-pagoda-in-hangzhou-china-20700881/) · miyou_ 77 · [WebP](../src/art/west-lake.webp)
+- [湖畔街道与秋树](https://www.pexels.com/photo/view-of-autumnal-trees-and-a-crowded-street-near-the-west-lake-in-hangzhou-china-20700876/) · miyou_ 77 · [WebP](../src/art/west-lake-autumn.webp)
+- [西湖和群山](https://www.pexels.com/photo/scenic-view-of-hangzhou-s-west-lake-and-mountains-29126482/) · Ninh Tien Dat · [WebP](../src/art/west-lake-pavilion.webp)

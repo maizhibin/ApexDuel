@@ -17,8 +17,12 @@ import './cup.css'
 import './share.css'
 import './spotter.css'
 import './language.css'
+import './city.css'
+import './atlas.css'
 import { type CameraMode, isCamera, nextCamera } from './game/camera.ts'
 import { type Circuit, circuitFor } from './game/circuit.ts'
+import { returnToRing } from './game/city-drive.ts'
+import { cityLinks, cityOptions, visitMode, westLakeVisit } from './game/city-options.ts'
 import {
   type Championship,
   type CupMode,
@@ -42,6 +46,7 @@ import { type Model, type Rules, vehicles } from './game/vehicles.ts'
 import { makeStudio } from './render/showroom.ts'
 import { makeView } from './render/view.ts'
 import { changeSection, updateFinish } from './ui/appearance.ts'
+import { dismissPhoto, mapAction } from './ui/city.ts'
 import { controls } from './ui/controls.ts'
 import { cupBook } from './ui/cup-book.ts'
 import { cupMenu, cupResult } from './ui/cup-panel.ts'
@@ -64,13 +69,15 @@ import { playTrailer } from './ui/trailer.ts'
 import { forecast, type GridEdit, loadSettings, settingsWriter, updateTuning } from './ui/tuning.ts'
 
 async function run() {
-  languageControls()
   const canvas = el<HTMLCanvasElement>('track')
   const dialog = el<HTMLDialogElement>('dialog')
   const setup = el<HTMLButtonElement>('setup')
   const guideButton = el<HTMLButtonElement>('guide')
   const audio = makeSound()
-  const initial = loadSettings()
+  const local = loadSettings()
+  const guest = visitMode(location.hash)
+  let visiting = !!guest
+  const initial = guest ? westLakeVisit(local.rules, guest) : local
   const writeSettings = settingsWriter()
   const presets = presetBook()
   const records = recordBook()
@@ -84,6 +91,7 @@ async function run() {
     return next
   }
   let race = lineup(initial.circuit, initial.laps, initial.rules)
+  languageControls(() => (visiting && !cup ? cityLinks[race.rules.mode] : undefined))
   let draft = factory()
   let slot: Player = 0
   let studio: ReturnType<typeof makeStudio> | undefined
@@ -222,7 +230,9 @@ async function run() {
   }
   function openMenu(name: Modal | 'cup', driver: Player = 0) {
     cancelAnimationFrame(frame)
-    returnToPause = (name === 'help' || name === 'fullscreen' || name === 'inputs') && modal === 'pause'
+    returnToPause =
+      (name === 'help' || name === 'fullscreen' || name === 'inputs' || name === 'atlas') &&
+      modal === 'pause'
     modal = name
     release()
     audio.update(race, true, views)
@@ -261,12 +271,17 @@ async function run() {
     }
     dialog
       .querySelector<HTMLElement>(
-        name === 'setup' || name === 'garage' ? 'form input:checked' : '.action',
+        name === 'setup' || name === 'garage'
+          ? 'form input:checked'
+          : name === 'atlas'
+            ? '[data-driver]'
+            : '.action',
       )
       ?.focus({ preventScroll: true })
     dialog.scrollTop = 0
   }
   function closeMenu() {
+    if (modal === 'atlas' && dismissPhoto(dialog)) return
     if (returnToPause) {
       openMenu('pause')
       return
@@ -313,8 +328,9 @@ async function run() {
       cup = undefined
     }
     race = lineup(circuit, laps, rules)
-    race.phase = phase
+    race.phase = race.tour && phase === 'countdown' ? 'racing' : phase
     recording = phase === 'countdown' ? raceRecorder(race) : undefined
+    if (race.tour) recording?.capture()
     pads.assign()
     accumulator = 0
     render()
@@ -353,13 +369,15 @@ async function run() {
     el('save-warning').hidden = writeSettings(edit)
   }
   function configure(rules: Rules, circuit: Circuit, laps: number) {
+    visiting = false
     remember({ kind: 'event', grid: { circuit, laps, rules } })
     prepare('grid', circuit, laps, rules)
   }
   function receiveShare() {
     const daily = readDaily(location.hash)
     const shared = daily ?? readShare(location.hash)
-    if (!shared) return
+    const visit = visitMode(location.hash)
+    if (!shared && !visit) return
     // Consume once, so refresh after either choice returns to the saved grid.
     try {
       history.replaceState(history.state, '', location.href.split('#')[0])
@@ -367,6 +385,14 @@ async function run() {
       // A restricted file viewer may disallow rewriting the current URL.
     }
     if (modal || cup || replay.active || race.phase !== 'grid') return
+    if (!shared) {
+      if (!visiting || race.rules.mode !== visit) {
+        const { circuit, laps, rules } = westLakeVisit(race.rules, visit)
+        visiting = true
+        prepare('grid', circuit, laps, rules)
+      }
+      return
+    }
     openMenu('shared')
     if (daily) el('modal-title').textContent = tr('今日推荐')
     el('shared-info').innerHTML = sharePreview(shared)
@@ -385,7 +411,7 @@ async function run() {
     if (replay.active) return replay.active.pad(command)
     if (command === 'menu') {
       if (modal === 'setup' || modal === 'garage') dialog.querySelector('form')?.requestSubmit()
-      else if (modal === 'inputs') closeMenu()
+      else if (modal === 'inputs' || modal === 'atlas') closeMenu()
       else if (modal === 'cup' || modal === 'shared')
         dialog.querySelector<HTMLButtonElement>('.action')?.click()
       else toggle()
@@ -417,6 +443,12 @@ async function run() {
       navigate(command)
   }
   setup.onclick = () => openMenu('setup')
+  el('city-go').onclick = () => {
+    if (race.phase !== 'grid' || modal) return
+    openMenu('setup')
+    showLayouts('city')
+    el('layouts').querySelector<HTMLInputElement>('input:checked')?.focus({ preventScroll: true })
+  }
   el('cup').onclick = () => openMenu('cup')
   // A portable file never depends on the website or its sibling media.
   trailer.hidden = location.protocol === 'file:'
@@ -424,7 +456,11 @@ async function run() {
   el('ai-settings').onclick = () => {
     if (race.trial) return openMenu('record')
     openMenu('setup')
-    dialog.querySelector<HTMLElement>('input[name="opponents"]:checked')?.focus()
+    dialog
+      .querySelector<HTMLElement>(
+        race.tour ? 'input[name="traffic"]:checked' : 'input[name="opponents"]:checked',
+      )
+      ?.focus()
   }
   for (const mode of ['solo', 'duel', 'trial'] as const) {
     el(mode).onclick = () => {
@@ -435,6 +471,8 @@ async function run() {
   }
   function switchCamera(id: Player, reverse = false) {
     if (modal || id >= race.humans || race.phase === 'finished') return
+    const street = race.cars[id].street
+    if (street) street.lookout = undefined
     views[id] = nextCamera(views[id], reverse)
     setCamera(id, views[id])
     try {
@@ -498,6 +536,11 @@ async function run() {
   el('inputs').onclick = () => openMenu('inputs')
   el('help').onclick = () => openMenu('help')
   el('pause').onclick = toggle
+  function openAtlas() {
+    if (race.tour && race.phase === 'racing' && (!modal || modal === 'pause') && !replay.active)
+      openMenu('atlas')
+  }
+  el('map').onclick = openAtlas
   el('start').onclick = toggle
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault()
@@ -506,6 +549,13 @@ async function run() {
   dialog.addEventListener('click', (event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>('button')
     const cmd = button?.dataset.cmd
+    if (modal === 'atlas' && button && cmd !== 'close') {
+      if (mapAction(dialog, race, button)) {
+        returnToPause = false
+        closeMenu()
+      }
+      return
+    }
     if (modal === 'cup' && button) {
       const { series, players } = button.dataset
       if (series || players) {
@@ -520,12 +570,17 @@ async function run() {
       if (cmd === 'cup-back' || cmd === 'cup-confirm') return redrawCup(undefined, cmd === 'cup-confirm')
     }
     if (cmd === 'cup-next' || cmd === 'cup-home') return advance()
+    if (cmd === 'atlas') return openAtlas()
     if (cmd === 'close') closeMenu()
     if (cmd === 'start') prepare('countdown')
     if (cmd === 'grid') prepare('grid')
     if (cmd === 'help') openMenu('help')
     if (cmd === 'inputs') openMenu('inputs')
-    if (cmd === 'f1' || cmd === 'original' || cmd === 'ring') showLayouts(cmd)
+    if (cmd === 'f1' || cmd === 'original' || cmd === 'ring' || cmd === 'city') showLayouts(cmd)
+    if (button && cmd === 'return-road' && modal === 'pause' && race.tour) {
+      returnToRing(race, race.cars[Number(button.dataset.driver)])
+      closeMenu()
+    }
     if (cmd === 'presets' && modal === 'garage') {
       changeSection(cmd)
       const form = el<HTMLFormElement>('garage-options')
@@ -623,6 +678,8 @@ async function run() {
       } else rules.duelOpponents = Number(data.get('opponents')) as Rules['duelOpponents']
       if (data.has('difficulty')) rules.difficulty = data.get('difficulty') as Rules['difficulty']
       const circuit = circuitFor(Number(data.get('layout')), data.get('direction') === 'reverse')
+      if (circuit.series === 'city' && rules.mode !== 'trial')
+        rules.city = cityOptions(data.get('city-mode'), data.get('traffic'))
       configure(rules, circuit, data.has('laps') ? Number(data.get('laps')) : race.raceLaps)
     }
   })
@@ -632,6 +689,21 @@ async function run() {
     if (replay.active) return replay.active.keyboard(event)
     if (!event.repeat && !event.isComposing && event.code === 'KeyI' && (!modal || modal === 'pause'))
       openMenu('inputs')
+    if (!event.repeat && !event.isComposing && event.code === 'KeyB') {
+      if (modal === 'atlas') closeMenu()
+      else openAtlas()
+    }
+    if (
+      !modal &&
+      race.tour &&
+      race.phase === 'racing' &&
+      !event.repeat &&
+      !event.isComposing &&
+      (event.code === 'KeyR' || event.code === 'KeyT')
+    ) {
+      const car = race.cars[event.code === 'KeyR' ? 0 : 1]
+      if (car) returnToRing(race, car)
+    }
     if (!event.repeat && !event.isComposing && event.code === 'KeyL') toggleGuide()
     if (
       !event.repeat &&

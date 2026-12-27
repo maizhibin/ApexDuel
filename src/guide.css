@@ -104,6 +104,12 @@
 .pause-list .guide-key {
   display: none;
 }
+.turn.signal::before {
+  border: 0;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0.5em currentColor;
+}
 .turn.brake {
   background: #cb1123f2;
   color: #fff;

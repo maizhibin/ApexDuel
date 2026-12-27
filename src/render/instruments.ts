@@ -56,7 +56,10 @@ export function instruments(parent: THREE.Group, m: Trim, model: Model) {
     const rev = 10 * Math.round((rpm * car.spec.redline) / 10)
     const lap = Math.min(car.lapTimes.length + 1, race.laps)
     const pedal = car.braking ? -Math.max(1, Math.round(-car.pedal * 24)) : Math.round(car.throttle * 24)
-    const key = [speed, selected, rev, lap, race.laps, pedal].join('/')
+    const trip = car.street
+      ? `${(car.street.travel / 1000).toFixed(2)} KM`
+      : `LAP  ${lap} / ${race.laps}`
+    const key = [speed, selected, rev, trip, pedal].join('/')
     if (key === previous) return
     previous = key
     if (!ctx) return
@@ -98,7 +101,7 @@ export function instruments(parent: THREE.Group, m: Trim, model: Model) {
       156,
     )
     digits('GEAR', 325, 304, 26, '#a8becf', 141)
-    digits(`LAP  ${lap} / ${race.laps}`, 527, 127, 41, '#ddeaff', 190)
+    digits(trip, 527, 127, 41, '#ddeaff', 190)
     rect(432, 148, 194, 3, '#45586b')
     digits('RPM', 527, 185, 28, '#8ca6be', 190)
     digits(String(rev), 527, 249, 65, limit ? '#ff8257' : accent, 187)

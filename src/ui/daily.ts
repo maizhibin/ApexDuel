@@ -38,6 +38,10 @@ export function bindDaily(mode: Rules['mode']) {
     choose('time', rules.time)
     choose('weather', rules.weather)
     if (mode !== 'trial') {
+      if (rules.city) {
+        choose('city-mode', 'race')
+        choose('traffic', rules.city.traffic)
+      }
       choose('laps', laps)
       choose('opponents', rules.opponents ?? rules.duelOpponents ?? 0)
       if (rules.difficulty) choose('difficulty', rules.difficulty)

@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import type { CameraMode } from '../game/camera.ts'
 import { type Circuit, clamp } from '../game/circuit.ts'
+import { driverPose, followsRoute } from '../game/city-drive.ts'
+import { approachSignal } from '../game/city-signals.ts'
 import { wheelAngle } from '../game/dynamics.ts'
 import { type Livery, sameLivery } from '../game/livery.ts'
 import type { Race } from '../game/race.ts'
@@ -8,6 +10,8 @@ import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
 import { farCar, raceDetail } from './car-detail.ts'
 import { carModel, type Visual } from './cars.ts'
+import { lookoutCamera } from './city-lookout.ts'
+import { cityWorld } from './city-world.ts'
 import { cockpit } from './cockpit.ts'
 import { carEffects } from './effects.ts'
 import { castCarShadows } from './finish.ts'
@@ -22,6 +26,7 @@ import { replayCamera, type Shot } from './replay-camera.ts'
 import { ringMarkers } from './ring-markers.ts'
 import { addRoad } from './road.ts'
 import { makeSky, reflections, surfaceMaterials } from './surfaces.ts'
+import { clearTraffic } from './traffic-camera.ts'
 import { addVenue } from './venue.ts'
 import { wetView } from './wet-view.ts'
 import { updateDiscs } from './wheels.ts'
@@ -33,12 +38,15 @@ function matches(visual: Finish | undefined, model: Model, tyre: Tyre, livery: L
 
 function world(circuit: Circuit, trees: THREE.Texture) {
   const root = new THREE.Group()
-  const mat = surfaceMaterials(circuit.theme === 'fjord')
-  const updateRoad = addRoad(root, circuit, mat)
-  ringMarkers(root, circuit)
-  const venue = addVenue(root, circuit, mat, trees)
-  addLandmarks(root, circuit, mat)
-  return { root, circuit, mat, guide: addGuide(root, circuit), updateRoad, ...venue }
+  const mat = surfaceMaterials(circuit.theme === 'fjord', circuit.series === 'city')
+  const city = circuit.series === 'city'
+  const updateRoad = city ? cityWorld(root, circuit, mat, trees) : addRoad(root, circuit, mat)
+  const venue = city ? undefined : addVenue(root, circuit, mat, trees)
+  if (!city) {
+    ringMarkers(root, circuit)
+    addLandmarks(root, circuit, mat)
+  }
+  return { root, circuit, mat, guide: addGuide(root, circuit), updateRoad, venue }
 }
 
 export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirrors: HTMLElement[]) {
@@ -210,7 +218,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     shot?: Shot,
   ) {
     if (course.circuit !== race.circuit) {
-      course.dispose()
+      course.venue?.dispose()
       disposeGroup(course.root)
       course = world(race.circuit, trees)
       lighting.bind(course.root, race.circuit, course.mat)
@@ -218,8 +226,8 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       prepared.fill(false)
       refresh = true
     }
-    course.updateRoad(race, shot?.driver)
-    course.updateCrowd(race.elapsed - race.countdown, !reducedMotion.matches, race.sky)
+    course.updateRoad(race, shot?.driver, !reducedMotion.matches)
+    course.venue?.updateCrowd(race.elapsed - race.countdown, !reducedMotion.matches, race.sky)
     if (lighting.update(race, !reducedMotion.matches) || refresh) {
       lighting.capture(renderer, race.sky, refresh)
       for (const visual of models) visual.group.visible = false
@@ -241,15 +249,24 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
         prepared[id] = false
       }
     }
-    const { at } = course.circuit
+    // Across West Lake the opposite shore and hilltop pagodas are visible
+    // well beyond a circuit's usual braking-distance fog.
+    const farClip = race.circuit.series === 'city' ? 1850 : 515
+    if (broadcast.far !== farClip)
+      for (const camera of [broadcast, ...cameras]) {
+        camera.far = farClip
+        camera.updateProjectionMatrix()
+      }
     effects(race, !reducedMotion.matches, !!shot)
     const solo = race.humans === 1
     const panes = shot ? 1 : race.humans
     const pane = w / panes
     const aspect = pane / h
-    course.wheel.rotation.z = -race.elapsed * 0.038
-    course.setFinish(race.cars.some((car) => car.distance > race.laps * race.circuit.length - 200))
-    course.lights(
+    if (course.venue) course.venue.wheel.rotation.z = -race.elapsed * 0.038
+    course.venue?.setFinish(
+      race.cars.some((car) => car.distance > race.laps * race.circuit.length - 200),
+    )
+    course.venue?.lights(
       race.phase === 'countdown'
         ? 1 + Math.floor((3 - race.countdown) * 1.66)
         : race.phase === 'racing' && race.elapsed < 2
@@ -259,8 +276,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     renderer.info.reset()
     for (const car of race.cars) {
       const model = models[car.id]
-      const distance = car.distance + car.coast
-      const point = at(distance, car.offset)
+      const point = driverPose(race.circuit, car)
       const heading = Math.atan2(point.tx, -point.tz)
       const motion = Number(!reducedMotion.matches)
       const shake = motion * car.jolt * Math.sin(race.elapsed * 109)
@@ -287,7 +303,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       }
       if (shot || car.id >= race.humans) continue
       const cam = cameras[car.id]
-      const mode = views[car.id]
+      const mode = car.street?.lookout ? 'chase' : views[car.id]
       if (warm || race.phase === 'countdown' || mode === 'cockpit') {
         interiors[car.id] ??= cockpit(car.id, car.model, env.texture, car.kit.tyre, car)
       }
@@ -301,6 +317,11 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       }
       if (mode === 'windshield' || mode === 'bumper') {
         frontCamera(cam, car, model.group, aspect, motion, shake, mode === 'bumper')
+        continue
+      }
+      const sight = car.street?.lookout
+      if (sight) {
+        lookoutCamera(cam, point, car.offset, sight, aspect)
         continue
       }
       const t = clamp(Math.abs(car.speed) / 82, 0, 1) * motion
@@ -317,11 +338,17 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
         (car.id === 0 ? 1 : -1) *
         (gt ? 0.96 : 0.59) *
         (1 - blend * blend * (3 - 2 * blend))
-      const camera = at(distance - behind, car.offset + offset)
+      const camera = driverPose(race.circuit, car, -behind, offset)
       cam.position.set(camera.x, camera.height + (gt ? 2.61 : 2.29) + 0.42 * t + 0.068 * shake, camera.z)
-      const look = at(distance + 6.1, car.offset + car.yaw * 2.1 - offset * 1.26 + point.bend * t * 43)
+      const look = driverPose(
+        race.circuit,
+        car,
+        6.1,
+        car.yaw * 2.1 - offset * 1.26 + point.bend * t * 43,
+      )
       cam.lookAt(look.x, look.height + (gt ? 0.13 - 0.33 * (1 - blend) : 0.04) + t * 0.39, look.z)
       cam.rotateZ(clamp(point.bend * t * 1.85, -0.027, 0.027))
+      clearTraffic(cam, race, point)
     }
     if (!gridReady && models.length > 1 && (warm || race.phase === 'countdown')) {
       // Cars on the last starting row can already be small in chase view
@@ -354,7 +381,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     for (let i = 0; i < panes; i++) {
       const id = shot?.driver ?? i
       const camera = shot ? broadcast : cameras[i]
-      const mode = shot ? 'chase' : views[i]
+      const mode = shot || race.cars[id].street?.lookout ? 'chase' : views[i]
       const seat = mode === 'cockpit' ? interiors[i] : undefined
       const driver = race.cars[id]
       const focus = models[id].group
@@ -432,8 +459,17 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       }
       if (!shot) far[i] = next
       // Only the forward camera sees its driver's speed-dependent line.
-      if (showGuide && driver.finish === null && race.phase !== 'finished') {
-        course.guide.show(driver, race.laps * race.circuit.length - driver.distance)
+      if (
+        showGuide &&
+        driver.finish === null &&
+        race.phase !== 'finished' &&
+        followsRoute(race.circuit, driver)
+      ) {
+        course.guide.show(
+          driver,
+          race.tour ? Infinity : race.laps * race.circuit.length - driver.distance,
+          approachSignal(race, driver),
+        )
       }
       weather.show(race, id, focus, !reducedMotion.matches)
       if (!shot) wet.show(race, driver, mode, camera, !reducedMotion.matches)

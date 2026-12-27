@@ -9,7 +9,13 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         // Keep the renderer cacheable when only game code changes.
-        codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }] },
+        codeSplitting: {
+          groups: [
+            { name: 'three', test: /node_modules[\\/]three[\\/]/ },
+            // Stable, reproducible geographic data changes much less often than the game.
+            { name: 'hangzhou', test: /[\\/]game[\\/](?:city|hangzhou)-data\.ts$/ },
+          ],
+        },
       },
     },
   },

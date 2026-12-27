@@ -2,11 +2,11 @@
 
 **English** / [简体中文](README.zh-CN.md)
 
-**[Play now](https://maizhibin.github.io/ApexDuel/?lang=en)** · **[Download the offline ZIP](https://maizhibin.github.io/ApexDuel/APEX-DUEL.zip)** · [Starting grid](docs/en/grid.webp) · [Garage](docs/en/garage.webp) · [Mobile](docs/en/mobile.webp)
+**[Play now](https://maizhibin.github.io/ApexDuel/?lang=en)** · **[Drive around West Lake](https://maizhibin.github.io/ApexDuel/?lang=en#city/hangzhou)** · **[Download the offline ZIP](https://maizhibin.github.io/ApexDuel/APEX-DUEL.zip)** · [Starting grid](docs/en/grid.webp) · [Garage](docs/en/garage.webp) · [Mobile](docs/en/mobile.webp)
 
 Race side by side with a friend, take on up to five AI drivers or chase your fastest lap. **Apex Duel runs in your browser** on desktop, iPhone and iPad, with no installation required.
 
-Choose from **17 cars and 24 routes** across 12 circuits, each drivable in both directions. Local split-screen supports [two controllers](#controllers-and-device-switching) or a mix of controller, keyboard and touch input.
+Choose from **17 cars and 26 routes** across 13 circuits, each drivable in both directions. Local split-screen supports [two controllers](#controllers-and-device-switching) or a mix of controller, keyboard and touch input.
 
 ![The Apex Duel starting grid in English](docs/en/grid.webp)
 
@@ -21,6 +21,16 @@ The screenshots in this guide use the English interface. The original video clip
 [Rain and snow](docs/WEATHER.mp4) · [Dynamic racing line](docs/GUIDE.mp4) · [Cockpit view](docs/COCKPIT.mp4) · [Car and tuning guide](docs/en/VEHICLES.md)
 
 ![The full field of 14 GT cars, two endurance prototypes and one formula car](docs/en/lineup.webp)
+
+## City series 01 · Hangzhou
+
+[Start a solo drive around West Lake](https://maizhibin.github.io/ApexDuel/?lang=en#city/hangzhou) or choose **City → Hangzhou · West Lake** in Race setup to drive together. Start on Beishan Street, take Yan’an Road through the shopping district and watch the sun set behind Leifeng Pagoda on the way to Yanggong Causeway.
+
+![West Lake in Apex Duel](docs/en/city-west-lake.webp)
+
+- **Free drive** has no finish line. Turn onto side streets, follow a green taxi or wait for a bus at the lights. Choose Off, Light, Normal or Heavy traffic. Nine crossings on the loop have timed signals. On amber or red, a countdown appears and the guide ends at the stop line. Its color reflects speed and available grip. Tap the minimap or press **B** to open the [map](docs/en/city-map.webp), view photographs and pick one of six starting points. Select [**＋ Streets**](docs/en/city-streets.webp) for a map spanning 920 m with local street names, buildings and traffic. Select P1, P2 or a stop to center the map. Each driver moves separately. Press **R** for P1 or **T** for P2 to rejoin the loop, or use Pause.
+- **Lake race** keeps the field on the 12.192 km loop. Race in either direction with optional traffic. Choose **Time Trial** for a clear road.
+- Streets, shorelines and building footprints come from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The game renders its own 3D scenery. Traffic, signal timing and street widths are simulated. See [data, credits and modeling notes](docs/en/HANGZHOU-DATA.md).
 
 ## Quick start
 
@@ -60,7 +70,7 @@ Each AI driver has a distinct [line, braking strategy and approach to overtaking
 
 Each link opens a preview. Apply the settings to switch races. You can also choose a mode on the grid, open [Race setup](docs/en/daily.webp) and select the daily pick at the top. The button has a [shorter label on phones](docs/en/daily-phone.webp). Adjust the weather, direction or other options before confirming. Cancel to keep the previous race. Your car, tuning, racing line and ghost settings stay yours.
 
-The schedule uses your device clock and changes at midnight Beijing time (UTC+8). Each mode gets a different circuit that day and covers all 24 routes in 24 days. Conditions change on the next rotation. Nordschleife runs are always one lap, and snow reduces the AI field. A race you've already confirmed stays put at midnight.
+The schedule uses your device clock and changes at midnight Beijing time (UTC+8). Each mode gets a different circuit that day and covers all 26 routes in 26 days. Conditions change on the next rotation. Nordschleife runs are always one lap, and snow reduces the AI field. A race you've already confirmed stays put at midnight.
 
 To race the same conditions with a friend tomorrow, copy the link from Race setup. That link stays fixed, while the three links above follow the daily schedule. Two-player races use local split-screen.
 
@@ -68,7 +78,7 @@ To race the same conditions with a friend tomorrow, copy the link from Race setu
 
 Open the circuit menu, make your choices and select [Copy link](docs/en/share.webp). The link uses the current draft. Confirm separately to save it as your own race. If the browser blocks clipboard access, copy the selected address manually.
 
-Open the link on another device to [preview the race](docs/en/share-preview.webp). Apply it to save the new route and rules, or cancel to keep your existing settings. The link carries only the mode, circuit, direction, laps, weather, time of day, opponent count and applicable difficulty. Cars, assists, records and cup progress stay in each browser. Sharing a setup lets you compare runs. Head-to-head play takes place on one device.
+Open the link on another device to [preview the race](docs/en/share-preview.webp). Apply it to save the new route and rules, or cancel to keep your existing settings. The link carries the mode, circuit, direction, weather and time of day. City links also include the drive mode and traffic level. Races include laps, opponent count and difficulty where applicable. Cars, assists, records and cup progress stay in each browser. Sharing a setup lets you compare runs. Head-to-head play takes place on one device.
 
 | Preview a race | Conditions |
 | --- | --- |
@@ -227,7 +237,7 @@ During a race, the HUD shows speed, gear, lap, time, live position and a minimap
 
 ## Circuits
 
-Select the circuit name at the top, choose an original circuit, an F1 circuit or the Nordschleife, then pick forward or reverse. The minimap keeps the same orientation. Turn cues, the racing line and AI adapt to the chosen direction. A short yellow bar under the lap count tracks your progress.
+Select the circuit name at the top, choose an original circuit, an F1 circuit, the Nordschleife or City, then pick forward or reverse. The minimap keeps the same orientation. Turn cues, the racing line and AI adapt to the chosen direction. A short yellow bar under the lap count tracks your progress.
 
 Try Star Harbor for top speed or Red Rock Canyon to compare braking points. Mirror Lake has 64 m of elevation change. Look ahead to the next bend as you crest the hill.
 
@@ -241,7 +251,7 @@ Start with one lap on the [Nordschleife](docs/en/nordschleife.webp). Large scree
 
 ![Side-by-side racing on the Nordschleife starting straight](docs/en/nordschleife-race.webp)
 
-The five real-world layouts were drawn by hand from public references for route shape and lap length. Some tight turns, landmarks and grandstands were adapted for the game. The Nordschleife compresses the elevation of key sections, with gradients affecting acceleration and braking. The four Grand Prix layouts are flat. Exact elevations and banking are outside the model. See [circuit sources and design choices](docs/en/CIRCUITS.md).
+The four Grand Prix circuits and the Nordschleife were drawn by hand from public references for route shape and lap length. Some tight turns, landmarks and grandstands were adapted for the game. The Nordschleife compresses the elevation of key sections, with gradients affecting acceleration and braking. The four Grand Prix layouts are flat. Exact elevations and banking are outside the model. See [circuit sources and design choices](docs/en/CIRCUITS.md).
 
 | Circuit | Lap length | Difficulty or character |
 | --- | ---: | --- |
@@ -257,6 +267,7 @@ The five real-world layouts were drawn by hand from public references for route 
 | Shanghai International | 5.451 km | Advanced |
 | Red Bull Ring | 4.326 km | Standard |
 | Nürburgring Nordschleife | 20.832 km | Expert |
+| [Hangzhou · West Lake](docs/en/HANGZHOU-DATA.md) | 12.192 km | City |
 
 ## Local development
 
@@ -276,8 +287,8 @@ The [GitHub Actions workflow](.github/workflows/pages.yml) runs checks, unit tes
 | `pnpm check` | Biome formatting and lint checks, plus TypeScript type checking. |
 | `pnpm test` | Dry, wet and snowy conditions, automatic headlights, five tire types, speed limits, cruise, steering lock, racing line, gears, slides, slipstream, collisions, avoidance, lap counting and results. |
 | `pnpm test:field` | Three- and five-lap simulations. Clear by default. Append `rain`, `snow` or `showers` to change conditions. Human inputs stay neutral while the tests check numerical stability, track bounds and AI finishes across vehicle classes. |
-| `pnpm test:field --quick` | 576 three-lap races covering both directions on all 12 circuits, four weather settings, three AI levels and full solo and split-screen fields. |
-| `node --experimental-strip-types scripts/trial-references.mjs --check` | Rerun 1,632 reference laps and check that they stay on track and match the medal benchmarks. |
+| `pnpm test:field --quick` | 624 three-lap races covering both directions on all 13 circuits, four weather settings, three AI levels and full solo and split-screen fields. |
+| `node --experimental-strip-types scripts/trial-references.mjs --check` | Rerun 1,768 reference laps and check that they stay on track and match the medal benchmarks. |
 | `pnpm test:browser` | Rebuild and run Playwright checks for trailer format, direction, paint and liveries, camera warm-up, weather, lighting, tuning, racing line, solo and split-screen finishes, AI, pause, offline loading, simulated dual controllers, hot-plugging, calibration, mixed inputs, touch layouts and fullscreen. |
 
 Browser tests use an installed Chrome on macOS by default. Set `PLAYWRIGHT_EXECUTABLE_PATH` to supply a Chromium executable. If neither is available, run `pnpm exec playwright install chromium`. Set `WEBKIT_EXECUTABLE_PATH` to a Playwright WebKit launcher to add WebKit tests. Simultaneous touch tests use the Chrome DevTools Protocol.

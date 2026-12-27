@@ -166,7 +166,7 @@ test('all layouts can be driven in both directions and reopening setup retains t
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await grid(page)
-  expect(circuits.length).toBe(12)
+  expect(circuits.length).toBe(13)
   const setup = page.locator('#setup')
   for (const c of circuits) {
     let outline: string | null = null
@@ -178,7 +178,12 @@ test('all layouts can be driven in both directions and reopening setup retains t
       await page.click('#options .action')
       await expect(setup).toHaveAttribute('data-direction', dir)
       await expect(setup).toContainText(c.name)
-      const path = await setup.locator('path').first().getAttribute('d')
+      // The lake stays north-up. Its start arrow rotates while the shoreline
+      // stays fixed, unlike the racing circuits' directional path geometry.
+      const path =
+        c.series === 'city'
+          ? await setup.locator('.lake-map path[transform]').getAttribute('transform')
+          : await setup.locator('path').first().getAttribute('d')
       expect(path).not.toEqual(outline)
       outline = path
       await setup.click()

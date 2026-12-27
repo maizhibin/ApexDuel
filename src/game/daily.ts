@@ -3,7 +3,7 @@ import type { SharedRace } from './share.ts'
 import type { Rules } from './vehicles.ts'
 
 const offsets = { solo: 0, duel: 4, trial: 8 }
-// Five and seven are both coprime to the 24-day route cycle. A returning
+// Five and seven are both coprime to the 26-day route cycle. A returning
 // layout gets a different time of day, and sees all weather over later rounds.
 const times = ['day', 'dusk', 'day', 'night', 'dusk'] as const
 const skies = ['clear', 'showers', 'clear', 'rain', 'clear', 'snow', 'showers'] as const
@@ -22,6 +22,7 @@ export function dailyRace(mode: Rules['mode'], now = Date.now()): SharedRace {
   const rules: SharedRace['rules'] = { mode, weather, time }
   if (mode === 'trial') return { circuit, laps: 1, rules }
 
+  if (circuit.series === 'city') rules.city = { tour: false, traffic: 'normal' }
   const field = wrap(day, 11)
   const demanding = circuit.series === 'ring' || weather === 'snow'
   const laps = demanding || circuit.length > 3600 ? 1 : 3

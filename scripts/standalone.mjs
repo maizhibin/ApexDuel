@@ -33,9 +33,21 @@ for (const name of ['summits', 'trees']) {
   source = source.replaceAll(path, () => data('image/webp', path))
 }
 const css = load(style[1])
-const notices = ['three', '@fontsource/barlow', '@fontsource/barlow-condensed']
+const libraries = ['three', '@fontsource/barlow', '@fontsource/barlow-condensed']
   .map((pkg) => `${pkg}\n${read(`node_modules/${pkg}/LICENSE`).toString('utf8')}`)
   .join('\n\n')
+// Retain geographic and photographic credits when the portable copy is
+// separated from the web build and the repository documentation.
+const credits = [
+  'West Lake • https://github.com/maizhibin/ApexDuel/blob/main/docs/en/HANGZHOU-DATA.md',
+  '© OpenStreetMap contributors • https://www.openstreetmap.org/copyright',
+  'Geographic database under ODbL 1.0 • https://opendatacommons.org/licenses/odbl/1-0/',
+  'Mapzen Terrain Tiles • https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
+  'SRTM by NASA and NGA, courtesy of the U.S. Geological Survey.',
+  'West Lake photographs by miyou_ 77 and Ninh Tien Dat on Pexels • https://www.pexels.com/license/',
+  'Photo credits • https://github.com/maizhibin/ApexDuel/blob/main/docs/en/ART.md#west-lake-photography',
+].join('\n')
+const notices = `${libraries}\n\n${credits}`
 const portable = html
   // A portable file must not try to launch the website at its parent directory.
   .replace(/<link rel="manifest"[^>]*>/, '')

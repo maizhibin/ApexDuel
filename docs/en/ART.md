@@ -10,6 +10,8 @@ The steering wheel, gloves, instruments, windshield, pillars and roll cage are s
 
 Two scenery textures were generated with the built-in `image_gen` tool, converted to WebP and bundled with the game. The game makes no calls to the generation service at runtime.
 
+See [Track and car selection art](SELECTION-ART.md) for the menu illustrations, car thumbnails and original prompts.
+
 ## Alpine panorama
 
 [public/art/summits.webp](../../public/art/summits.webp) measures 2172 × 724 pixels. The original prompt is reproduced below.

@@ -3,9 +3,9 @@ import { enterCup, scoreRound, stageSetup } from '../src/game/cup.ts'
 import { makeRace } from '../src/game/race.ts'
 import { defaults } from '../src/game/vehicles.ts'
 import { keyboardRace } from './drive-lap.ts'
+import { openGrid } from './navigation.ts'
 
-const ready = (page: Page) =>
-  expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 18000 })
+const ready = (page: Page) => openGrid(page)
 const savedGrid = (page: Page) => page.evaluate(() => localStorage.getItem('apex.garage.v1'))
 
 test.beforeEach(async ({ page }) => {

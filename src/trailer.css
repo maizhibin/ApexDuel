@@ -157,7 +157,7 @@ dialog[data-mode="trailer"]::backdrop {
     padding-inline: 8px;
     height: 42px;
   }
-  #trailer {
+  :where([data-screen="grid"]) #trailer {
     position: fixed;
     left: calc(50% + min(23.5vw, 109px) - 40px);
     bottom: var(--footroom, var(--bottom));
@@ -169,7 +169,7 @@ dialog[data-mode="trailer"]::backdrop {
     border-color: #f9e59495;
     background: #121824f5;
   }
-  #trailer > * {
+  :where([data-screen="grid"]) #trailer > * {
     transform: skewX(9deg);
   }
   [data-touch][data-mode="solo"] #trailer {

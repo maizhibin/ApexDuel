@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
+import { openGrid } from './navigation.ts'
 
 const signals = (page: Page) => page.locator('.player .spotter:visible')
 async function launch(page: Page, manual = false) {
@@ -17,7 +18,7 @@ async function launch(page: Page, manual = false) {
     Object.defineProperty(navigator, 'getGamepads', { value: () => [] })
   }, manual)
   await page.goto(manual ? pathToFileURL(resolve('dist/APEX-DUEL.html')).href : '/')
-  await expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+  await openGrid(page)
   await expect(signals(page)).toHaveCount(0)
   await page.click('#start')
   await expect(signals(page)).toHaveCount(0)
@@ -52,6 +53,7 @@ test('side alerts follow each viewer, hide on pause and replay, and remember a s
   await expect(page.locator('body')).toHaveAttribute('data-status', 'racing')
   await expect(signals(page)).toHaveCount(0)
   await page.reload()
+  await openGrid(page)
   await page.click('#help')
   await expect(setting).not.toBeChecked()
 })

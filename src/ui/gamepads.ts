@@ -308,9 +308,10 @@ export function gamepads(inputs: Inputs, hooks: Hooks) {
     // device settings. It must not interfere with another driver's race.
     for (const pad of devices.values()) {
       if (slots.includes(pad) || !pad.layout) continue
-      const { held } = readPad(pad.raw, pad.layout, inputs.prefs[0], pad.held)
-      const pressed = presses(pad, held, now, !driving)
-      if (!pressed || action) continue
+      const connecting = !pad.input
+      pad.input = readPad(pad.raw, pad.layout, inputs.prefs[0], pad.held)
+      const pressed = presses(pad, pad.input.held, now, !driving)
+      if (!pressed || action || (connecting && !driving)) continue
       const key = commands.find((k) => pressed & (1 << buttons[k]))
       if (key && (!driving || key === 'devices')) action = [0, key]
     }

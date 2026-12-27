@@ -1,6 +1,6 @@
 import { dailyRace } from '../game/daily.ts'
 import type { Rules } from '../game/vehicles.ts'
-import { pick, tr } from '../i18n.ts'
+import { pick, tr, trackText } from '../i18n.ts'
 import { el } from './hud.ts'
 import { icon } from './icons.ts'
 import { showLayouts } from './layouts.ts'
@@ -34,6 +34,7 @@ export function bindDaily(mode: Rules['mode']) {
     const { circuit, rules, laps } = dailyRace(mode)
     showLayouts(circuit.series)
     choose('layout', circuit.index)
+    el('active-route').textContent = trackText(circuit.name)
     choose('direction', circuit.reversed ? 'reverse' : 'forward')
     choose('time', rules.time)
     choose('weather', rules.weather)

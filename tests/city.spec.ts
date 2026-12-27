@@ -1,7 +1,8 @@
 import { expect, type Page, test } from '@playwright/test'
+import { openGrid } from './navigation.ts'
 
 const ready = async (page: Page) => {
-  await expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 20000 })
+  await openGrid(page)
 }
 const choose = async (page: Page, name: string, value: string) => {
   await page.locator(`label:has(input[name="${name}"][value="${value}"])`).click()

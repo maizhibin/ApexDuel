@@ -16,7 +16,7 @@
   <body data-status="loading">
     <header class="topbar">
       <div class="identity">
-        <h1 class="brand"><img src="./mark.svg" alt="" />APEX<span>DUEL</span></h1>
+        <h1 class="brand"><img src="./mark.svg" alt="" />APEX<span>DUEL</span><button id="selection-home" type="button" hidden></button></h1>
         <fieldset class="modes" aria-label="比赛模式">
           <button type="button" id="solo" aria-label="单人 AI" aria-pressed="false">单人 AI</button>
           <button type="button" id="duel" aria-label="双人分屏" aria-pressed="true">双人分屏</button>
@@ -40,7 +40,8 @@
         <button type="button" id="fullscreen" aria-label="进入全屏" title="进入全屏"></button>
       </nav>
     </header>
-    <main>
+    <section id="selection" hidden></section>
+    <main id="race-view">
       <canvas tabindex="-1" id="track" aria-label="双人分屏赛车，左侧 P1，右侧 P2"></canvas>
       <div id="drivers"></div>
       <div class="seam"></div>
@@ -48,9 +49,9 @@
       <button class="action" id="start" type="button" aria-label="开始比赛" aria-keyshortcuts="Space"></button>
       <div id="count" aria-live="assertive"></div>
       <div id="map" aria-hidden="true"></div>
-      <div id="save-warning" role="status" hidden>浏览器未能保存设置，刷新后可能丢失</div>
-      <div id="loading" role="status"><div class="spinner"></div><span>赛道加载中</span></div>
+      <div id="loading" role="status"><img src="./mark.svg" alt="APEX DUEL" /><div class="spinner"></div><span>赛道加载中</span></div>
     </main>
+    <div id="save-warning" role="status" hidden>浏览器未能保存设置，刷新后可能丢失</div>
     <dialog id="dialog" aria-labelledby="modal-title"></dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>

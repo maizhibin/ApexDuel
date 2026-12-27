@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { openGrid } from './navigation.ts'
 
 // Sample broad areas in the two actual panes. This checks the sky and track
 // without tying the test to an exact sun pixel or a particular GPU.
@@ -29,7 +30,7 @@ async function warmth(page: Page) {
 test('dusk warms both panes and activates independent automatic headlights', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }))
   await page.goto('/')
-  await expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+  await openGrid(page)
   const daylight = await warmth(page)
   await page.click('#setup')
   await page.locator('#time-field').getByText('黄昏').click()

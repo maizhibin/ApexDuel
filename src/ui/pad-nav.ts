@@ -1,6 +1,7 @@
 import type { Command } from '../game/gamepad.ts'
 
 const directions = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }
+const cards = '#selection [data-track], #selection [data-car]'
 
 export function padNavigation(dialog: HTMLDialogElement, start: HTMLElement) {
   const clear = () => document.body.removeAttribute('data-pad-nav')
@@ -22,16 +23,33 @@ export function padNavigation(dialog: HTMLDialogElement, start: HTMLElement) {
   }
   return (action: Command) => {
     const scope = dialog.open ? dialog : document.body
+    const screen = !dialog.open && document.body.dataset.screen
+    const primary = screen === 'tracks' ? 'track-next' : screen === 'cars' ? 'car-start' : undefined
     const nodes = [
       ...scope.querySelectorAll<HTMLElement>(
         'button:enabled:not([tabindex="-1"]),input:enabled,select:enabled',
       ),
-    ].filter((node) => node.getClientRects().length && bounds(node).width > 0)
+    ].filter((node) => {
+      if (primary) {
+        if (
+          !node.closest('#selection, .topbar') ||
+          node.closest('[inert], [hidden], [aria-hidden=true]')
+        )
+          return false
+        if (getComputedStyle(node).visibility !== 'visible') return false
+      }
+      return node.getClientRects().length && bounds(node).width > 0
+    })
     if (!nodes.length) return
     const active = document.activeElement as HTMLElement
-    const initial = dialog.open ? (dialog.querySelector<HTMLElement>('.action') ?? nodes[0]) : start
+    const initial = dialog.open
+      ? (dialog.querySelector<HTMLElement>('.action') ?? nodes[0])
+      : primary
+        ? (nodes.find((node) => node.id === primary) ?? nodes[0])
+        : start
+    const navigating = document.body.hasAttribute('data-pad-nav')
     const current =
-      nodes.includes(active) && (dialog.open || document.body.hasAttribute('data-pad-nav'))
+      nodes.includes(active) && (dialog.open || navigating || (primary && action !== 'confirm'))
         ? active
         : initial
     document.body.setAttribute('data-pad-nav', '')
@@ -43,6 +61,18 @@ export function padNavigation(dialog: HTMLDialogElement, start: HTMLElement) {
     if (action !== 'left' && action !== 'right' && action !== 'up' && action !== 'down') return
     const [dx, dy] = directions[action]
     if (dx && adjust(current, dx)) return
+    // A scrolled strip can put a neighbouring card behind a clipped edge.
+    // Follow its DOM order even when the next item is entirely out of view.
+    const onStrip = primary && current.matches(cards)
+    if (onStrip && dx) {
+      const row = nodes.filter((node) => node.matches(cards))
+      const next = row[row.indexOf(current) + dx]
+      if (next) {
+        next.focus({ preventScroll: true })
+        next.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      }
+      return
+    }
     // Match the visible layout, including radio labels with visually hidden
     // inputs. This keeps navigation valid when a phone rotates or a tab changes.
     const from = bounds(current)
@@ -50,6 +80,7 @@ export function padNavigation(dialog: HTMLDialogElement, start: HTMLElement) {
     let choice: HTMLElement | undefined
     for (const node of nodes) {
       if (node === current) continue
+      if (onStrip && dy && node.matches(cards)) continue
       // Preserve the direct Up shortcut from Start to Race setup. The
       // lake shortcut remains reachable by moving down from the toolbar.
       if (current === start && action === 'up' && node.id === 'city-go') continue

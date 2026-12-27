@@ -1,10 +1,11 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
+import { openGrid } from './navigation.ts'
 
 test.use({ locale: 'en-US' })
 const ready = async (page: Page, language = 'en') => {
-  await expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+  await openGrid(page)
   await expect(page.locator('html')).toHaveAttribute('lang', language)
 }
 

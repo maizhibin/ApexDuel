@@ -2,17 +2,17 @@
 
 **English** / [简体中文](README.zh-CN.md)
 
-**[Play now](https://maizhibin.github.io/ApexDuel/?lang=en)** · **[Drive around West Lake](https://maizhibin.github.io/ApexDuel/?lang=en#city/hangzhou)** · **[Download the offline ZIP](https://maizhibin.github.io/ApexDuel/APEX-DUEL.zip)** · [Starting grid](docs/en/grid.webp) · [Garage](docs/en/garage.webp) · [Mobile](docs/en/mobile.webp)
+**[Play now](https://maizhibin.github.io/ApexDuel/?lang=en)** · **[Drive around West Lake](https://maizhibin.github.io/ApexDuel/?lang=en#city/hangzhou)** · **[Download the offline ZIP](https://maizhibin.github.io/ApexDuel/APEX-DUEL.zip)** · [Tracks](docs/en/choose-track.webp) · [Garage](docs/en/choose-car.webp) · [Mobile](docs/en/choose-car-phone.webp)
 
 Race side by side with a friend, take on up to five AI drivers or chase your fastest lap. **Apex Duel runs in your browser** on desktop, iPhone and iPad, with no installation required.
 
 Choose from **17 cars and 26 routes** across 13 circuits, each drivable in both directions. Local split-screen supports [two controllers](#controllers-and-device-switching) or a mix of controller, keyboard and touch input.
 
-![The Apex Duel starting grid in English](docs/en/grid.webp)
+![Track selection at Yunfeng International](docs/en/choose-track.webp)
 
 [Quick start](#quick-start) · [Daily races](#daily-races) · [Controls](#controls) · [Circuits](#circuits) · [Local development](#local-development)
 
-The game uses your browser language on the first visit. Select **EN** or **中文** on the starting grid to switch. Your choice is saved when browser storage is available. The switch reloads the grid. Your saved cars, race settings and lap records are shared between languages. You can also open the game directly in [English](https://maizhibin.github.io/ApexDuel/?lang=en) or [Simplified Chinese](https://maizhibin.github.io/ApexDuel/?lang=zh-CN).
+The game uses your browser language on the first visit. Select **EN** or **中文** in the top bar to switch. Your choice is saved when browser storage is available. The switch reloads the game. Your saved cars, race settings and lap records are shared between languages. You can also open the game directly in [English](https://maizhibin.github.io/ApexDuel/?lang=en) or [Simplified Chinese](https://maizhibin.github.io/ApexDuel/?lang=zh-CN).
 
 Select **Trailer** on the web version for the 48-second launch film in Chinese. Phones start in portrait, computers in landscape and tablets follow the screen orientation when you open the player. Switching formats keeps your place. The video loads on demand and is omitted from the offline ZIP.
 
@@ -24,7 +24,7 @@ The screenshots in this guide use the English interface. The original video clip
 
 ## City series 01 · Hangzhou
 
-[Start a solo drive around West Lake](https://maizhibin.github.io/ApexDuel/?lang=en#city/hangzhou) or choose **City → Hangzhou · West Lake** in Race setup to drive together. Start on Beishan Street, take Yan’an Road through the shopping district and watch the sun set behind Leifeng Pagoda on the way to Yanggong Causeway.
+[Start a solo drive around West Lake](https://maizhibin.github.io/ApexDuel/?lang=en#city/hangzhou) or choose **City → Hangzhou · West Lake** on the track page for a drive together. Start on Beishan Street, take Yan’an Road through the shopping district and watch the sun set behind Leifeng Pagoda on the way to Yanggong Causeway.
 
 ![West Lake in Apex Duel](docs/en/city-west-lake.webp)
 
@@ -34,12 +34,18 @@ The screenshots in this guide use the English interface. The original video clip
 
 ## Quick start
 
-[Launch the game](https://maizhibin.github.io/ApexDuel/?lang=en) to go straight to the grid. To play offline, unzip the download and open `APEX-DUEL.html`. You can move that single file to another computer. It contains the code, fonts and textures. Both versions require WebGL 2 and hardware acceleration.
+[Launch the game](https://maizhibin.github.io/ApexDuel/?lang=en) to open track selection. To play offline, unzip the download and open `APEX-DUEL.html`. You can move that single file to another computer. It contains the code, fonts and textures. Both versions require WebGL 2 and hardware acceleration.
 
-1. **Choose a mode** at the top left. The first visit starts with a three-lap, two-player duel at Yunfeng International. For a cup, choose your cars before entering.
-2. **Select the circuit name** to open [Race setup](docs/en/conditions.webp). Pick the circuit, direction, lap count (1, 3 or 5), AI field and difficulty, weather and time of day. Confirm to save the settings in this browser, or cancel to keep the previous race. Switching modes saves immediately. Solo and split-screen remember separate AI counts.
-3. **Select the P1 or P2 car name** to open the [garage](docs/en/garage.webp). Scroll through the cars and drag to rotate the preview. Pick one of 12 paint schemes and six patterns, or customize the [main color, accent and number](docs/en/livery.webp) (01–99) in [Livery](docs/en/LIVERY.md). Choose tires, assists, headlights, speed limits and steering lock in **Tires & Tuning**. Confirm to apply everything together. Closing the garage discards the draft. Each driver has a separate setup.
-4. **Start the race** with the on-screen button, Space or the controller's Menu button. Hold the throttle through the countdown to launch on green. Space or Menu pauses and resumes. Esc goes back. The game pauses when you switch windows.
+1. **Choose a track.** Filter by Originals, F1 tracks, Nordschleife or City. Swipe the cards or press ← and → to browse. Pick Forward or Reverse and check the route, length and elevation. Use the mode bar for Solo, Split Screen or Time Trial. The first visit defaults to a three-lap duel at Yunfeng International.
+2. **Set up the race.** Open **Race setup** to change the lap count (1, 3 or 5), AI field and difficulty, weather or time of day. Confirm to save these settings. Solo and split-screen remember separate AI counts.
+3. **Choose your car.** Select **Choose car** to enter the 3D garage. Switch between P1 and P2 for split-screen. Drag to rotate the model. Pick one of 12 paint schemes and six patterns, or customize the [main color, accent and number](docs/en/livery.webp) (01–99) in [Livery](docs/en/LIVERY.md). Select **Tune** for tires, assists, headlights, speed limits and steering lock. Confirm to apply edits to that driver. Closing an editor discards its draft.
+4. **Start the race.** Select **Start Race** on the car page or press Menu on the controller. Hold the throttle through the countdown to launch on green. Space or Menu pauses and resumes. Exit to the car page to try another car, or select **Back to tracks** to change the route.
+
+![Choosing a car in the 3D garage](docs/en/choose-car.webp)
+
+[Phone track selection](docs/en/choose-track-phone.webp) · [Phone garage](docs/en/choose-car-phone.webp) · [Starting grid](docs/en/grid.webp) · [Selection artwork and credits](docs/en/SELECTION-ART.md)
+
+The browser remembers track, direction, mode and car choices immediately when local storage is available. Reopening the game shows the track page with your selections. **View grid** opens the starting grid for camera previews and records. Click the Apex Duel logo there to return to the track page. Shared races, daily links and the West Lake shortcut keep their dedicated previews. Choose your cars before entering a cup.
 
 You can try a shared race in another tab while your current race stays on its original circuit. Changing cars, lights or modes in the older tab won't overwrite a circuit saved in the newer tab. If both tabs confirm race settings, the last confirmation wins.
 
@@ -70,7 +76,7 @@ The [live standings](docs/en/nordschleife-race.webp) show every driver’s gap t
 
 [Play solo](https://maizhibin.github.io/ApexDuel/?lang=en#today/solo) · [Race split-screen](https://maizhibin.github.io/ApexDuel/?lang=en#today/duel) · [Try a timed lap](https://maizhibin.github.io/ApexDuel/?lang=en#today/trial)
 
-Each link opens a preview. Apply the settings to switch races. You can also choose a mode on the grid, open [Race setup](docs/en/daily.webp) and select the daily pick at the top. The button has a [shorter label on phones](docs/en/daily-phone.webp). Adjust the weather, direction or other options before confirming. Cancel to keep the previous race. Your car, tuning, racing line and ghost settings stay yours.
+Each link opens a preview. Apply the settings to switch races. You can also choose a mode on the track page, open [Race setup](docs/en/daily.webp) and select the daily pick at the top. The button has a [shorter label on phones](docs/en/daily-phone.webp). Adjust the weather, direction or other options before confirming. Cancel to keep the previous race. Your car, tuning, racing line and ghost settings stay yours.
 
 The schedule uses your device clock and changes at midnight Beijing time (UTC+8). Each mode gets a different circuit that day and covers all 26 routes in 26 days. Conditions change on the next rotation. Daily Nordschleife races are one lap. Time trials have no lap limit. Snow reduces the AI field. A race you've already confirmed stays put at midnight.
 
@@ -78,7 +84,7 @@ To race the same conditions with a friend tomorrow, copy the link from Race setu
 
 ## Share a race
 
-Open the circuit menu, make your choices and select [Copy link](docs/en/share.webp). The link uses the current draft. Confirm separately to save it as your own race. If the browser blocks clipboard access, copy the selected address manually.
+Open **Race setup**, make your choices and select [Copy link](docs/en/share.webp). The link uses the current draft. Confirm separately to save it as your own race. If the browser blocks clipboard access, copy the selected address manually.
 
 Open the link on another device to [preview the race](docs/en/share-preview.webp). Apply it to save the new route and rules, or cancel to keep your existing settings. The link carries the mode, circuit, direction, weather and time of day. City links also include the drive mode and traffic level. Races include laps, opponent count and difficulty where applicable. Cars, assists, records and cup progress stay in each browser. Sharing a setup lets you compare runs. Head-to-head play takes place on one device.
 
@@ -92,7 +98,7 @@ Open the link on another device to [preview the race](docs/en/share-preview.webp
 
 ## Cup championships
 
-Select the trophy on the grid, then the number of players, difficulty and series. Your garage picks determine the six-car field for the whole cup. Return to the grid between rounds to adjust tires, headlights and controls. Each round sets its own route, direction and weather. Leaving the cup restores your regular race settings.
+Select the trophy in the top bar, then the number of players, difficulty and series. Your garage picks determine the six-car field for the whole cup. Return to the grid between rounds to adjust tires, headlights and controls. Each round sets its own route, direction and weather. Leaving the cup restores your regular race settings.
 
 | Cup | Round 1 | Round 2 | Round 3 |
 | --- | --- | --- | --- |
@@ -216,8 +222,8 @@ Pair a Bluetooth controller or plug in its 2.4 GHz receiver. Bring the game tab 
 | Y / LB | Next / previous camera. Each press switches once, even when held. |
 | Right stick / R3 | Look around and adjust pitch / hold to look back, release to restore the view. |
 | X / RB | Toggle headlights / shared racing line. |
-| Menu / View | Start, pause or resume / open Controls. |
-| D-pad / A / B | Navigate or adjust / confirm / go back. Start is the default selection on the grid. |
+| Menu / View | Advance to the garage, start, pause or resume / open Controls. |
+| D-pad / A / B | Navigate or adjust / confirm / go back. A advances from tracks to cars. Press it again to start. |
 | A / B while driving | Shift up / down in manual mode. |
 
 The game reads the browser's [standard gamepad mapping](https://www.w3.org/TR/gamepad/#remapping). Two devices using the same connection can have different layouts. If asked to calibrate, release the stick and triggers, then follow the prompts for steering, throttle and brake. You can skip the right stick and other buttons, including rear view. Digital buttons have only on and off states. If the controller is missing, check that the operating system sees it, open the [HTTPS version](https://maizhibin.github.io/ApexDuel/?lang=en) and press a controller button.
@@ -238,16 +244,16 @@ Supported controllers give different short pulses for curbs, shifts and collisio
 - **Driving basics.** Automatic shifting is the default. Hold the brake past a full stop to reverse. Use the slipstream to pass on straights. Slow down before turning in and accelerate as you straighten the wheel. Letting go centers the front wheels. The car keeps its new heading until you steer again or the tires lose grip.
 - **Touch controls.** iPhone, iPad and other touch devices show a virtual stick automatically. Move it left or right, push to the edge for full lock and release to center the front wheels. With your right hand, hold the throttle and slide directly onto the brake [while continuing to steer](docs/en/touch.webp). Braking takes priority if you press both pedals. Hold the rear-view button to look back and release it to restore the previous view.
 - **Two players.** Landscape gives each driver more room for a stick and pedals. In narrow portrait views the throttle sits above the brake. Simultaneous steering and pedal input for two drivers requires four touch points. System gestures can interrupt touches.
-- **iPhone in landscape.** The game toolbar folds away after the start. Pause at the top center to adjust sound, open fullscreen help or return to the grid. For more room in Safari, open the page menu on the left of the address bar, scroll down and choose Hide Toolbar.
+- **iPhone in landscape.** The game toolbar folds away after the start. Pause at the top center to adjust sound, open fullscreen help or exit the race. For more room in Safari, open the page menu on the left of the address bar, scroll down and choose Hide Toolbar.
 - **Launch from the Home Screen.** In Safari, open the [published game](https://maizhibin.github.io/ApexDuel/?lang=en), choose Share → Add to Home Screen and enable Open as Web App if offered. Tap Add, then launch from the Apex Duel icon to hide browser toolbars. This shortcut still needs a network connection to load.
 
-During a race, the HUD shows speed, gear, lap, time, live position and a minimap. P1 stays red and P2 blue on the map even with identical paint. Results include finish time and fastest lap. Race again to keep the same cars and rules, or return to the grid to change them.
+During a race, the HUD shows speed, gear, lap, time, live position and a minimap. P1 stays red and P2 blue on the map even with identical paint. Results include finish time and fastest lap. Race again to keep the same cars and rules, or exit to change cars or rules.
 
 ![A solo Huracán racing five AI opponents](docs/en/race.webp)
 
 ## Circuits
 
-Select the circuit name at the top, choose an original circuit, an F1 circuit, the Nordschleife or City, then pick forward or reverse. The minimap keeps the same orientation. Turn cues, the racing line and AI adapt to the chosen direction. A short yellow bar under the lap count tracks your progress.
+On the track page, choose an original circuit, an F1 circuit, the Nordschleife or City, then pick Forward or Reverse. The minimap keeps the same orientation. Turn cues, the racing line and AI adapt to the chosen direction. A short yellow bar under the lap count tracks your progress.
 
 Try Star Harbor for top speed or Red Rock Canyon to compare braking points. Mirror Lake has 64 m of elevation change. Look ahead to the next bend as you crest the hill.
 

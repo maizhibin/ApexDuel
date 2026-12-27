@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { openGrid } from './navigation.ts'
 
 async function launch(page: Page, split = false) {
   await page.clock.install({ time: new Date(2026, 0, 1) })
@@ -18,7 +19,7 @@ async function launch(page: Page, split = false) {
     localStorage.setItem('apex.garage.v1', JSON.stringify(rules))
   }, split)
   await page.goto(split ? '/?lang=en' : '/?lang=zh-CN')
-  await expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+  await openGrid(page)
   await expect(page.locator('#order')).toBeHidden()
   await page.click('#start')
   await expect(page.locator('body')).toHaveAttribute('data-status', 'countdown')
@@ -35,6 +36,7 @@ test('two stationary drivers share first place until one pulls ahead', async ({ 
     localStorage.setItem('apex.garage.v1', JSON.stringify({ mode: 'duel', duelOpponents: 0 }))
   })
   await page.goto('/?lang=zh-CN')
+  await openGrid(page)
   await page.click('#start')
   for (let i = 0; i < 16; i++) await page.clock.fastForward(250)
   await expect(page.locator('.player .position')).toHaveText(['并列', '并列'])

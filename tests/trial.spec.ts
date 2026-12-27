@@ -1,8 +1,8 @@
 import { expect, type Page, test } from '@playwright/test'
 import { keyboardLap } from './drive-lap.ts'
+import { openGrid } from './navigation.ts'
 
-const ready = (page: Page) =>
-  expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+const ready = (page: Page) => openGrid(page)
 async function ticks(page: Page, frames: number) {
   for (let i = 0; i < frames; i++) await page.clock.fastForward(250)
 }

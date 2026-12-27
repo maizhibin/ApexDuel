@@ -19,6 +19,7 @@ import './spotter.css'
 import './language.css'
 import './city.css'
 import './atlas.css'
+import './selection.css'
 import { type CameraMode, isCamera, nextCamera } from './game/camera.ts'
 import { type Circuit, circuitFor } from './game/circuit.ts'
 import { returnToRing } from './game/city-drive.ts'
@@ -64,9 +65,17 @@ import { presetBook } from './ui/preset-book.ts'
 import { showPresets } from './ui/presets.ts'
 import { recordBook } from './ui/records.ts'
 import { replayPlayer } from './ui/replay.ts'
+import { type Screen, selection } from './ui/selection.ts'
 import { bindShare, sharePreview } from './ui/share.ts'
 import { playTrailer } from './ui/trailer.ts'
-import { forecast, type GridEdit, loadSettings, settingsWriter, updateTuning } from './ui/tuning.ts'
+import {
+  forecast,
+  type GridEdit,
+  loadSettings,
+  readSetup,
+  settingsWriter,
+  updateTuning,
+} from './ui/tuning.ts'
 
 async function run() {
   const canvas = el<HTMLCanvasElement>('track')
@@ -78,6 +87,10 @@ async function run() {
   const guest = visitMode(location.hash)
   let visiting = !!guest
   const initial = guest ? westLakeVisit(local.rules, guest) : local
+  // A shared event or a West Lake shortcut already specifies a destination.
+  // Keep screen navigation separate from the race's physics phase.
+  let screen: Screen = guest || readDaily(location.hash) || readShare(location.hash) ? 'grid' : 'tracks'
+  let returnToCars = false
   const writeSettings = settingsWriter()
   const presets = presetBook()
   const records = recordBook()
@@ -167,7 +180,7 @@ async function run() {
   const view = await makeView(canvas, race.circuit, [el('mirror-0'), el('mirror-1')])
   const replay = replayPlayer(view, () => view.draw(race, views, guide))
   let recording: Recording | undefined
-  const driving = () => !modal && race.phase !== 'finished'
+  const driving = () => screen === 'grid' && !modal && race.phase !== 'finished'
   const inputs = controls(
     driving,
     () => race.humans === 1,
@@ -175,6 +188,47 @@ async function run() {
   )
   const { keys } = inputs
   const navigate = padNavigation(dialog, el('start'))
+  const main = el('race-view')
+  const home = el<HTMLButtonElement>('selection-home')
+  home.title = pick('返回选赛道', 'Back to tracks')
+  home.setAttribute('aria-label', home.title)
+  home.onclick = () => changePage('tracks')
+  const pages = selection({
+    chooseTrack(index, reverse) {
+      const circuit = circuitFor(index, reverse)
+      if (race.circuit === circuit) return
+      visiting = false
+      remember({ kind: 'layout', circuit })
+      prepare('grid', circuit)
+    },
+    chooseCar(id, model) {
+      if (model === race.rules.vehicles[id]) return
+      const rules: Rules = {
+        ...race.rules,
+        vehicles: [...race.rules.vehicles],
+        setup: [...race.rules.setup],
+      }
+      rules.vehicles[id] = model
+      rules.setup[id] = readSetup(id, model, rules.setup[id]) ?? factory()
+      remember({ kind: 'garage', id, vehicle: model, setup: rules.setup[id] })
+      prepare('grid', race.circuit, race.raceLaps, rules)
+    },
+    display(id, host) {
+      const car = race.cars[id]
+      studio ??= makeStudio()
+      studio.show(host, car.model, view.preview(id, car.model, car.kit.tyre, car), car.lights, 0)
+    },
+    garage(id, tab) {
+      slot = id
+      openMenu('garage', id, tab)
+    },
+    options: () => openMenu('setup'),
+    navigate: changePage,
+    start() {
+      returnToCars = true
+      prepare('countdown')
+    },
+  })
   const pads = gamepads(inputs, {
     race: () => race,
     driving,
@@ -194,6 +248,47 @@ async function run() {
     pads.release()
     if (view.glance() && race.phase === 'grid') render()
   }
+  function setScreen(next: Screen) {
+    if (screen === 'cars' && next !== 'cars') {
+      studio?.release()
+      if (next === 'tracks') view.cancelPreview()
+    }
+    screen = next
+    main.inert = screen !== 'grid'
+    home.hidden = race.phase !== 'grid' || screen !== 'grid'
+    document.body.dataset.screen = screen
+    pages.update(next, race)
+  }
+  function changePage(next: Screen, restore = false) {
+    if (race.phase !== 'grid' || modal || replay.active || screen === next) return
+    release()
+    if (!restore) {
+      try {
+        const state = history.state
+        if (state?.screen === screen && state.from === next) history.back()
+        else {
+          if (state?.screen !== screen) history.replaceState({ screen }, '')
+          history.pushState({ screen: next, from: screen }, '')
+        }
+      } catch {
+        // In some standalone file viewers only in-page navigation is available.
+      }
+    }
+    setScreen(next)
+    if (next === 'grid') {
+      canvas.focus({ preventScroll: true })
+      pads.resumeCameras()
+      render()
+      warmCameras()
+    } else pages.primary().focus({ preventScroll: true })
+  }
+  window.addEventListener('popstate', (event) => {
+    const target = event.state?.screen
+    if (location.hash || (target !== 'tracks' && target !== 'cars' && target !== 'grid')) return
+    if (race.phase !== 'grid') return pauseOnLeave()
+    if (modal) closeMenu()
+    changePage(target, true)
+  })
   document.addEventListener('fullscreenchange', syncTools)
   homeScreen.addEventListener('change', syncTools)
   syncTools()
@@ -223,17 +318,24 @@ async function run() {
   function render() {
     if (replay.active) return replay.active.draw()
     hud(race, keys, cup)
+    home.hidden = race.phase !== 'grid' || screen !== 'grid'
+    if (screen !== 'grid') return
     view.draw(race, views, guide)
     audio.update(race, !!modal, views)
   }
   function warmCameras() {
+    if (screen !== 'grid') return
     const grid = race
     window.requestIdleCallback?.(() => {
-      if (race !== grid || modal || race.phase !== 'grid' || document.hidden) return
+      if (screen !== 'grid' || race !== grid || modal || race.phase !== 'grid' || document.hidden) return
       view.draw(grid, views, guide, true)
     })
   }
-  function openMenu(name: Modal | 'cup', driver: Player = 0) {
+  function openMenu(
+    name: Modal | 'cup',
+    driver: Player = 0,
+    tab: 'models' | 'tuning' | 'appearance' = 'models',
+  ) {
     cancelAnimationFrame(frame)
     returnToPause =
       (name === 'help' || name === 'fullscreen' || name === 'inputs' || name === 'atlas') &&
@@ -248,7 +350,12 @@ async function run() {
         : name === 'result' && cup
           ? cupResult(cup, race, cups.saved)
           : renderDialog(name, race, slot, guide)
-    if (name === 'pause' || name === 'result') replay.offer(dialog, recording)
+    if (name === 'pause' || name === 'result') {
+      replay.offer(dialog, recording)
+      const exit = dialog.querySelector('[data-cmd="grid"]')
+      if (exit && returnToCars && !exit.classList.contains('end-trial'))
+        exit.textContent = pick('返回选车', 'Back to cars')
+    }
     updatePanel =
       name === 'inputs'
         ? inputPanel(el('input-config'), inputs, pads, race.humans === 1, driver)
@@ -266,8 +373,8 @@ async function run() {
         () => draft,
         () => preview(false),
       )
+      changeSection(tab)
       preview()
-      changeSection('models')
     }
     if (name === 'trailer') {
       stopTrailer = playTrailer(!soundEnabled)
@@ -276,11 +383,15 @@ async function run() {
     }
     dialog
       .querySelector<HTMLElement>(
-        name === 'setup' || name === 'garage'
-          ? 'form input:checked'
-          : name === 'atlas'
-            ? '[data-driver]'
-            : '.action',
+        name === 'garage' && tab !== 'models'
+          ? '.garage-tabs [aria-pressed="true"]'
+          : name === 'setup' && screen === 'tracks'
+            ? 'input[name="weather"]:checked'
+            : name === 'setup' || name === 'garage'
+              ? 'form input:checked'
+              : name === 'atlas'
+                ? '[data-driver]'
+                : '.action',
       )
       ?.focus({ preventScroll: true })
     dialog.scrollTop = 0
@@ -291,7 +402,8 @@ async function run() {
       openMenu('pause')
       return
     }
-    if (modal === 'garage') {
+    const wasGarage = modal === 'garage'
+    if (wasGarage) {
       studio?.release()
       view.cancelPreview()
     }
@@ -307,7 +419,8 @@ async function run() {
     modal = null
     dialog.close()
     if (wasTrailer) trailer.focus({ preventScroll: true })
-    else canvas.focus({ preventScroll: true })
+    else if (screen === 'grid') canvas.focus({ preventScroll: true })
+    if (wasGarage && screen === 'cars') pages.update(screen, race)
     pads.resumeCameras()
     previous = performance.now()
     if (race.phase !== 'grid') {
@@ -323,18 +436,24 @@ async function run() {
   ) {
     cancelAnimationFrame(frame)
     if (phase === 'countdown') audio.unlock()
-    const resetInputs = !!modal || phase === 'grid'
+    const resetInputs = !!modal || phase === 'grid' || screen !== 'grid'
     if (resetInputs) release()
     modal = null
     returnToPause = false
     dialog.close()
-    canvas.focus({ preventScroll: true })
+    if (phase === 'countdown' && screen !== 'grid') setScreen('grid')
+    if (screen === 'grid') canvas.focus({ preventScroll: true })
     if (phase === 'grid' && regularGrid) {
       ;({ circuit, laps, rules } = regularGrid)
       regularGrid = undefined
       cup = undefined
     }
     race = lineup(circuit, laps, rules)
+    if (phase === 'grid' && returnToCars) {
+      returnToCars = false
+      setScreen('cars')
+      pages.primary().focus({ preventScroll: true })
+    } else if (screen !== 'grid') pages.update(screen, race)
     race.phase = race.tour && phase === 'countdown' ? 'racing' : phase
     recording = phase === 'countdown' ? raceRecorder(race) : undefined
     if (race.tour) recording?.capture()
@@ -393,6 +512,7 @@ async function run() {
       // A restricted file viewer may disallow rewriting the current URL.
     }
     if (modal || cup || replay.active || race.phase !== 'grid') return
+    if (screen !== 'grid') changePage('grid', true)
     if (!shared) {
       if (!visiting || race.rules.mode !== visit) {
         const { circuit, laps, rules } = westLakeVisit(race.rules, visit)
@@ -417,6 +537,13 @@ async function run() {
   }
   function padCommand(id: Player, command: Command) {
     if (replay.active) return replay.active.pad(command)
+    if (screen !== 'grid' && !modal) {
+      if (command === 'menu') return pages.primary().click()
+      if (command === 'back') return changePage('tracks')
+      if (command === 'devices') return openMenu('inputs', id)
+      if (command === 'guide') return toggleGuide()
+      return navigate(command)
+    }
     if (command === 'menu') {
       if (modal === 'setup' || modal === 'garage') dialog.querySelector('form')?.requestSubmit()
       else if (modal === 'inputs' || modal === 'atlas') closeMenu()
@@ -427,7 +554,7 @@ async function run() {
     }
     if (command === 'back') {
       if (modal) closeMenu()
-      else if (race.phase === 'grid') el('start').focus()
+      else if (race.phase === 'grid') changePage('tracks')
       return
     }
     if (command === 'devices') {
@@ -712,6 +839,8 @@ async function run() {
   window.addEventListener('keydown', (event) => {
     if (event.metaKey || event.altKey || event.ctrlKey) return
     if (replay.active) return replay.active.keyboard(event)
+    if (!modal && screen !== 'grid' && event.code !== 'KeyI' && event.code !== 'KeyL')
+      return pages.keyboard(event)
     if (!event.repeat && !event.isComposing && event.code === 'KeyI' && (!modal || modal === 'pause'))
       openMenu('inputs')
     if (!event.repeat && !event.isComposing && event.code === 'KeyB') {
@@ -749,9 +878,10 @@ async function run() {
     }
     if (!event.repeat && !event.isComposing && (event.code === 'KeyC' || event.code === 'KeyM'))
       switchCamera(event.code === 'KeyC' ? 0 : 1, event.shiftKey)
-    if (event.code === 'Escape' && !modal && !event.repeat && race.phase !== 'grid') {
+    if (event.code === 'Escape' && !modal && !event.repeat) {
       event.preventDefault()
-      openMenu('pause')
+      if (race.phase === 'grid') changePage('tracks')
+      else openMenu('pause')
     }
     if (event.code !== 'Space') return
     // Space belongs to the game after a dialog restores focus to its opener.
@@ -768,10 +898,12 @@ async function run() {
   })
   new ResizeObserver(() => {
     view.resize()
+    if (screen !== 'grid') return
     if (replay.active) replay.active.draw()
     else view.draw(race, views, guide)
   }).observe(canvas)
 
+  setScreen(screen)
   render()
   window.addEventListener('hashchange', receiveShare)
   receiveShare()
@@ -782,7 +914,13 @@ async function run() {
   function menuFrame(now: number) {
     if (modal || race.phase === 'grid') {
       pads.poll(now)
-      if (!modal && race.phase === 'grid' && view.glance(keys, (now - lastGridFrame) / 1000)) render()
+      if (
+        screen === 'grid' &&
+        !modal &&
+        race.phase === 'grid' &&
+        view.glance(keys, (now - lastGridFrame) / 1000)
+      )
+        render()
       lastGridFrame = now
       replay.active?.tick(now)
       updatePanel?.()

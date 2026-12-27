@@ -5,8 +5,8 @@ import { pick } from '../i18n.ts'
 import { studioLights } from './finish.ts'
 import { steerWheel, tyreRadius } from './wheels.ts'
 
-// Keep the racing view intact behind the modal. The small studio renderer only
-// draws on selection, drag and resize, never continuously while the car is idle.
+// The full-size selector and the tuning panel share a renderer. An idle car
+// only needs a new frame on selection, drag or resize.
 export function makeStudio() {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
   const canvas = renderer.domElement
@@ -51,7 +51,7 @@ export function makeStudio() {
       h = canvas.clientHeight
     if (!w || !h) return
     const aspect = w / h
-    const scale = Math.min(2, Math.max(1.5, window.devicePixelRatio))
+    const scale = Math.min(2, Math.max(1.5, window.devicePixelRatio), Math.sqrt(2400000 / (w * h)))
     const width = Math.round(w * scale),
       height = Math.round(h * scale)
     if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false)
@@ -108,8 +108,9 @@ export function makeStudio() {
   })
   function show(host: HTMLElement, model: Model, car: THREE.Group, lights: boolean, turn: number) {
     if (canvas.parentNode !== host) {
-      yaw = 2.31
-      elevation = 0.261
+      const showroom = host.id === 'turntable'
+      yaw = showroom ? 2.26 : 2.31
+      elevation = showroom ? 0.132 : 0.261
       host.append(canvas)
     }
     const replaced = source !== car

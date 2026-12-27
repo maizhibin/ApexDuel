@@ -10,6 +10,8 @@
 
 两张远景纹理使用内置 image_gen 生成，转换为 WebP 后放在项目内。游戏运行时不调用生成服务。
 
+选赛道和选车页使用的场景插画、车辆缩略图及生成提示见[选赛道与选车美术](SELECTION-ART.md)。
+
 ## 高山全景
 
 文件为 [public/art/summits.webp](../public/art/summits.webp)，尺寸为 2172 × 724。生成提示原文如下。

@@ -177,7 +177,7 @@ function guide(race: Race) {
   const solo = race.humans === 1
   const touch = document.body.hasAttribute('data-touch')
   const driving = touch
-    ? `<p><b>${tr('左手转向')}</b>　${tr('左右推摇杆，轻推微调，推到边缘打满方向，松手让前轮回中。')}</p>
+    ? `<p><b>${tr('左手转向')}</b>　${tr('左右推摇杆，轻推微调，推到边缘打满方向。')}</p>
        <p><b>${tr('右手控速')}</b>　${tr('按住油门加速，直接滑到刹车就能边转弯边减速。停车后继续按住刹车可倒车。')}</p>`
     : `<div class="help-players">
     <div class="p1"><strong>P1</strong>${keySet(0, false)}</div>
@@ -187,7 +187,8 @@ function guide(race: Race) {
   return `${closeBtn}${title(tr('操作说明'))}${driving}
    ${race.tour ? `<p><b>${tourTitle}</b>　${pick('在路口转入支路，或沿西湖继续开。点击小地图或按键盘 B，选择景点和车辆。按 R（P1）或 T（P2）返回附近环线，也可在暂停菜单操作。', 'Turn down side streets or follow the lake. Tap the map or press B on the keyboard to pick a car and a scenic stop. Press R (P1) or T (P2) to rejoin the loop nearby, or use the pause menu.')}</p>` : ''}
    ${spotterOption()}
-   <p>${tr('松开方向只让前轮回正，车头不会自动对齐赛道。出弯时请自行修正方向。')}</p>
+   <p><b>${tr('操控设置')}</b>　${tr('娱乐模式下松开方向，车头会逐渐对齐赛道。拟真模式只回正前轮。倒车和自由巡游时均可自由转向。')}</p>
+   <p>${tr('提高镜头稳定度可以减轻左右转向时的画面晃动。两位车手可以分别设置。')}</p>
    <p>${tr('可以在赛道上掉头或逆行。护栏仍会阻挡车辆，逆行穿过终点线不会开启新圈。')}</p>
    <p><b>${tr('手柄')}</b>　${tr('连好蓝牙或 2.4G 接收器后，按任意键唤醒。左摇杆转向，RT 加速，LT 刹车，停车后深按片刻倒车。Y 切视角，X 开关头灯，RB 开关引导线，菜单键开始或暂停。')}</p>
    <p>${tr('右摇杆左右环视、上下调整俯仰。按住 R3 后视，松开恢复原视角。Y / LB 仍可切换视角。')}</p>

@@ -388,38 +388,49 @@ test('only the moving driver sees the rear straight move in the mirror', async (
   expect(await changedFraction(page, right, await mirrorGlass(page, 1))).toBe(0)
 })
 
-test('releasing steering keeps a diagonal course across the starting straight', async ({ page }) => {
-  await page.clock.install({ time: new Date(2026, 0, 1) })
-  await page.clock.pauseAt(new Date(2026, 0, 1, 0, 0, 2))
-  await load(page)
-  await page.click('#trial')
-  await page.keyboard.press('Space')
-  const advance = async (ticks: number) => {
-    for (let i = 0; i < ticks; i++) await page.clock.fastForward(250)
-  }
-  await advance(12)
-  await status(page, 'racing')
-  await page.keyboard.down('w')
-  await advance(12)
-  await page.keyboard.down('d')
-  await page.clock.fastForward(150)
-  await page.keyboard.up('d')
-  // Let the tyres settle. Measure travel in two consecutive windows using
-  // only the displayed map, with neither AI cars nor overlapping markers.
-  await page.clock.fastForward(100)
-  const position = () =>
-    page.locator('#map #dot-0').evaluate((dot) => ['cx', 'cy'].map((k) => Number(dot.getAttribute(k))))
-  const angle = ([x, y]: number[], [u, v]: number[]) => (Math.atan2(v - y, u - x) * 180) / Math.PI
-  await advance(3)
-  const a = await position()
-  await advance(3)
-  const b = await position()
-  await advance(3)
-  const c = await position()
-  await page.keyboard.up('w')
-  expect(angle(a, b)).toBeGreaterThan(3)
-  expect(angle(b, c)).toBeCloseTo(angle(a, b), 1)
-})
+for (const mode of ['arcade', 'simulation'] as const) {
+  test(`releasing steering on the starting straight in ${mode} mode`, async ({ page }) => {
+    await page.clock.install({ time: new Date(2026, 0, 1) })
+    await page.clock.pauseAt(new Date(2026, 0, 1, 0, 0, 2))
+    await load(page)
+    await page.click('#trial')
+    await page.click('#inputs')
+    await expect(page.locator('#drive-arcade')).toHaveAttribute('aria-pressed', 'true')
+    if (mode === 'simulation') await page.click('#drive-simulation')
+    await page.click('#inputs-done')
+    await page.keyboard.press('Space')
+    const advance = async (ticks: number) => {
+      for (let i = 0; i < ticks; i++) await page.clock.fastForward(250)
+    }
+    await advance(12)
+    await status(page, 'racing')
+    await page.keyboard.down('w')
+    await advance(12)
+    await page.keyboard.down('d')
+    await page.clock.fastForward(150)
+    await page.keyboard.up('d')
+    // Let the tyres settle. Measure travel in two consecutive windows using
+    // only the displayed map, with neither AI cars nor overlapping markers.
+    await page.clock.fastForward(100)
+    const position = () =>
+      page.locator('#map #dot-0').evaluate((dot) => ['cx', 'cy'].map((k) => Number(dot.getAttribute(k))))
+    const angle = ([x, y]: number[], [u, v]: number[]) => (Math.atan2(v - y, u - x) * 180) / Math.PI
+    await advance(3)
+    const a = await position()
+    await advance(3)
+    const b = await position()
+    await advance(3)
+    const c = await position()
+    await page.keyboard.up('w')
+    if (mode === 'simulation') {
+      expect(angle(a, b)).toBeGreaterThan(3)
+      expect(angle(b, c)).toBeCloseTo(angle(a, b), 1)
+    } else {
+      expect(Math.abs(angle(a, b))).toBeLessThan(1.5)
+      expect(Math.abs(angle(b, c))).toBeLessThan(0.4)
+    }
+  })
+}
 
 test('all interiors, camera preferences and single-player input stay independent', async ({ page }) => {
   test.setTimeout(90000)
@@ -882,6 +893,63 @@ test('native fullscreen can be entered and exited from the grid', async ({ page 
 
 test.describe('touchscreen', () => {
   test.use({ hasTouch: true })
+
+  test('each driver can change steering and camera stability before the race and from pause', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 844, height: 390 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }))
+    await page.goto('/?lang=en')
+    const verify = async (mode: string, value: number) => {
+      await expect(page.locator(`#drive-${mode}`)).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.locator('#adjust-stability')).toHaveValue(String(value))
+      await expect(page.locator('#adjust-stability')).toHaveAttribute('aria-valuetext', `${value}%`)
+      await expect(page.locator('.camera-level output')).toHaveText(`${value}%`)
+    }
+    await page.locator('#inputs').tap()
+    await expect(page.locator('#drive-label')).toHaveText('Driving mode')
+    await verify('arcade', 100)
+    await page.locator('#drive-simulation').tap()
+    await page.locator('#adjust-stability').fill('82')
+    await page.locator('#source-touch').tap()
+    await verify('simulation', 82)
+    await page.locator('#seat-1').tap()
+    await verify('arcade', 100)
+    await page.locator('#adjust-stability').fill('33')
+    await page.locator('#inputs-done').tap()
+    await page.reload()
+    await page.locator('#inputs').tap()
+    await verify('simulation', 82)
+    await page.locator('#seat-1').tap()
+    await verify('arcade', 33)
+    for (const [width, height] of [
+      [320, 568],
+      [568, 320],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await expect(page.locator('.drive-settings')).toBeInViewport({ ratio: 0.99 })
+      await expect
+        .poll(() => page.locator('dialog').evaluate((d) => d.scrollWidth - d.clientWidth))
+        .toBeLessThanOrEqual(1)
+    }
+    await page.locator('#inputs-done').tap()
+    await page.locator('#track-next').tap()
+    await page.locator('#car-start').tap()
+    await status(page, 'racing')
+    await page.locator('#pause').tap()
+    await page.locator('[data-cmd="inputs"]').tap()
+    await verify('simulation', 82)
+    await page.locator('#drive-arcade').tap()
+    await page.locator('#adjust-stability').fill('0')
+    await page.locator('#inputs-done').tap()
+    await expect(page.locator('dialog')).toHaveAttribute('data-mode', 'pause')
+    await page.locator('[data-cmd="inputs"]').tap()
+    await verify('arcade', 0)
+    await page.locator('#seat-1').tap()
+    await verify('arcade', 33)
+  })
 
   test('iPhone offers home screen guidance and preserves pause, audio and steering in landscape', async ({
     page,

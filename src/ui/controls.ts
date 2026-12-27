@@ -44,14 +44,20 @@ function pedalAt(pedals: HTMLElement, brake: HTMLElement, gas: HTMLElement, e: P
 
 export function controls(canDrive: () => boolean, solo: () => boolean, manual: (id: Player) => boolean) {
   const keys = [idleControls(), idleControls()] as const
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const prefs = ([0, 1] as const).map((id) => {
     try {
-      return settingsFor(JSON.parse(localStorage.getItem(`apex.input.${id}`) ?? '{}'))
+      return settingsFor(JSON.parse(localStorage.getItem(`apex.input.${id}`) ?? '{}'), reducedMotion)
     } catch {
-      return settingsFor()
+      return settingsFor(undefined, reducedMotion)
     }
   })
+  // An assist belongs to the driver, even when a different device takes over.
+  function syncDriving(id: Player) {
+    keys[id].headingAssist = prefs[id].driving === 'arcade'
+  }
   function save(id: Player) {
+    syncDriving(id)
     try {
       localStorage.setItem(`apex.input.${id}`, JSON.stringify(prefs[id]))
     } catch {
@@ -208,7 +214,10 @@ export function controls(canDrive: () => boolean, solo: () => boolean, manual: (
       sync()
     }
   }
-  for (const { id } of pads) fallback(id)
+  for (const { id } of pads) {
+    syncDriving(id)
+    fallback(id)
+  }
   coarse.addEventListener('change', () => {
     for (const { id } of pads) if (active[id] !== 'pad') fallback(id)
     refresh()

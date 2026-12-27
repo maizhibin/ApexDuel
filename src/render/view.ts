@@ -7,6 +7,7 @@ import { type Livery, sameLivery } from '../game/livery.ts'
 import type { Controls, Race } from '../game/race.ts'
 import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
+import { cameraStabilizer } from './camera-stability.ts'
 import { farCar, raceDetail } from './car-detail.ts'
 import { carModel, type Visual } from './cars.ts'
 import { chaseCamera } from './chase-camera.ts'
@@ -48,7 +49,11 @@ function world(circuit: Circuit, trees: THREE.Texture) {
   return { root, circuit, mat, guide: addGuide(root, circuit), updateRoad, venue }
 }
 
-export function makeView(canvas: HTMLCanvasElement, mirrors: HTMLElement[]) {
+export function makeView(
+  canvas: HTMLCanvasElement,
+  mirrors: HTMLElement[],
+  preferences: readonly { stability: number }[],
+) {
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -163,6 +168,7 @@ export function makeView(canvas: HTMLCanvasElement, mirrors: HTMLElement[]) {
   })
   const cameras = [0, 1].map(() => new THREE.PerspectiveCamera(50, 1, 0.11, 515))
   const looks = [neutralLook(), neutralLook()]
+  const stabilize = [cameraStabilizer(), cameraStabilizer()]
   function glance(inputs?: readonly Controls[], dt?: number) {
     const first = updateLook(looks[0], inputs?.[0], dt)
     const second = updateLook(looks[1], inputs?.[1], dt)
@@ -305,6 +311,13 @@ export function makeView(canvas: HTMLCanvasElement, mirrors: HTMLElement[]) {
       const cam = cameras[car.id]
       const look = looks[car.id]
       const mode = car.street?.lookout ? 'chase' : views[car.id]
+      const damping = stabilize[car.id](
+        car,
+        race.elapsed,
+        heading + car.yaw,
+        mode,
+        preferences[car.id].stability,
+      )
       if (warm || race.phase === 'countdown' || mode === 'cockpit') {
         interiors[car.id] ??= cockpit(car.id, car.model, env.texture, car.kit.tyre, car)
       }
@@ -317,11 +330,11 @@ export function makeView(canvas: HTMLCanvasElement, mirrors: HTMLElement[]) {
       if (mode === 'cockpit' && seat) {
         if (measured !== race || !active[car.id]) seat.align(mirrors[car.id])
         active[car.id] = true
-        seat.update(cam, car, race, model.group, aspect, motion, shake, look)
+        seat.update(cam, car, race, model.group, aspect, motion, shake, look, damping)
         continue
       }
       if (mode === 'windshield' || mode === 'bumper') {
-        frontCamera(cam, car, model.group, aspect, motion, shake, mode === 'bumper', look)
+        frontCamera(cam, car, model.group, aspect, motion, shake, mode === 'bumper', look, damping)
         continue
       }
       const sight = car.street?.lookout
@@ -329,7 +342,7 @@ export function makeView(canvas: HTMLCanvasElement, mirrors: HTMLElement[]) {
         lookoutCamera(cam, point, car.offset, sight, aspect)
         continue
       }
-      chaseCamera(cam, race, car, point, aspect, motion, shake, look)
+      chaseCamera(cam, race, car, point, aspect, motion, shake, look, damping)
     }
     if (!gridReady && models.length > 1 && (warm || race.phase === 'countdown')) {
       // Cars on the last starting row can already be small in chase view

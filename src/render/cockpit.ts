@@ -5,6 +5,7 @@ import type { Livery } from '../game/livery.ts'
 import type { Car, Race } from '../game/race.ts'
 import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
+import { directCamera } from './camera-stability.ts'
 import { closedCabin } from './dashboard.ts'
 import { lightDirection } from './daylight.ts'
 import { castCarShadows } from './finish.ts'
@@ -122,14 +123,17 @@ export function cockpit(
     motion: number,
     shake: number,
     look?: Look,
+    damping = directCamera,
   ) {
     const speed = clamp(Math.abs(car.speed) / 82, 0, 1)
-    const lateral = clamp(car.lateral * 0.00097, -0.021, 0.021) * motion
-    const tilt = clamp(car.accel * 0.00073, -0.012, 0.008) * motion
+    const lateral = clamp(car.lateral * 0.00097, -0.021, 0.021) * motion * damping.sway
+    const tilt = clamp(car.accel * 0.00073, -0.012, 0.008) * motion * damping.sway
     const yaw = root.rotation.y
-    const glance = clamp(car.yawRate * 0.079, -0.069, 0.069) * speed * motion + (look?.x ?? 0) * 1.43
+    // Keep the wheel and dashboard anchored while the outside view settles.
+    // Only an intentional glance pans both the cabin and the road.
+    const glance = (look?.x ?? 0) * 1.43
     const pitch = -(look?.y ?? 0) * 0.27
-    const bob = shake * 0.006
+    const bob = shake * 0.006 * damping.sway
     const f = clamp(aspect * 0.84, Math.min(aspect * 1.37, 0.485), 0.864) * (1 - speed * 0.056 * motion)
     project(cam, aspect, f)
     cam.position
@@ -137,7 +141,7 @@ export function cockpit(
       .applyQuaternion(root.quaternion)
       .add(root.position)
     cam.quaternion.copy(root.quaternion)
-    cam.rotateY(-glance)
+    cam.rotateY(-glance - damping.yaw)
     cam.rotateX(tilt * 0.86 + pitch)
     cam.rotateZ(lateral * 0.48 + bob * 0.56)
     // The rear feed is a second actual track render from the tail of this car.

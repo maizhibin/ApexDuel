@@ -44,7 +44,8 @@ try {
         import('/src/game/vehicles.ts'),
       ])
       const canvas = document.querySelector('canvas')
-      const view = await makeView(canvas, circuitFor(0), [...document.querySelectorAll('i')])
+      const { settingsFor } = await import('/src/game/gamepad.ts')
+      const view = makeView(canvas, [...document.querySelectorAll('i')], [settingsFor(), settingsFor()])
       const gl = canvas.getContext('webgl2')
       const pixel = new Uint8Array(4)
       const flush = () => gl.readPixels(30, 20, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)

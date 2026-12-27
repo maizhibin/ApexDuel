@@ -3,6 +3,7 @@ import type { Look } from '../game/camera.ts'
 import { clamp } from '../game/circuit.ts'
 import type { Car } from '../game/race.ts'
 import { isGT, isPrototype } from '../game/vehicles.ts'
+import { directCamera } from './camera-stability.ts'
 import { shapes } from './gt-body.ts'
 import { prototypes } from './prototype-body.ts'
 
@@ -17,6 +18,7 @@ export function frontCamera(
   shake: number,
   bumper: boolean,
   look?: Look,
+  damping = directCamera,
 ) {
   const gt = isGT(car.model) ? shapes[car.model].cabin : undefined
   const p1 = isPrototype(car.model) ? prototypes[car.model].windscreen : undefined
@@ -34,15 +36,15 @@ export function frontCamera(
   camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.5 / (focal * (1 - speed * 0.108))))
   camera.updateProjectionMatrix()
   camera.position
-    .set(0, y + shake * 0.009, z)
+    .set(0, y + shake * 0.009 * damping.sway, z)
     .applyQuaternion(root.quaternion)
     .add(root.position)
   const pitch = clamp(car.accel * 0.00071, -0.012, 0.008) * motion
   const roll = clamp(car.lateral * 0.0008, -0.016, 0.016) * motion
   camera.quaternion.copy(root.quaternion)
-  camera.rotateY(-(look?.x ?? 0) * (bumper ? 1.69 : 1.37))
-  camera.rotateX((bumper ? -0.044 : -0.113) + pitch - (look?.y ?? 0) * 0.29)
-  camera.rotateZ(roll)
+  camera.rotateY(-damping.yaw - (look?.x ?? 0) * (bumper ? 1.69 : 1.37))
+  camera.rotateX((bumper ? -0.044 : -0.113) + pitch * damping.sway - (look?.y ?? 0) * 0.29)
+  camera.rotateZ(roll * damping.sway)
 }
 
 // A tail-mounted view stays clear of the seat, rear wing and roof for

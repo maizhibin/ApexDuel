@@ -55,6 +55,8 @@ export function keyboardRace(page: Page, race: Race) {
   const track = race.circuit
   race.phase = 'countdown'
   const inputs = [idleControls(), idleControls()] as const
+  // Match the default local drivers, including the release assist.
+  for (const input of inputs) input.headingAssist = true
   const held = new Set<string>()
   async function press(next: Set<string>) {
     for (const key of held) if (!next.has(key)) await page.keyboard.up(key)

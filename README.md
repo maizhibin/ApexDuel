@@ -172,12 +172,18 @@ In this [scripted gameplay clip](docs/GUIDE.mp4), two BMW M4 GT3 EVOs enter the 
 
 The first solo and P1 races start in the cockpit. P2 starts in chase view. Press **C** for solo or P1, **M** for P2, or tap the view button on your screen. Each press cycles through **Chase → Cockpit → Windshield → Bumper**. Hold Shift to cycle backward. The button names the next view. Each driver's preference is saved separately when storage is available.
 
+Open [Controls](docs/en/camera-stability.jpg) with the gamepad icon, **I** or **Pause → Controls**. Choose P1 or P2. Each driver can combine either driving mode with any camera stability setting. Changes save automatically and stay with the driver when you switch input devices.
+
+- **Camera stability** works in all four driving views. At **0%** the camera follows the nose directly. Raise the slider to soften quick left-right corrections. The camera catches up in sustained turns. **100%** also removes extra lean and shake. The default is **65%**, or **100%** with Reduce Motion enabled. The slider leaves steering unchanged.
+- **Arcade** is the default. After you let go, the front wheels help line up the car with the track for up to 1.8 seconds. Steering again takes over immediately. You can still change lanes and turn around. The assist respects tire grip and stays off in reverse gear and in Free drive.
+- **Simulation** centers only the front wheels on release. Steer to correct the car's heading yourself. Both modes share the same personal bests and ghosts.
+
 Use the **right stick** to pan and tilt in any of the four views. Press and hold the stick (**R3**) to look back, then release to return to your view. On a keyboard, hold **V** for P1 or **N** for P2. On touchscreens, hold the rear-view button at the top of your pane. Both drivers can [look in different directions at the same time](docs/en/look-back.webp).
 
 - The 14 GT cars have a left-hand seat and an interior mirror. The [two endurance prototypes](docs/en/apex-four.webp) have low, enclosed cockpits. The Orion P1 seat sits left of center. The Nova P1 and formula car put you in the middle. The formula car has mirrors on both sides and visible front wheels that steer and spin.
 - [Windshield and bumper views](docs/en/front-views.webp) follow the car's heading. The windshield camera sits on the centerline, looking over the hood or formula nose. The bumper camera sits low with an unobstructed view of the road.
 - Hold the throttle during the countdown to build revs. The car launches on green. The digital dash shows speed, gear, RPM, lap and pedal input. When you turn the wheel far enough to cover the dash, speed and gear also appear at the top right.
-- Your viewpoint shifts slightly under braking, through turns and over curbs. The system's Reduce Motion setting softens that movement.
+- Higher stability settings reduce added head movement under braking, through turns and over curbs. The system's Reduce Motion setting turns off that movement.
 
 Watch the edges of your view for [Blind Spot Alerts](docs/en/SPOTTER.md). A single yellow arrow means a rival is closing from behind on that side. Two red arrows mean the car is alongside or about to overlap. Hold your line. Each screen calculates its own alerts. To turn them off, open Help with the question mark.
 
@@ -241,8 +247,8 @@ Supported controllers give different short pulses for curbs, shifts and collisio
 | P2, right | ↑ | ← | → | ↓ | M | N |
 
 - **Turning around.** On a wide straight, slow to about 15 km/h, apply light throttle and hold the steering until the car turns around. Ease off the steering just before completing the turn, then fine-tune your heading. The racing line and corner prompts disappear while driving the wrong way. Crossing the line backward and retracing your path cannot earn extra laps.
-- **Driving basics.** Automatic shifting is the default. Hold the brake past a full stop to reverse. Use the slipstream to pass on straights. Slow down before turning in and accelerate as you straighten the wheel. Letting go centers the front wheels. The car keeps its new heading until you steer again or the tires lose grip.
-- **Touch controls.** iPhone, iPad and other touch devices show a virtual stick automatically. Move it left or right, push to the edge for full lock and release to center the front wheels. With your right hand, hold the throttle and slide directly onto the brake [while continuing to steer](docs/en/touch.webp). Braking takes priority if you press both pedals. Hold the rear-view button to look back and release it to restore the previous view.
+- **Driving basics.** Automatic shifting is the default. Hold the brake past a full stop to reverse. Use the slipstream to pass on straights. Slow down before turning in and accelerate as you straighten the wheel.
+- **Touch controls.** iPhone, iPad and other touch devices show a virtual stick automatically. Nudge it left or right for small corrections and push to the edge for full lock. With your right hand, hold the throttle and slide directly onto the brake [while continuing to steer](docs/en/touch.webp). Braking takes priority if you press both pedals. Hold the rear-view button to look back and release it to restore the previous view.
 - **Two players.** Landscape gives each driver more room for a stick and pedals. In narrow portrait views the throttle sits above the brake. Simultaneous steering and pedal input for two drivers requires four touch points. System gestures can interrupt touches.
 - **iPhone in landscape.** The game toolbar folds away after the start. Pause at the top center to adjust sound, open fullscreen help or exit the race. For more room in Safari, open the page menu on the left of the address bar, scroll down and choose Hide Toolbar.
 - **Launch from the Home Screen.** In Safari, open the [published game](https://maizhibin.github.io/ApexDuel/?lang=en), choose Share → Add to Home Screen and enable Open as Web App if offered. Tap Add, then launch from the Apex Duel icon to hide browser toolbars. This shortcut still needs a network connection to load.

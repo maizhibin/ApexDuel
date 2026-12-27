@@ -19,6 +19,20 @@ const button = (value: number) => ({ value, pressed: value >= 0.5, touched: !!va
 const hardware = () => ({ axes: [0, 0, 0, 0], buttons: Array.from({ length: 18 }, () => button(0)) })
 const normal = settingsFor()
 
+test('driving preferences accept old saves and keep an explicit choice over reduced motion', () => {
+  const legacy = { mode: 'keyboard', dead: 12 } as const
+  assert.deepEqual(settingsFor(legacy), { ...normal, ...legacy })
+  assert.equal(settingsFor(legacy, true).stability, 100)
+  const prefs = settingsFor({ driving: 'simulation', stability: 0 }, true)
+  assert.equal(prefs.driving, 'simulation')
+  assert.equal(prefs.stability, 0)
+  assert.equal(settingsFor({ stability: NaN }).stability, 65)
+  assert.equal(settingsFor({ stability: 72.6 }).stability, 73)
+  assert.equal(settingsFor({ stability: -5 }).stability, 0)
+  assert.equal(settingsFor({ stability: 115 }).stability, 100)
+  assert.deepEqual(settingsFor(JSON.parse('{"driving":"other","stability":"low"}')), normal)
+})
+
 test('standard mapping keeps analog triggers independent, brake wins and the stick has full travel', () => {
   const pad = hardware()
   pad.axes[0] = -0.45
@@ -83,6 +97,8 @@ test('stick curves are continuous after the dead zone and symmetrical at every s
   assert.equal(shapeStick(Number.NaN, normal), 0)
   assert.deepEqual(settingsFor({ dead: 100, trigger: -6, feel: NaN, vibration: 280 }), {
     mode: 'auto',
+    driving: 'arcade',
+    stability: 65,
     dead: 30,
     trigger: 0,
     feel: 55,

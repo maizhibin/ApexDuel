@@ -1,9 +1,9 @@
 import { expect, type Page, test } from '@playwright/test'
+import { openGrid } from './navigation.ts'
 
 const choose = (page: Page, name: string, value: number | string) =>
   page.locator(`label:has(input[name="${name}"][value="${value}"])`).click()
-const ready = (page: Page) =>
-  expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+const ready = (page: Page) => openGrid(page)
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }))

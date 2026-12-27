@@ -2,9 +2,9 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
 import { circuits } from '../src/game/circuit.ts'
+import { openGrid } from './navigation.ts'
 
-const grid = (page: Page) =>
-  expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+const grid = (page: Page) => openGrid(page)
 const storage = (page: Page) => page.evaluate(() => localStorage.getItem('apex.garage.v1'))
 const route = circuits[1]
 const hash = `#race/1/${encodeURIComponent(route.name)}/reverse/snow/night/solo/5/5/hard`

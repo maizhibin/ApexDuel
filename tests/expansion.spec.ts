@@ -1,10 +1,11 @@
 import { devices, expect, type Page, test } from '@playwright/test'
 import { circuits } from '../src/game/circuit.ts'
+import { openGrid } from './navigation.ts'
 
 async function grid(page: Page) {
   await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }))
   await page.goto('/')
-  await expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+  await openGrid(page)
 }
 
 const choose = (page: Page, name: string, value: string | number) =>
@@ -59,7 +60,7 @@ test('the trailer loads only after a click, can change aspect, and closes withou
   await expect(film).toHaveCount(0)
   expect(await ref?.evaluate((v: HTMLVideoElement) => v.paused && !v.hasAttribute('src'))).toBe(true)
   await expect(page.locator('#trailer')).toBeFocused()
-  await expect(page.locator('body')).toHaveAttribute('data-status', 'grid')
+  await openGrid(page)
   await page.click('#start')
   await expect(page.locator('#trailer')).toBeHidden()
 })
@@ -119,6 +120,7 @@ test('garage previews both finish layers, respects cancel and keeps independent 
   await page.click('#solo')
   await page.click('#duel')
   await page.reload()
+  await openGrid(page)
   await expect(page.locator('#garage-0')).toHaveAccessibleName(/Ferrari 296 GT3.*孔雀青.*方格旗/)
   await expect(page.locator('#garage-1')).toHaveAccessibleName(/Lexus RC F GT3.*英伦绿.*闪电/)
   await page.click('#garage-1')

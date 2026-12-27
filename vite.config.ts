@@ -12,6 +12,7 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'three', test: /node_modules[\\/]three[\\/]/ },
+            { name: 'english', test: /[\\/]src[\\/]english\.ts$/ },
             // Stable, reproducible geographic data changes much less often than the game.
             { name: 'hangzhou', test: /[\\/]game[\\/](?:city|hangzhou)-data\.ts$/ },
             { name: 'grand-prix', test: /[\\/]game[\\/]grand-prix-data\.ts$/ },

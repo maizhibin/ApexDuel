@@ -78,6 +78,7 @@ function settings(race: Race, enabled: boolean) {
     </div>
     <form id="options">
       ${layoutPanel(circuit)}
+      <output id="active-route">${trackText(circuit.name)}</output>
       <div class="race-fields">
       ${cityChoices(race)}
       ${
@@ -204,7 +205,7 @@ function guide(race: Race) {
          ? `<p><b>${tr('单圈计时')}</b>　${tr('全程分为三段。与个人最快圈相比，绿色负数代表领先，红色正数代表落后。全程不冲出赛道，可获得「干净单圈」。')}</p>
    <p>${pick('冲线后继续刷圈，暂停可结束计时。影子车可按最快圈或各段最佳回放。', 'Keep lapping or end the session from Pause. Race your best lap or restart the ghost at each sector. ')}${touch ? tr('进入暂停菜单') : tr('按 G 或进入暂停菜单')}${pick('可以开关影子车。', ' to toggle the ghost.')}</p>`
          : `<p>${tr('直道跟在前车后方可借尾流提速。入弯前先减速，松开刹车再转向，回正后加速出弯。')}</p>
-   <p>${solo ? tr('在发车区选择赛车，点右上角调整 AI 人数与难度。跑完全部圈数后按冲线顺序结算。') : `${pick('点车型名称分别换车，点赛道名称可加入 AI 对手。首位玩家冲线后，另一位还有', 'Pick each car separately. Select the track to add AI. When one player finishes, the other has')} ${grace} ${pick('秒完赛。AI 先冲线不会触发倒计时。', 'seconds to finish. AI drivers do not start the countdown.')}`}</p>`
+   <p>${solo ? tr('在比赛设置中调整 AI 人数与难度，选好赛道后再选车。跑完全部圈数后按冲线顺序结算。') : `${pick('比赛设置可加入 AI 对手，选车时切换 P1 和 P2 分别换车。首位玩家冲线后，另一位还有', 'Add AI in Race setup. Switch between P1 and P2 to choose each car. When one player finishes, the other has')} ${grace} ${pick('秒完赛。AI 先冲线不会触发倒计时。', 'seconds to finish. AI drivers do not start the countdown.')}`}</p>`
    }
    ${touch ? '' : `<div class="shortcuts"><span><kbd>SPACE</kbd> ${tr('开始 / 暂停')}</span><span><kbd>ESC</kbd> ${tr('暂停 / 返回')}</span></div>`}
    <footer><button type="button" class="action" data-cmd="close"><span>${tr('知道了')}</span></button></footer>`

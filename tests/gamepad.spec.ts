@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
+import { openGrid } from './navigation.ts'
 
 const offline = pathToFileURL(resolve('dist/APEX-DUEL.html')).href
 type Change = { axes?: Record<number, number>; buttons?: Record<number, number> }
@@ -57,7 +58,7 @@ async function load(page: Page, url = '/') {
     }
   })
   await page.goto(url)
-  await expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 12000 })
+  await openGrid(page)
 }
 
 async function input(page: Page, index: number, changes: Change) {
@@ -76,8 +77,10 @@ async function press(page: Page, i: number, key: number) {
 const speed = (page: Page, id: number) => page.locator(`#panel-${id} .speed`).textContent().then(Number)
 const source = (page: Page, id: number, mode: string) =>
   expect(page.locator(`#panel-${id}`)).toHaveAttribute('data-input', mode)
-const status = (page: Page, name: string) =>
-  expect(page.locator('body')).toHaveAttribute('data-status', name, { timeout: 8000 })
+async function status(page: Page, name: string) {
+  if (name === 'grid') return openGrid(page)
+  await expect(page.locator('body')).toHaveAttribute('data-status', name, { timeout: 8000 })
+}
 
 test('two identical controllers in sparse slots start a duel, modulate speed and issue independent shortcuts', async ({
   page,

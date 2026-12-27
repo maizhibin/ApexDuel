@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
+import { openGrid } from './navigation.ts'
 
-const ready = (page: Page) =>
-  expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+const ready = (page: Page) => openGrid(page)
 
 test('the garage shows the full snow launch time and updates it when TCS changes', async ({ page }) => {
   await page.goto('/')

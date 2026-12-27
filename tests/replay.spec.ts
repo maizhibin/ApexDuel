@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
 import { keyboardLap } from './drive-lap.ts'
+import { openGrid } from './navigation.ts'
 
 const offline = pathToFileURL(resolve('dist/APEX-DUEL.html')).href
 const storage = (page: Page) => page.evaluate(() => JSON.stringify(localStorage))
@@ -18,7 +19,7 @@ async function load(page: Page, url = '/') {
   await page.clock.install({ time: new Date(2026, 0, 1) })
   await page.clock.pauseAt(new Date(2026, 0, 1, 0, 0, 3))
   await page.goto(url)
-  await expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+  await openGrid(page)
   await page.click('#sound')
   return errors
 }

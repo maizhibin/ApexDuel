@@ -2,10 +2,10 @@ import { expect, type Page, test } from '@playwright/test'
 import { dailyRace } from '../src/game/daily.ts'
 import { compounds, recommended } from '../src/game/setup.ts'
 import { readShare } from '../src/game/share.ts'
+import { openGrid } from './navigation.ts'
 
 const midnight = Date.parse('2027-01-01T00:00:00+08:00')
-const ready = (page: Page) =>
-  expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+const ready = (page: Page) => openGrid(page)
 const storage = (page: Page) => page.evaluate(() => localStorage.getItem('apex.garage.v1'))
 
 test.beforeEach(async ({ page }) => {

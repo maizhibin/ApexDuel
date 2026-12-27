@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
+import { openGrid } from './navigation.ts'
 
 const offline = pathToFileURL(resolve('dist/APEX-DUEL.html')).href
 const tick = (page: Page) => page.clock.fastForward(100)
@@ -27,7 +28,7 @@ async function start(page: Page, url = '/') {
   await page.clock.install({ time: new Date(2026, 0, 1) })
   await page.clock.pauseAt(new Date(2026, 0, 1, 0, 0, 2))
   await page.goto(url)
-  await expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+  await openGrid(page)
   await page.click('#sound')
   await page.click('#start')
   await page.keyboard.down('w')

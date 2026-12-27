@@ -36,6 +36,7 @@ export function saveSettings({ circuit, laps, rules }: Grid) {
 
 export type GridEdit =
   | { kind: 'event'; grid: Grid }
+  | { kind: 'layout'; circuit: Grid['circuit'] }
   | { kind: 'mode'; mode: Grid['rules']['mode'] }
   | { kind: 'garage'; id: Player; vehicle: Model; setup: Setup }
   | { kind: 'lights'; id: Player; lamps: Setup['lamps'] }
@@ -44,7 +45,9 @@ export type GridEdit =
 // the fields the player confirmed, without changing either live race.
 function applyEdit(grid: Grid, edit: GridEdit) {
   const { rules } = grid
-  if (edit.kind === 'mode') {
+  if (edit.kind === 'layout') {
+    grid.circuit = edit.circuit
+  } else if (edit.kind === 'mode') {
     rules.mode = edit.mode
   } else if (edit.kind === 'lights') {
     rules.setup[edit.id] = { ...rules.setup[edit.id], lamps: edit.lamps }
@@ -70,7 +73,7 @@ function applyEdit(grid: Grid, edit: GridEdit) {
 }
 
 function editKey(edit: GridEdit) {
-  if (edit.kind === 'mode') return edit.kind
+  if (edit.kind === 'mode' || edit.kind === 'layout') return edit.kind
   if (edit.kind !== 'event') return edit.kind + edit.id
   // Trial hides lap count and opponents. A duel without AI hides difficulty.
   // Keep each form's last submission until those fields have been written.

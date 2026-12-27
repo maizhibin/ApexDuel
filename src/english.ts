@@ -268,8 +268,8 @@ export const messages = {
   '按 G 或进入暂停菜单': 'Press G or open the pause menu',
   '直道跟在前车后方可借尾流提速。入弯前先减速，松开刹车再转向，回正后加速出弯。':
     'Draft behind a rival on a straight to gain speed. Brake before the turn, release as you steer and accelerate as you straighten out.',
-  '在发车区选择赛车，点右上角调整 AI 人数与难度。跑完全部圈数后按冲线顺序结算。':
-    'Pick a car on the grid. Set the AI field and difficulty at the top right. Finish all laps to place.',
+  '在比赛设置中调整 AI 人数与难度，选好赛道后再选车。跑完全部圈数后按冲线顺序结算。':
+    'Set the AI field and difficulty in Race setup. Choose a track, then a car. Finish all laps to place.',
   '开始 / 暂停': 'Start / Pause',
   '暂停 / 返回': 'Pause / Back',
   知道了: 'Got it',

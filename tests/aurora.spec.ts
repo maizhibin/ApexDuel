@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { openGrid } from './navigation.ts'
 
 // Measure the colour of the sky above the starting lights. Do not depend on
 // a fixed pixel, a particular antialiasing mode or the position of a star.
@@ -41,7 +42,7 @@ test('aurora is local to the new circuit, reverse night trials survive reload', 
   })
   await page.goto('/')
   const body = page.locator('body')
-  await expect(body).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+  await openGrid(page)
   await page.click('#trial')
   const setup = page.locator('#setup')
   const choose = async (index: number, reverse = false) => {
@@ -59,7 +60,7 @@ test('aurora is local to the new circuit, reverse night trials survive reload', 
   expect(aurora).toBeGreaterThan((await greenSky(page)) + 16)
   await choose(11, true)
   await page.reload()
-  await expect(body).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+  await openGrid(page)
   await expect(setup).toHaveAccessibleName(/极光冰湾赛道，反向.*夜晚/)
   await expect(page.locator('#trial')).toHaveAttribute('aria-pressed', 'true')
   await page.click('#start')

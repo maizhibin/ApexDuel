@@ -1,0 +1,249 @@
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { expect, type Page, test } from '@playwright/test'
+import { circuits } from '../src/game/circuit.ts'
+import { garage } from '../src/game/vehicles.ts'
+
+const screen = (page: Page, name: 'tracks' | 'cars' | 'grid') =>
+  expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 20000 })
+const selected = (page: Page, attr: string) =>
+  expect(page.locator(`#selection [${attr}]`)).toHaveAttribute('aria-pressed', 'true')
+const setup = (page: Page) => page.evaluate(() => JSON.parse(localStorage['apex.garage.v1']))
+const pick = (page: Page, name: string, value: string) =>
+  page.locator(`label:has(input[name="${name}"][value="${value}"])`).click()
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }))
+})
+
+test('first visit opens two full pages, then starts the chosen split-screen race directly', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await screen(page, 'tracks')
+  await expect(page.locator('#selection')).toBeVisible()
+  await expect(page.locator('main')).toBeHidden()
+  await expect(page.locator('dialog, #start, #track, #setup').filter({ visible: true })).toHaveCount(0)
+  await expect(page.locator('#selection [data-track]')).toHaveCount(circuits.length)
+  await page.click('[data-filter=f1]')
+  await expect(page.locator('[data-track]:visible')).toHaveCount(
+    circuits.filter((c) => c.series === 'f1').length,
+  )
+  await page.click('[data-track="5"]')
+  await page.click('[data-reverse=true]')
+  await expect(page.locator('.track-info h2')).toHaveText('上海国际赛车场')
+  await expect(page.locator('.course-drawing svg')).toBeVisible()
+  await page.click('#track-next')
+  await screen(page, 'cars')
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.locator('#chosen-course')).toContainText('上海国际赛车场 · 反向')
+  await expect(page.locator('#selection [data-car]')).toHaveCount(garage.length)
+  await expect(page.locator('#turntable canvas')).toBeVisible()
+  await page.click('[data-car=amg]')
+  await page.click('#driver-choice [data-driver="1"]')
+  await page.click('[data-filter=prototype]')
+  await page.click('[data-car=nova]')
+  await expect(page.locator('#turntable canvas')).toHaveAccessibleName(/Nova P1/)
+  await page.click('#driver-choice [data-driver="0"]')
+  await selected(page, 'data-car=amg')
+  await expect(page.locator('#turntable canvas')).toHaveAccessibleName(/Mercedes-AMG GT3/)
+  await expect(page.locator('[data-car=amg] canvas')).toBeVisible()
+  await expect(page.locator('#selection [data-car] canvas')).toHaveCount(1)
+  await expect(page.locator('#panel-0')).toBeHidden()
+  await page.click('#car-start')
+  await screen(page, 'grid')
+  await expect(page.locator('#selection')).toBeHidden()
+  await expect(page.locator('#panel-0')).toHaveAttribute('data-vehicle', 'amg')
+  await expect(page.locator('#panel-1')).toHaveAttribute('data-vehicle', 'nova')
+  await expect(page.locator('body')).toHaveAttribute('data-status', 'countdown')
+  await expect(page.locator('body')).toHaveAttribute('data-status', 'racing', { timeout: 12000 })
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '返回选车' }).click()
+  await screen(page, 'cars')
+  await selected(page, 'data-car=amg')
+  await page.click('#car-back')
+  await selected(page, 'data-track="5"')
+  await selected(page, 'data-reverse=true')
+  await page.reload()
+  await screen(page, 'tracks')
+  await selected(page, 'data-track="5"')
+  await selected(page, 'data-reverse=true')
+  expect((await setup(page)).vehicles).toEqual(['amg', 'nova'])
+})
+
+test('setup and livery dialogs are optional and return to the same selection', async ({ page }) => {
+  await page.goto('/')
+  await screen(page, 'tracks')
+  await page.click('#solo')
+  await page.click('[data-filter=ring]')
+  await expect(page.locator('[data-track]:visible')).toHaveCount(1)
+  await expect(page.locator('#next-item')).toBeDisabled()
+  await page.click('#event-options')
+  await expect(page.locator('#circuits')).toBeHidden()
+  await expect(page.locator('#active-route')).toHaveText('纽博格林北环')
+  await pick(page, 'weather', 'rain')
+  await pick(page, 'time', 'night')
+  await page.click('#options .action')
+  await screen(page, 'tracks')
+  await expect(page.locator('#event-options')).toContainText('雨天')
+  await expect(page.locator('#event-options')).toContainText('夜晚')
+  await page.click('#track-next')
+  await expect(page.locator('#driver-choice')).toBeHidden()
+  await page.click('[data-car=huracan]')
+  await page.click('#car-paint')
+  await expect(page.locator('.garage-tabs [data-cmd=models]')).toBeHidden()
+  await expect(page.locator('#garage-options')).toHaveClass(/painting/)
+  await pick(page, 'pattern', '4')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#turntable canvas')).toBeVisible()
+  await selected(page, 'data-car=huracan')
+  expect((await setup(page)).setup[0].pattern).not.toBe(4)
+  await page.click('#car-tune')
+  await expect(page.locator('#garage-options')).toHaveClass(/tuning/)
+  await pick(page, 'tyre', 'drift')
+  await page.click('#garage-options .action')
+  await expect(page.locator('#turntable canvas')).toBeVisible()
+  expect((await setup(page)).setup[0].tyre).toBe('drift')
+  await page.click('#grid-preview')
+  await screen(page, 'grid')
+  await expect(page.locator('#selection')).toBeHidden()
+  await expect(page.locator('#setup')).toHaveAccessibleName(/纽博格林北环.*雨天.*夜晚/)
+  await page.click('#selection-home')
+  await screen(page, 'tracks')
+  await selected(page, 'data-class=ring')
+})
+
+test('a daily pick previews the changed track and saves only on confirmation', async ({ page }) => {
+  await page.goto('/?lang=en')
+  await screen(page, 'tracks')
+  await page.click('[data-filter=ring]')
+  const name = await page.locator('.track-info h2').innerText()
+  await page.click('#event-options')
+  await page.click('#daily')
+  const track = await page.locator('input[name=layout]:checked').inputValue()
+  const dailyName = await page.locator(`[data-track="${track}"] .tile-name`).textContent()
+  await expect(page.locator('#active-route')).toHaveText(dailyName ?? '')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.track-info h2')).toHaveText(name, { useInnerText: true })
+  await page.click('#event-options')
+  await page.click('#daily')
+  await page.click('#options .action')
+  await selected(page, `data-track="${track}"`)
+  await expect(page.locator('.track-info h2')).toHaveText(dailyName ?? '')
+})
+
+test('keyboard, history and model rotation do not drive or start a race in the background', async ({
+  page,
+}) => {
+  await page.goto('/?lang=en')
+  await screen(page, 'tracks')
+  await page.keyboard.press('ArrowRight')
+  await selected(page, 'data-track="1"')
+  await page.keyboard.press('Enter')
+  await screen(page, 'cars')
+  await expect(page.locator('#car-start')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await selected(page, 'data-car=amg')
+  const model = page.locator('#turntable canvas')
+  await model.focus()
+  const before = await model.screenshot()
+  await page.keyboard.press('ArrowRight')
+  await selected(page, 'data-car=amg')
+  expect(await model.screenshot()).not.toEqual(before)
+  await page.goBack()
+  await screen(page, 'tracks')
+  await selected(page, 'data-track="1"')
+  await page.goForward()
+  await screen(page, 'cars')
+  await selected(page, 'data-car=amg')
+  await page.keyboard.press('Escape')
+  await screen(page, 'tracks')
+  await expect(page.locator('#track-next')).toBeFocused()
+  await page.keyboard.press('Space')
+  await screen(page, 'cars')
+  await expect(page.locator('body')).toHaveAttribute('data-status', 'grid')
+  await expect(page.locator('#track')).toBeHidden()
+  await page.keyboard.press('Space')
+  await expect(page.locator('body')).toHaveAttribute('data-status', 'countdown')
+})
+
+test.describe('touch navigation', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  test('swiping either strip scrolls it without changing the selection', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'CDP touch injection requires Chrome')
+    const client = await page.context().newCDPSession(page)
+    await page.goto('/')
+    await screen(page, 'tracks')
+    for (const step of ['tracks', 'cars']) {
+      if (step === 'cars') await page.tap('#track-next')
+      const rail = page.locator('#choice-rail')
+      const y = await rail.evaluate((node) => {
+        const box = node.getBoundingClientRect()
+        return box.top + box.height / 2
+      })
+      await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 316, y }] })
+      for (let x = 288; x >= 48; x -= 24) {
+        await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
+      }
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await expect.poll(() => rail.evaluate((node) => node.scrollLeft)).toBeGreaterThan(90)
+      await selected(page, step === 'tracks' ? 'data-track="0"' : 'data-car=m4')
+    }
+  })
+  test('portrait to landscape keeps the active car, filter and race actions tappable', async ({
+    page,
+  }) => {
+    await page.goto('/?lang=en')
+    await screen(page, 'tracks')
+    await page.tap('#trial')
+    await page.tap('[data-filter=city]')
+    await expect(page.locator('.track-info h2')).toContainText('West Lake')
+    await page.tap('[data-reverse=true]')
+    await page.tap('#track-next')
+    await page.tap('[data-filter=formula]')
+    await selected(page, 'data-car=formula')
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(page.locator('[data-car]:visible')).toHaveCount(1)
+    await expect(page.locator('#car-start')).toBeInViewport({ ratio: 0.99 })
+    await page.tap('#car-back')
+    await selected(page, 'data-reverse=true')
+    await page.tap('#track-next')
+    await selected(page, 'data-car=formula')
+    await page.tap('#car-start')
+    await expect(page.locator('body')).toHaveAttribute('data-status', 'countdown')
+    await expect(page.locator('#panel-0')).toHaveAttribute('data-vehicle', 'formula')
+  })
+})
+
+test('the offline HTML includes the scene art and every car thumbnail', async ({ page }) => {
+  const file = pathToFileURL(resolve('dist/APEX-DUEL.html'))
+  const requests: string[] = []
+  page.on('request', (request) => {
+    if (/^https?:/.test(request.url())) requests.push(request.url())
+  })
+  await page.goto(file.href)
+  await screen(page, 'tracks')
+  await expect(page.locator('#trailer')).toBeHidden()
+  await expect(page.locator('#stage-art')).toBeVisible()
+  expect(
+    await page
+      .locator('#stage-art')
+      .evaluate((node) =>
+        getComputedStyle(node, '::before').backgroundImage.startsWith('url("data:image/webp'),
+      ),
+  ).toBe(true)
+  await page.click('#track-next')
+  await expect
+    .poll(() =>
+      page
+        .locator('[data-car] img')
+        .evaluateAll(
+          (images) => images.filter((image) => (image as HTMLImageElement).naturalWidth > 0).length,
+        ),
+    )
+    .toBe(garage.length)
+  expect(requests).toEqual([])
+})

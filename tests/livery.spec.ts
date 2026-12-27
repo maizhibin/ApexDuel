@@ -1,13 +1,13 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
+import { openGrid } from './navigation.ts'
 
 const choose = (page: Page, name: string, value: string | number) =>
   page.locator(`label:has(input[name="${name}"][value="${value}"])`).click()
 const state = (page: Page) => page.evaluate(() => JSON.parse(localStorage['apex.garage.v1']).setup)
 const confirm = '#garage-options .action'
-const grid = (page: Page) =>
-  expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+const grid = (page: Page) => openGrid(page)
 
 async function paint(page: Page, id: number, primary: string, accent: string, number: string) {
   await page.click(`#garage-${id}`)

@@ -53,6 +53,32 @@ test('writers update separate cars, lights and modes without rolling back anothe
   })
 })
 
+test('the track page changes only the route and direction, even after a failed save', () => {
+  withStorage(() => {
+    const writer = settingsWriter()
+    const write = localStorage.setItem
+    localStorage.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError')
+    }
+    assert.equal(writer({ kind: 'layout', circuit: circuitFor(1, false) }), false)
+    localStorage.setItem = write
+    const other = loadSettings()
+    other.laps = 5
+    other.rules.mode = 'solo'
+    other.rules.weather = 'snow'
+    other.rules.time = 'night'
+    other.rules.vehicles[1] = 'formula'
+    assert.equal(saveSettings(other), true)
+    const before = loadSettings()
+    const updated = circuitFor(2, true)
+    assert.equal(writer({ kind: 'layout', circuit: updated }), true)
+    const stored = loadSettings()
+    assert.equal(stored.circuit, updated)
+    assert.equal(stored.laps, before.laps)
+    assert.deepEqual(stored.rules, before.rules)
+  })
+})
+
 test('confirming a trial keeps hidden race options and an unopposed duel keeps difficulty', () => {
   withStorage(() => {
     const writer = settingsWriter()

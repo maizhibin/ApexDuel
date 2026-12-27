@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { openGrid } from './navigation.ts'
 
 // At launch the scenery stays put. Look for pixels crossed and then cleared
 // by a dark blade in each pane, without tying the test to a GPU or exact RGB.
@@ -60,7 +61,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.clock.pauseAt(new Date(2026, 0, 1, 0, 0, 2))
     await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }))
     await page.goto('/')
-    await expect(page.locator('body')).toHaveAttribute('data-status', 'grid', { timeout: 15000 })
+    await openGrid(page)
     await page.click('#setup')
     await page.locator('#weather-field').getByText('雨天', { exact: true }).click()
     await page.click('#options .action')

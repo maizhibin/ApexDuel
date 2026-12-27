@@ -3,10 +3,13 @@ import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
 import { garage, vehicles } from '../src/game/vehicles.ts'
 import { keyboardLap } from './drive-lap.ts'
+import { openGrid } from './navigation.ts'
 
 const offline = pathToFileURL(resolve('dist/APEX-DUEL.html')).href
-const status = (page: Page, phase: string) =>
-  expect(page.locator('body')).toHaveAttribute('data-status', phase, { timeout: 10000 })
+async function status(page: Page, phase: string) {
+  if (phase === 'grid') return openGrid(page)
+  await expect(page.locator('body')).toHaveAttribute('data-status', phase, { timeout: 10000 })
+}
 const speed = (page: Page, id: number) => page.locator(`.p${id} .speed`).innerText().then(Number)
 async function load(page: Page, url = '/') {
   // A physical gamepad being used in another browser can otherwise start a

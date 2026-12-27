@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { circuitFor, circuits } from '../src/game/circuit.ts'
 import { idleControls, makeRace, stepRace } from '../src/game/race.ts'
 import { type Weather, weatherNames } from '../src/game/setup.ts'
-import { defaults, garage, type Rules } from '../src/game/vehicles.ts'
+import { type Difficulty, defaults, difficulties, garage, type Rules } from '../src/game/vehicles.ts'
 
 const option = (process.argv[2] ?? 'clear') as Weather | '--quick'
 assert.ok(
@@ -13,7 +13,7 @@ assert.ok(
 )
 
 function* fields(): Generator<Rules> {
-  for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+  for (const difficulty of Object.keys(difficulties) as Difficulty[]) {
     // Keep both grids full in the shorter run. Exercise every weather
     // condition, including the grip transitions in a passing shower.
     if (option === '--quick') {

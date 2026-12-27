@@ -7,6 +7,7 @@ async function launch(page: Page, split = false) {
   await page.addInitScript((split) => {
     Object.defineProperty(navigator, 'getGamepads', { value: () => [] })
     const manual = { tyre: 'auto', lamps: 'auto', minimum: 0, maximum: 0, lock: 32, manual: true }
+    // Use the standard solo grid to sample a reproducible drafting window.
     const rules = split
       ? {
           mode: 'duel',
@@ -15,7 +16,7 @@ async function launch(page: Page, split = false) {
           reversed: true,
           setup: [manual, manual],
         }
-      : { mode: 'solo', opponents: 5 }
+      : { mode: 'solo', opponents: 5, difficulty: 'normal' }
     localStorage.setItem('apex.garage.v1', JSON.stringify(rules))
   }, split)
   await page.goto(split ? '/?lang=en' : '/?lang=zh-CN')

@@ -20,7 +20,7 @@ function lap(circuit, model, weather) {
   const car = race.cars[0]
   assert.equal(race.cars.length, 1)
   assert.equal(race.traffic.length, 0, 'Trial laps must use a clear road, even on city routes')
-  race.brains[0] = makeAI(circuit, car.spec, 'hard', 0, car.offset)
+  race.brains[0] = makeAI(circuit, car, 'reference', 0)
   race.phase = 'racing'
   const limit = circuit.length / 14
   while (race.elapsed < limit && !race.trial.completed) stepRace(race, idle)

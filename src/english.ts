@@ -95,6 +95,7 @@ export const messages = {
   手动挡: 'Manual',
   入门: 'Easy',
   标准: 'Normal',
+  自适应: 'Adaptive',
   专业: 'Pro',
   'BMW 宝马': 'BMW',
   '奔驰 AMG': 'Mercedes-AMG',
@@ -220,6 +221,9 @@ export const messages = {
   '2 名': '2',
   '4 名': '4',
   'AI 难度': 'AI level',
+  按分段配速: 'By splits',
+  '自适应看分段用时，忽略名次和车距。其余三档固定。':
+    'Adaptive uses clean splits and ignores race gaps. The other three levels stay fixed.',
   天气: 'Weather',
   时段: 'Time',
   确认设置: 'Confirm',

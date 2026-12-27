@@ -59,5 +59,5 @@ Both field tests below leave the player cars stationary on the grid to check tha
 
 | Command | Grid and weather | Race coverage |
 | --- | --- | --- |
-| `pnpm test:field --quick` | Solo uses a Mustang with 5 AI rivals. Split Screen uses an M4 and a Formula car with 4 AI rivals. Both run in clear weather, rain, snow and showers. | 26 routes × 3 difficulty levels × 4 weather settings × 2 grids, for 624 races of 3 laps each. |
-| `pnpm test:field clear` | Solo tests each car with 1, 3 or 5 AI rivals. Split Screen tests every pair of cars with 2 or 4 AI rivals. Replace `clear` with `rain`, `snow` or `showers` to test another weather setting. | All routes and all three difficulty levels, with both 3-lap and 5-lap races. For N cars in the garage, each weather setting runs 156 × (3N + 2N²) races. |
+| `pnpm test:field --quick` | Solo uses a Mustang with 5 AI rivals. Split Screen uses an M4 and a Formula car with 4 AI rivals. Both run in clear weather, rain, snow and showers. | 26 routes × 4 difficulty levels × 4 weather settings × 2 grids, for 832 races of 3 laps each. |
+| `pnpm test:field clear` | Solo tests each car with 1, 3 or 5 AI rivals. Split Screen tests every pair of cars with 2 or 4 AI rivals. Replace `clear` with `rain`, `snow` or `showers` to test another weather setting. | All routes and all four difficulty levels, with both 3-lap and 5-lap races. For N cars in the garage, each weather setting runs 208 × (3N + 2N²) races. |

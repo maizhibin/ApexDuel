@@ -1,52 +1,59 @@
 **English** · [简体中文](../AI.md) · [Back to Apex Duel](../../README.md)
 
-# How the AI races and how to test overtaking
+# Racing the AI
 
-## How drivers choose a line
+[Try three laps at Yunfeng International](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E4%BA%91%E5%B3%B0%E5%9B%BD%E9%99%85%E8%B5%9B%E9%81%93/forward/clear/day/solo/3/3/adaptive). Select **Apply**, then choose your car. Start with three rivals for a mix of driving styles, or pick five to practice racing in traffic. With four rivals in Split Screen, both players get an aggressive opponent and a more cautious one.
 
-- AI drivers control only the steering and pedals. They use the same tire, steering, braking, collision, slope and slipstream physics as human drivers. Falling behind gives them no extra power, grip or help with track position.
-- The three difficulty levels change reaction time at the start, throttle use, cornering speed and braking margins. Drivers at the same level also have distinct styles. In identical cars, AI 1 aims for the highest cruising speed. AI 2 and AI 4 take fewer risks, AI 3 tends to brake late, and AI 5 uses more of the track width. Restart with the same grid to reproduce the same mix of styles.
-- In the dry, drivers use the game's racing line even if you hide it on screen. They leave more room at the apex and curbs in rain or snow, based on the grip their tires can deliver. As the track dries after a shower, they gradually close that gap. Drivers estimate a speed limit about every 4 m around the lap and work backward from upcoming corners to find braking points. The calculation accounts for gradients and the grip left for braking while steering.
-- When there is room, drivers tuck in behind the car ahead to catch its slipstream on corner exits and straights. They drop back before braking zones. Relative speed, car dimensions and sideways movement help them predict the space on each side. Once committed to a pass, they stay on that side until the rear of the car clears the other driver. While the cars overlap, leaving room takes priority. The calculation uses their physical gap on the circuit, including across the start/finish line and when lapping slower cars.
-- Drivers slow down before going around a stopped car in a corner. If a much slower car suddenly appears close ahead, they brake hard and ease off as they turn. Tire grip and steering response still limit what they can do. A short gap, a rival squeezing them or a completely blocked track can still cause contact.
+![All four AI levels in Race setup](adaptive-ai.jpg)
 
-## Reproduce the tests
+## Pick a level
 
-Run these commands from the repository root with a supported version of Node.js.
+Open **Race setup**, choose the number of AI cars and the level, then select **Confirm**. New saves start on Adaptive. Existing saves keep their selection. In Split Screen, add AI cars first. Time Trial and Free Drive have no AI competitors.
+
+| Level | What to expect |
+| --- | --- |
+| Easy | Practice the track against slower starters who brake early. |
+| Normal | Work on passing a consistent field and compare repeated runs. |
+| Adaptive | Each opponent adjusts to the pace you sustain over several clean sections. |
+| Pro | Take on the fastest fixed level. Expect later braking and faster cornering on closed circuits. Drivers leave more grip in reserve on rain and snow and use a conservative plan on the streets of Hangzhou. |
+
+## How Adaptive works
+
+- Each race starts fresh. The game times the first 132 m in 22 m sections, then uses 44 m sections. Rivals compare their performance to their assigned player over the same stretch of the same lap. In Split Screen each column follows a different player.
+- Each rival accounts for its own current pace when comparing times. The median of the last three ratios limits the effect of a single slow corner. Stops, reversing, spins, substantial impacts, excursions off the road and skipped sections interrupt sampling.
+- The pace factor changes by at most five percentage points per second, up to that driver's Pro plan. Drivers can lift on a straight and still brake for bends, traffic and hazards. When either car in a pairing reaches the last 160 m, the rival commits to its current pace factor. Actual speed still depends on the road, weather and traffic.
+- Race position and the live gap play no part in setting the pace. A mistake can cost you time and a good drive can put you clear of the field. Rivals still check physical distances to draft, pass and avoid collisions.
+
+## Cars and overtaking
+
+Drivers share the player's steering, tires, braking, drafting and collision physics. The game never changes a car's power, grip or position to close a gap. If you raise your car's speed limit above stock, Pro and Adaptive rivals in your column can enter with the same upgrade. Lowering your own limit leaves rivals at their factory settings.
+
+When racing a single GT rival on Adaptive or Pro, the game looks up [factory reference laps](MEDALS.md) for the route, direction and weather. It selects another GT as close as possible to a target 1% quicker than your stock car. The target applies only to car selection. Larger grids keep their usual mix of cars in each class.
+
+Drivers vary their starts, lines, braking points and overtaking decisions. Each estimates corner speeds about every 4 m, then works backward to find a braking point using gradient, banking, tire grip and the braking force left while turning. Hiding the racing line affects only the display.
+
+On straights, drivers use the slipstream before looking for room to pass. They queue earlier in narrow corners on the Nordschleife. During sudden evasive maneuvers they account for weight distribution and the direction of the bend as they unwind the steering. A car sliding onto the verge lifts off the throttle. A blocked lane, large closing speed or sudden cut-in can still cause contact.
+
+## Reproduce the measurements
 
 ```sh
-node --experimental-strip-types --test tests/ai-racecraft.test.ts
+node --experimental-strip-types --test tests/ai-pace.test.ts tests/ai-racecraft.test.ts
+APEX_PACE_REPORT=1 node --experimental-strip-types --test --test-name-pattern='pace comparison' tests/ai-pace.test.ts
 APEX_AI_REPORT=1 node --experimental-strip-types --test --test-name-pattern='AI simulation report' tests/ai-racecraft.test.ts
+pnpm test:field --quick
 ```
 
-The first command tests side-by-side passes, gaps across the lap boundary, stopped cars in corners, emergency maneuvers in snow, changing weather and differences between drivers. It also checks that AI inputs stay the same whether a distant human driver is several hundred meters ahead or behind.
+The second command puts four repeatable driving policies in the P1 slot against three opponents. It covers 13 forward layouts, four weather presets and two opponent levels for 416 one-lap races. Grand Prix tracks use Formula cars. The other tracks use an M4 for P1. After P1 passes 50 m, the test checks the timing tower every half second for any rival less than 1.5 seconds away. Each percentage averages the share of close samples across 52 races, weighting each race equally.
 
-The second command runs just the fixed chase and full-lap simulations. The results below come from a version with 11 circuits and 17 cars. For the baseline, the only change was to use `src/game/ai.ts` from commit `2caf441`.
+| Scripted P1 | Close racing on Normal | Close racing on Adaptive | P1 wins on Adaptive |
+| --- | ---: | ---: | ---: |
+| Easy | 1.6% | 91.0% | 20 / 52 |
+| Normal | 91.0% | 98.2% | 19 / 52 |
+| Original Pro benchmark | 58.8% | 95.4% | 36 / 52 |
+| Updated Pro | 48.4% | 96.6% | 37 / 52 |
 
-| Measurement | Baseline | Updated AI |
-| --- | ---: | ---: |
-| Successful passes on a straight | 98 / 384 | 306 / 384 |
-| Chases with an impact or a wheel on the curb | 0 | 0 |
-| AI finishers across 88 one-lap races | 396 / 396 | 396 / 396 |
-| Car-to-car contact events | 309 | 0 |
-| Races in which a stationary player was pushed off the grid spot | 2 | 0 |
-| Total time AI cars spent with wheels on grass (s) | 585.52 | 0.00 |
-| Mean of each race's average AI finish time (s) | 145.28 | 146.01 |
+For an isolated flying lap on stock settings, Pro improved from 50.16 to 47.39 seconds in an M4 at dry Yunfeng, from 107.94 to 103.59 seconds in a Formula car at dry Silverstone and from 464.95 to 452.85 seconds in an M4 on the wet Nordschleife. [Time Trial medals](MEDALS.md) still use the original benchmark.
 
-The chases start on straights at Monza and the Nürburgring Nordschleife. The two AI cars start at 54 and 55.5 m/s, separated by 12, 18 or 26 m. The following car must get more than 6 m ahead and hold that lead for 0.7 s before the straight ends. The tests cover Normal and Pro difficulty, four weather settings, four driving styles for the lead car, and GT and Formula grids. When the cars are closely matched, the straight can be too short to finish the pass.
+The third command runs 384 chases on straights at Monza and the Nordschleife. In 301 attempts the trailing car gained a lead of more than 6 m and held it for 0.7 seconds before the end of the straight. In 104 additional one-lap races at fixed levels, all 468 rivals finished with players parked on the grid. The test recorded 32 contacts, including street traffic in Hangzhou. Repeated contact between the same two cars within 0.4 seconds counts once.
 
-The one-lap tests combine every circuit and four weather settings with two grids. The Solo grid has a Mustang and five AI rivals. The Split Screen grid has an M4, a Formula car and four AI rivals. Difficulty and direction rotate, and the player cars receive no inputs. The test detects contact from the collision system's position corrections for pairs of cars. Repeated contact between the same pair within 0.4 s counts as one event. Time on grass accumulates per car, frame by frame. You can also run these tests on versions with fewer circuits. The race count changes with the number of circuits.
-
-To rerun the baseline, use a checkout whose local Git history includes `2caf441`. These commands copy the current circuits, cars and test file to a temporary directory and replace only the AI implementation there.
-
-```sh
-sample=$(mktemp -d)
-mkdir -p "$sample/src" "$sample/tests"
-cp package.json "$sample/"
-cp -R src/game "$sample/src/"
-cp tests/ai-racecraft.test.ts "$sample/tests/"
-git show 2caf441:src/game/ai.ts > "$sample/src/game/ai.ts"
-APEX_AI_REPORT=1 node --experimental-strip-types --test --test-name-pattern='AI simulation report' "$sample/tests/ai-racecraft.test.ts"
-```
-
-These samples cover common situations. They leave some combinations of cars, setups and player inputs untested. Rendering frame rate falls outside the scope of these simulations.
+The last command checks 832 three-lap races with [full grids in both directions](CIRCUITS.md). With the players parked again, 3,744 rivals completed 11,232 laps. These simulations compare repeatable inputs. They cannot predict human win rates or how a race will feel.

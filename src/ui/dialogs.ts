@@ -87,7 +87,8 @@ function settings(race: Race, enabled: boolean) {
           : `
       ${field('laps', tr('比赛圈数'), { 1: tr('1 圈'), 3: tr('3 圈'), 5: tr('5 圈') }, laps)}
       ${field('opponents', tr('AI 对手'), solo ? { 1: tr('1 名'), 3: tr('3 名'), 5: tr('5 名') } : { 0: tr('关闭'), 2: tr('2 名'), 4: tr('4 名') }, opponents)}
-      ${field('difficulty', tr('AI 难度'), difficulties, rules.difficulty)}`
+      ${field('difficulty', `${tr('AI 难度')}<small>${tr('按分段配速')}</small>`, difficulties, rules.difficulty)}
+      <p class="difficulty-note">${tr('自适应看分段用时，忽略名次和车距。其余三档固定。')}</p>`
       }
       </div>
       <div class="conditions">

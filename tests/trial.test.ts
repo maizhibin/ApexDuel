@@ -29,7 +29,7 @@ function lap(record?: RecordLap) {
   const race = makeRace(course, 5, settings, record)
   race.phase = 'racing'
   const car = race.cars[0]
-  race.brains[0] = makeAI(course, car.spec, settings.difficulty, 0, car.offset)
+  race.brains[0] = makeAI(course, car, 'normal', 0)
   const controls = [idleControls(), idleControls()] as const
   for (let i = 0; i < 95 / timeStep && !race.trial?.completed; i++) stepRace(race, controls)
   assert.equal(race.phase, 'racing')
@@ -199,7 +199,7 @@ test('GP sectors use the control line in both directions across laps and restore
       const trial = race.trial
       assert.ok(trial)
       race.phase = 'racing'
-      race.brains[0] = makeAI(track, car.spec, settings.difficulty, 0, car.offset)
+      race.brains[0] = makeAI(track, car, 'normal', 0)
       while (trial.completed < 2 && race.elapsed < 400) {
         const i = trial.splits.length
         const gate = trial.completed * length + ends[i]
@@ -314,9 +314,7 @@ test('a flying start carries speed, timing and the new personal ghost into each 
   const marks: number[][] = []
   // Alternate four driving styles so flying laps can win different sectors
   // instead of repeating the same line and tying at millisecond precision.
-  const drivers = Array.from({ length: 4 }, (_, index) =>
-    makeAI(course, car.spec, settings.difficulty, index, car.offset),
-  )
+  const drivers = Array.from({ length: 4 }, (_, index) => makeAI(course, car, 'normal', index))
   race.brains[0] = (...args) => drivers[trial.completed % drivers.length](...args)
   for (let i = 0; i < 400 / timeStep && trial.completed < 8; i++) {
     const prev = car.speed
@@ -512,10 +510,11 @@ test('a trip through a wide Nordschleife runoff keeps both ghosts after reload',
   const race = makeRace(track, 1, settings)
   race.phase = 'racing'
   const car = race.cars[0]
-  const driver = makeAI(track, car.spec, settings.difficulty, 0, car.offset)
-  // Run wide into Aremberg's gravel, then let the driver steer back on track.
+  const driver = makeAI(track, car, 'normal', 0)
+  // Hold the mistake for 50 m into Aremberg's gravel. The recovery driver
+  // now lifts on the verge, so an earlier handoff stays within 12 m.
   const wide = { ...idleControls(), axis: -0.9, pedal: -0.25 }
-  race.brains[0] = (...args) => (car.distance >= 3820 && car.distance < 3860 ? wide : driver(...args))
+  race.brains[0] = (...args) => (car.distance >= 3820 && car.distance < 3870 ? wide : driver(...args))
   const keys = [idleControls(), idleControls()] as const
   const trial = race.trial
   assert.ok(trial)

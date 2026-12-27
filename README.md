@@ -66,7 +66,9 @@ Select a saved car to load it, make any further changes and confirm to put it on
 | Time Trial | None | Unlimited laps. Start from rest, then race a ghost of your best lap or your best individual sectors. |
 | Cups | 5 in solo, 4 in split-screen | Three one-lap rounds. The highest points total wins. |
 
-Choose Easy, Normal or Pro AI. Rivals match your class (GT, endurance prototype or Formula). In a mixed-class duel, each column of the grid follows the player in that column. Pick the same car for both players to compare driving technique.
+[Race three Adaptive rivals at Yunfeng](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E4%BA%91%E5%B3%B0%E5%9B%BD%E9%99%85%E8%B5%9B%E9%81%93/forward/clear/day/solo/3/3/adaptive) or choose **Race setup → AI level**. **Adaptive** is the default for new saves. Rivals learn from your clean splits and commit to their pace for the last 160 m. Each column follows its own driver in split-screen. Existing saves keep their selected level.
+
+For a fixed challenge, choose **Easy**, **Normal** or **Pro**. Pro brakes later and carries more speed through bends on closed circuits. Rivals match your class (GT, endurance prototype or Formula). If you raise the speed limit above stock, Pro and Adaptive rivals in your column can enter with the same upgrade.
 
 Each AI driver has a distinct [line, braking strategy and approach to overtaking](docs/en/AI.md). Rivals slipstream on straights, check for room to run side by side and brake earlier in rain or snow. They use the same vehicle physics as you and get no catch-up boost.
 
@@ -311,7 +313,7 @@ The [GitHub Actions workflow](.github/workflows/pages.yml) runs checks, unit tes
 | `pnpm check` | Biome formatting and lint checks, plus TypeScript type checking. |
 | `pnpm test` | Dry, wet and snowy conditions, automatic headlights, five tire types, speed limits, cruise, steering lock, racing line, gears, slides, slipstream, collisions, avoidance, lap counting and results. |
 | `pnpm test:field` | Three- and five-lap simulations. Clear by default. Append `rain`, `snow` or `showers` to change conditions. Human inputs stay neutral while the tests check numerical stability, track bounds and AI finishes across vehicle classes. |
-| `pnpm test:field --quick` | 624 three-lap races covering both directions on all 13 circuits, four weather settings, three AI levels and full solo and split-screen fields. |
+| `pnpm test:field --quick` | 832 three-lap races covering both directions on all 13 circuits, four weather settings, four AI levels and full solo and split-screen fields. |
 | `node --experimental-strip-types scripts/trial-references.mjs --check` | Rerun 1,768 reference laps and check that they stay on track and match the medal benchmarks. |
 | `pnpm test:browser` | Rebuild and run Playwright checks for trailer format, direction, paint and liveries, camera warm-up, weather, lighting, tuning, racing line, solo and split-screen finishes, AI, pause, offline loading, simulated dual controllers, hot-plugging, calibration, mixed inputs, touch layouts and fullscreen. |
 

@@ -6,7 +6,7 @@ import { circuitFor, circuits, clamp, grid } from '../src/game/circuit.ts'
 import { maxTurnRate } from '../src/game/dynamics.ts'
 import { type Car, idleControls, makeRace, type Race, stepRace, timeStep } from '../src/game/race.ts'
 import type { Weather } from '../src/game/setup.ts'
-import { type Difficulty, defaults, type Model, type Rules } from '../src/game/vehicles.ts'
+import { defaults, garage, isGT, type Model, type Rules } from '../src/game/vehicles.ts'
 
 const neutral = [idleControls(), idleControls()] as const
 
@@ -85,13 +85,19 @@ test('AI leaves its tow for oncoming cars across the lap seam and ignores finish
 const weatherTypes = ['clear', 'rain', 'snow', 'showers'] as const
 const levels = ['easy', 'normal', 'hard'] as const
 
-function running(track: number, reverse: boolean, options: Partial<Rules>) {
-  const race = makeRace(circuitFor(track, reverse), 1, {
-    ...defaults,
-    mode: 'solo',
-    opponents: 1,
-    ...options,
-  })
+function running(track: number, reverse: boolean, options: Partial<Rules>, field?: Model[]) {
+  const race = makeRace(
+    circuitFor(track, reverse),
+    1,
+    {
+      ...defaults,
+      mode: 'solo',
+      opponents: 1,
+      ...options,
+    },
+    undefined,
+    field,
+  )
   race.phase = 'racing'
   return race
 }
@@ -102,7 +108,7 @@ function chase(
   track: number,
   model: Model,
   weather: Weather,
-  difficulty: Difficulty,
+  difficulty: (typeof levels)[number],
   style: number,
   gap: number,
 ) {
@@ -118,8 +124,8 @@ function chase(
   player.distance = start - 500
   Object.assign(leader, { distance: start + gap, offset: -1.6, speed: 54 })
   Object.assign(follower, { distance: start, offset: -1.6, speed: 55.5 })
-  r.brains[leader.id] = makeAI(r.circuit, leader.spec, difficulty, style, leader.offset)
-  r.brains[follower.id] = makeAI(r.circuit, follower.spec, difficulty, 0, follower.offset)
+  r.brains[leader.id] = makeAI(r.circuit, leader, difficulty, style)
+  r.brains[follower.id] = makeAI(r.circuit, follower, difficulty, 0)
   let clear = 0,
     pass = false,
     peakDraft = 0,
@@ -164,7 +170,7 @@ test('allow for a second cruiser blocking the preferred side and hold the pass a
       Object.assign(rival, { distance: r.circuit.length - 116, speed: 43, offset: 1.9 * side })
       // Neither AI timing nor the wrap at the start can release the lane early.
       r.laps = 2
-      r.brains[rival.id] = makeAI(r.circuit, rival.spec, r.rules.difficulty, 0, rival.offset)
+      r.brains[rival.id] = makeAI(r.circuit, rival, 'hard', 0)
       let clearance = Infinity
       while (r.elapsed < 24 && rival.distance < r.circuit.length + blocker.distance + 8) {
         stepRace(r, [laneSteering(r, lead, 0), laneSteering(r, blocker, 3.2 * side)])
@@ -210,7 +216,7 @@ function firstCorner(weather: Weather, start: number, style = 0) {
   player.distance = -500
   r.elapsed = start
   Object.assign(car, { distance: 100, offset: 0, speed: 36 })
-  r.brains[1] = makeAI(r.circuit, car.spec, r.rules.difficulty, style, 0)
+  r.brains[1] = makeAI(r.circuit, car, 'normal', style)
   let brake = 0
   while (car.distance < 250 && r.elapsed < start + 12) {
     stepRace(r, neutral)
@@ -246,7 +252,7 @@ test('a player hundreds of metres ahead or behind cannot change the controls or 
   Object.freeze(rival)
   function command(gap: number) {
     player.distance = rival.distance + gap
-    const brain = makeAI(r.circuit, rival.spec, r.rules.difficulty, 0, rival.offset)
+    const brain = makeAI(r.circuit, rival, 'hard', 0)
     return brain(rival, r.cars, 23, timeStep)
   }
   assert.deepEqual(command(350), command(-350))
@@ -254,12 +260,25 @@ test('a player hundreds of metres ahead or behind cannot change the controls or 
 
 // Count the actual position corrections made by race.contact(), including
 // very light side touches. drive() writes distance once per step. Each
-// additional write before finish is one half of a corrected pair.
+// additional write before finish is one half of a corrected pair. City
+// traffic advances after those pairs and only corrects the racer's distance.
 function observeContacts(race: Race, controls: () => typeof neutral = () => neutral) {
-  const writes = new Uint8Array(race.cars.length)
-  const last = new Float64Array(race.cars.length ** 2).fill(-1)
+  const n = race.cars.length
+  const writes = new Uint8Array(n)
+  const last = new Float64Array((n + race.traffic.length) * n).fill(-1)
   let first = -1,
+    traffic = -1,
     contacts = 0
+  for (const [i, vehicle] of race.traffic.entries()) {
+    let distance = vehicle.distance
+    Object.defineProperty(vehicle, 'distance', {
+      get: () => distance,
+      set(value: number) {
+        traffic = n + i
+        distance = value
+      },
+    })
+  }
   for (const car of race.cars) {
     let distance = car.distance
     Object.defineProperty(car, 'distance', {
@@ -269,20 +288,21 @@ function observeContacts(race: Race, controls: () => typeof neutral = () => neut
       set(value: number) {
         distance = value
         if (car.finish !== null || writes[car.id]++ === 0) return
-        if (first < 0) {
+        if (traffic < 0 && first < 0) {
           first = car.id
           return
         }
-        const pair = first * race.cars.length + car.id
+        const pair = (traffic < 0 ? first : traffic) * n + car.id
         // Count a sustained rub once, with a 400 ms gap between incidents.
         if (race.elapsed - last[pair] > 0.4) contacts++
         last[pair] = race.elapsed
-        first = -1
+        if (traffic < 0) first = -1
       },
     })
   }
   return () => {
     writes.fill(0)
+    traffic = -1
     stepRace(race, controls())
     assert.equal(first, -1)
     return contacts
@@ -304,19 +324,31 @@ test('a full mixed grid clears both parked players, including on the second lap'
   for (const rival of r.cars.slice(2)) assert.equal(rival.lapTimes.length, 2)
 })
 
-function closeOnCruiser(start: number, weather: Weather, gap = 18, reverse = false, side = -1) {
-  const r = running(3, reverse, {
-    difficulty: 'hard',
-    weather,
-    setup: [{ ...defaults.setup[0], minimum: 72 }, defaults.setup[1]],
-  })
+function closeOnCruiser(
+  start: number,
+  weather: Weather,
+  gap = 18,
+  reverse = false,
+  side = -1,
+  model?: Model,
+) {
+  const r = running(
+    3,
+    reverse,
+    {
+      difficulty: 'hard',
+      weather,
+      setup: [{ ...defaults.setup[0], minimum: 72 }, defaults.setup[1]],
+    },
+    model && ['m4', model],
+  )
   const [player, rival] = r.cars
   r.elapsed = 12
   Object.assign(player, { distance: start + gap, offset: side * 2.5, speed: 20, cruising: true })
   Object.assign(rival, { distance: start, offset: side * 2.8, speed: 43 })
-  r.brains[1] = makeAI(r.circuit, rival.spec, r.rules.difficulty, 0, rival.offset)
+  r.brains[1] = makeAI(r.circuit, rival, 'hard', 0)
   const advance = observeContacts(r, () => [laneSteering(r, player, side * 2.5), idleControls()])
-  const scenario = JSON.stringify({ start, weather, gap, reverse, side })
+  const scenario = JSON.stringify({ start, weather, gap, reverse, side, model: rival.model })
   let braked = false,
     peakDirt = 0,
     clearance = Infinity
@@ -340,6 +372,18 @@ test('a sudden speed differential on snow calls for braking before full steering
   const run = closeOnCruiser(-400, 'snow')
   assert.ok(run.braked)
   assert.equal(run.peakDirt, 0)
+})
+
+test('front- and rear-heavy GTs clear the slower car on both sides of the Monza bends', () => {
+  for (const model of garage.filter(isGT)) {
+    for (const weather of ['clear', 'snow'] as const) {
+      const exit = closeOnCruiser(-400, weather, 18, false, -1, model)
+      assert.equal(exit.peakDirt, 0, model)
+    }
+    for (const start of [375, 400])
+      assert.ok(closeOnCruiser(start, 'snow', 18, false, -1, model).braked, model)
+    assert.ok(closeOnCruiser(-400, 'snow', 18, true, 1, model).braked, model)
+  }
 })
 
 test('a closing car escapes without a touch on the bend exit and the cambered straight', () => {

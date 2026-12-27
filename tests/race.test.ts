@@ -13,6 +13,7 @@ import {
   stepRace,
   timeStep,
 } from '../src/game/race.ts'
+import { speedInBend } from '../src/game/vehicles.ts'
 
 const idle = idleControls()
 const gas = { ...idle, gas: true }
@@ -219,7 +220,9 @@ test('all circuits allow a full three-lap race and reward braking and steering',
     for (let i = 0; i < 1100 * timeScale && r.phase === 'racing'; i++) {
       const curve = c.at(a.distance + a.speed * 0.22).bend
       const ahead = c.at(a.distance + a.speed).bend
-      const target = Math.sqrt(41 / Math.max(0.0001, Math.abs(curve), Math.abs(ahead)))
+      // Brake for the actual car's cornering grip. The wall can no
+      // longer point an over-speed car down the straight on exit.
+      const target = speedInBend(a.spec, Math.max(Math.abs(curve), Math.abs(ahead)), 0.94)
       const steer =
         Math.sign(curve) * 1.4 + curve * a.speed ** 2 * 0.075 - a.offset * 0.65 - a.yaw * a.speed * 0.54
       advance(

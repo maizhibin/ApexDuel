@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { circuitFor, circuits } from '../src/game/circuit.ts'
 import { idleControls, makeRace, stepRace, timeStep } from '../src/game/race.ts'
-import { raceRecorder, replaySeconds } from '../src/game/replay.ts'
+import { raceRecorder, replaySeconds, replayStep } from '../src/game/replay.ts'
 import { defaults } from '../src/game/vehicles.ts'
 import { angles, replayCamera } from '../src/render/replay-camera.ts'
 
@@ -36,6 +36,25 @@ test('only green-flag time becomes playable and the exact paused tick closes a s
   assert.equal(tail.elapsed, race.elapsed)
   assert.equal(tail.cars[1].spin, race.cars[1].spin)
   assert.equal(raceRecorder(makeRace(circuits[1], 1)).clip(), undefined)
+})
+
+test('reverse crossings interpolate signed distance and continuous yaw after multiple turns', () => {
+  const race = makeRace(circuits[0], 1)
+  const recorder = raceRecorder(race)
+  race.phase = 'racing'
+  const car = race.cars[0]
+  car.distance = 0.1
+  car.yaw = -5 * Math.PI + 0.02
+  recorder.capture()
+  race.elapsed = replayStep
+  car.distance = -0.1
+  car.yaw = -5 * Math.PI - 0.02
+  recorder.capture()
+  const clip = recorder.clip()
+  assert.ok(clip)
+  const pose = clip.sample(replayStep / 2).cars[0]
+  close(pose.distance, 0)
+  close(pose.yaw, -5 * Math.PI)
 })
 
 test('multiple ring wraps preserve all six cars, interpolated body pose, showers and stepped lamps', () => {

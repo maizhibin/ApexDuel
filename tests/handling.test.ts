@@ -139,13 +139,19 @@ test('all standard gamepad setups can follow the line in both directions through
         for (let i = 0; car.distance < c.length && i < Math.max(3000, (c.length * 20) / 14); i++) {
           const { speed, distance, offset, yaw, slip } = car
           const { urgency } = forCar(car, c.length - distance)
-          const target = path[Math.floor(wrap(distance + speed * 0.42, c.length) / c.step)]
-          const lateral = clamp((target.offset - offset) * 1.6, -10, 10)
+          const target = path[Math.floor(wrap(distance + speed * 0.45, c.length) / c.step)]
+          // Build up the lateral target gradually, then unwind while still approaching the line.
+          const tracking = clamp((target.offset - offset) * 1.6, -10, 10) * clamp(speed / 35, 0, 1)
           const v = Math.max(speed, 12)
+          const lateral = clamp(tracking, -0.18 * v, 0.18 * v)
           const heading = yaw + Math.atan2(slip, v)
+          const slow = clamp((34 - speed) / 12, 0, 1)
+          const unwind =
+            slow *
+            (2.7 * heading + 0.55 * (car.yawRate - c.at(distance).bend * speed) + 0.48 * car.steer)
           const bend = c.at(distance + speed * 0.18).bend
           const demand = clamp(
-            (bend * speed * 0.4 + (5 * lateral) / v - heading * 0.73 - car.steer * 0.13) /
+            (bend * speed * 0.4 + (5 * lateral) / v - heading * 3.5 - car.steer * 0.22 - unwind) /
               maxTurnRate(speed),
             -1,
             1,
@@ -157,6 +163,7 @@ test('all standard gamepad setups can follow the line in both directions through
           for (let j = 0; j < 6; j++) {
             drive(c, car, controls, timeStep)
             margin = Math.min(margin, car.roadEdge - Math.abs(car.offset))
+            if (margin <= 0) assert.fail(`${where} at ${distance} m`)
           }
         }
         assert.ok(car.distance >= c.length && margin > 0, where)

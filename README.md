@@ -166,6 +166,8 @@ In this [scripted gameplay clip](docs/GUIDE.mp4), two BMW M4 GT3 EVOs enter the 
 
 The first solo and P1 races start in the cockpit. P2 starts in chase view. Press **C** for solo or P1, **M** for P2, or tap the view button on your screen. Each press cycles through **Chase → Cockpit → Windshield → Bumper**. Hold Shift to cycle backward. The button names the next view. Each driver's preference is saved separately when storage is available.
 
+Use the **right stick** to pan and tilt in any of the four views. Press and hold the stick (**R3**) to look back, then release to return to your view. On a keyboard, hold **V** for P1 or **N** for P2. On touchscreens, hold the rear-view button at the top of your pane. Both drivers can [look in different directions at the same time](docs/en/look-back.webp).
+
 - The 14 GT cars have a left-hand seat and an interior mirror. The [two endurance prototypes](docs/en/apex-four.webp) have low, enclosed cockpits. The Orion P1 seat sits left of center. The Nova P1 and formula car put you in the middle. The formula car has mirrors on both sides and visible front wheels that steer and spin.
 - [Windshield and bumper views](docs/en/front-views.webp) follow the car's heading. The windshield camera sits on the centerline, looking over the hood or formula nose. The bumper camera sits low with an unobstructed view of the road.
 - Hold the throttle during the countdown to build revs. The car launches on green. The digital dash shows speed, gear, RPM, lap and pedal input. When you turn the wheel far enough to cover the dash, speed and gear also appear at the top right.
@@ -205,19 +207,20 @@ Pair a Bluetooth controller or plug in its 2.4 GHz receiver. Bring the game tab 
 2. To lock the assignments, choose controller, keyboard or touch for each driver. Identical controllers get separate numbers. Select a device name to swap. With one controller, try assigning P1 to the keyboard and P2 to the controller.
 3. Watch the input diagram as you move the stick and squeeze both triggers. Increase the dead zone if an input drifts at rest. Lower steering sensitivity if small corrections feel too sharp. Each driver's settings save separately. Disconnecting an active controller pauses the race. Center the stick and release the triggers after reconnecting.
 
-![Two simulated controllers with steering, trigger travel and sensitivity settings](docs/en/gamepad.webp)
+![Two simulated controllers with live steering, right stick, R3 and trigger input](docs/en/gamepad.webp)
 
 | Xbox layout | Action |
 | --- | --- |
 | Left stick | Steer gently for small corrections or push to the edge for full lock. |
 | RT / LT | Accelerate / brake. Release RT, stop and hold LT deeply for about 0.32 seconds to reverse. |
 | Y / LB | Next / previous camera. Each press switches once, even when held. |
+| Right stick / R3 | Look around and adjust pitch / hold to look back, release to restore the view. |
 | X / RB | Toggle headlights / shared racing line. |
 | Menu / View | Start, pause or resume / open Controls. |
 | D-pad / A / B | Navigate or adjust / confirm / go back. Start is the default selection on the grid. |
 | A / B while driving | Shift up / down in manual mode. |
 
-The game reads the browser's [standard gamepad mapping](https://www.w3.org/TR/gamepad/#remapping). Two devices using the same connection can have different layouts. If asked to calibrate, release the stick and triggers, then follow the prompts for steering, throttle, brake and common buttons. Digital buttons have only on and off states. If the controller is missing, check that the operating system sees it, open the [HTTPS version](https://maizhibin.github.io/ApexDuel/?lang=en) and press a controller button.
+The game reads the browser's [standard gamepad mapping](https://www.w3.org/TR/gamepad/#remapping). Two devices using the same connection can have different layouts. If asked to calibrate, release the stick and triggers, then follow the prompts for steering, throttle and brake. You can skip the right stick and other buttons, including rear view. Digital buttons have only on and off states. If the controller is missing, check that the operating system sees it, open the [HTTPS version](https://maizhibin.github.io/ApexDuel/?lang=en) and press a controller button.
 
 Supported controllers give different short pulses for curbs, shifts and collisions. Trigger vibration can signal ABS through LT and traction control through RT. Support depends on the system, browser, controller and receiver. Set vibration strength to zero to disable it.
 
@@ -225,14 +228,15 @@ Supported controllers give different short pulses for curbs, shifts and collisio
 
 ### Keyboard and touch
 
-| Driver | Throttle | Left | Right | Brake / reverse | Camera |
-| --- | --- | --- | --- | --- | --- |
-| Solo | W or ↑ | A or ← | D or → | S or ↓ | C |
-| P1, left | W | A | D | S | C |
-| P2, right | ↑ | ← | → | ↓ | M |
+| Driver | Throttle | Left | Right | Brake / reverse | Camera | Hold rear view |
+| --- | --- | --- | --- | --- | --- | --- |
+| Solo | W or ↑ | A or ← | D or → | S or ↓ | C | V |
+| P1, left | W | A | D | S | C | V |
+| P2, right | ↑ | ← | → | ↓ | M | N |
 
+- **Turning around.** On a wide straight, slow to about 15 km/h, apply light throttle and hold the steering until the car turns around. The racing line and corner prompts disappear while driving the wrong way. Crossing the line backward and retracing your path cannot earn extra laps.
 - **Driving basics.** Automatic shifting is the default. Hold the brake past a full stop to reverse. Use the slipstream to pass on straights. Slow down before turning in and accelerate as you straighten the wheel.
-- **Touch controls.** iPhone, iPad and other touch devices show a virtual stick automatically. Move it left or right, push to the edge for full lock and release to center. With your right hand, hold the throttle and slide directly onto the brake [while continuing to steer](docs/en/touch.webp). Braking takes priority if you press both pedals.
+- **Touch controls.** iPhone, iPad and other touch devices show a virtual stick automatically. Move it left or right, push to the edge for full lock and release to center. With your right hand, hold the throttle and slide directly onto the brake [while continuing to steer](docs/en/touch.webp). Braking takes priority if you press both pedals. Hold the rear-view button to look back and release it to restore the previous view.
 - **Two players.** Landscape gives each driver more room for a stick and pedals. In narrow portrait views the throttle sits above the brake. Simultaneous steering and pedal input for two drivers requires four touch points. System gestures can interrupt touches.
 - **iPhone in landscape.** The game toolbar folds away after the start. Pause at the top center to adjust sound, open fullscreen help or return to the grid. For more room in Safari, open the page menu on the left of the address bar, scroll down and choose Hide Toolbar.
 - **Launch from the Home Screen.** In Safari, open the [published game](https://maizhibin.github.io/ApexDuel/?lang=en), choose Share → Add to Home Screen and enable Open as Web App if offered. Tap Add, then launch from the Apex Duel icon to hide browser toolbars. This shortcut still needs a network connection to load.

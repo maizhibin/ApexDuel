@@ -148,6 +148,35 @@ async function slowCameraFrames(page: Page) {
     page.locator('.player').evaluateAll((els) => els.map((el) => el.getAttribute('data-view')))
 }
 
+test('the right stick and R3 change only their own rendered view and leave the selected camera intact', async ({
+  page,
+}) => {
+  const views = await slowCameraFrames(page)
+  const original = await views()
+  // Sample the 3D scene away from the HUD. The grid is otherwise static.
+  const center = (seat: number) =>
+    page.screenshot({ clip: { x: 202 + 720 * seat, y: 335, width: 316, height: 200 } })
+  const first = await center(0)
+  const second = await center(1)
+  await page.evaluate(() => window.changePad(0, { axes: { 2: 1, 3: -0.4 } }))
+  await page.clock.runFor(500)
+  const side = await center(0)
+  expect(side.equals(first)).toBe(false)
+  expect((await center(1)).equals(second)).toBe(true)
+  await page.evaluate(() => window.changePad(2, { buttons: { 11: 1 } }))
+  await page.clock.runFor(100)
+  expect((await center(1)).equals(second)).toBe(false)
+  expect((await center(0)).equals(side)).toBe(true)
+  await page.evaluate(() => {
+    window.changePad(0, { axes: { 2: 0, 3: 0 } })
+    window.changePad(2, { buttons: { 11: 0 } })
+  })
+  await page.clock.runFor(500)
+  expect((await center(0)).equals(first)).toBe(true)
+  expect((await center(1)).equals(second)).toBe(true)
+  expect(await views()).toEqual(original)
+})
+
 test('quick camera taps between slow frames count once, held buttons and other seats stay independent', async ({
   page,
 }) => {
@@ -383,6 +412,10 @@ test('an unrecognised receiver is inert until calibrated, including inverted axe
     await input(page, 0, { axes: { [axis]: zero } })
   }
   for (const button of [13, 12, 10, 11, 8, 9]) await press(page, 0, button)
+  await input(page, 0, { axes: { 0: 1 } })
+  await input(page, 0, { axes: { 0: 0 } })
+  await page.click('#pad-skip')
+  await press(page, 0, 7)
   await expect(page.locator('.led')).toHaveClass(/online/)
   await input(page, 0, { axes: { 1: 1, 2: 1 } })
   await expect(page.locator('#pad-angle')).toHaveText('转向 左100%')
@@ -518,8 +551,112 @@ test('a denied Gamepad API leaves keyboard, driving and setup available', async 
   await expect(page.locator('#panel-0 .gas')).toHaveClass(/down/)
 })
 
+test('a pad U-turn keeps forward gears and race progress while glancing back', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 0, 1) })
+  await page.clock.pauseAt(new Date(2026, 0, 1, 0, 0, 2))
+  await load(page)
+  await page.evaluate(() => window.connectPad(0))
+  await page.clock.fastForward(100)
+  await page.click('#trial')
+  await page.keyboard.press('Shift+c')
+  await page.keyboard.press('Space')
+  for (let i = 0; i < 12; i++) await page.clock.fastForward(250)
+  await page.clock.fastForward(200)
+  await status(page, 'racing')
+  const panel = page.locator('#panel-0')
+  await page.evaluate(() => window.changePad(0, { axes: { 0: 1 }, buttons: { 7: 0.33 } }))
+  for (let i = 0; i < 18; i++) await page.clock.fastForward(200)
+  await expect(panel.locator('.feedback')).toHaveText('逆向行驶')
+  await expect(panel.locator('.gear')).toHaveText('1')
+  await page.evaluate(() =>
+    window.changePad(0, { axes: { 0: 0, 2: -0.8, 3: 0.5 }, buttons: { 7: 0.8 } }),
+  )
+  for (let i = 0; i < 12; i++) await page.clock.fastForward(250)
+  await page.evaluate(() => window.changePad(0, { axes: { 2: 0, 3: 0 }, buttons: { 11: 1 } }))
+  await page.clock.fastForward(200)
+  await expect(panel.locator('.turn')).toHaveText('后视')
+  await expect(panel.locator('.feedback')).toHaveText('逆向行驶')
+  await page.evaluate(() => window.changePad(0, { buttons: { 11: 0 } }))
+  await page.clock.fastForward(250)
+  await expect(panel.locator('.turn')).toBeHidden()
+  expect(await speed(page, 0)).toBeGreaterThan(80)
+  await expect(panel.locator('.gear')).toHaveText('2')
+  await expect(panel.locator('.current')).toHaveText('1')
+  await expect(panel).toHaveAttribute('data-view', 'chase')
+})
+
+test('rear view follows R3 even when keyboard steering takes over a held throttle', async ({ page }) => {
+  await load(page)
+  await page.click('#solo')
+  await page.evaluate(() => window.connectPad(0))
+  const panel = page.locator('#panel-0')
+  await input(page, 0, { buttons: { 7: 1, 11: 1 } })
+  await source(page, 0, 'pad')
+  await expect(panel).toHaveAttribute('data-rear')
+  await page.keyboard.down('a')
+  await source(page, 0, 'keyboard')
+  await expect(panel).toHaveAttribute('data-rear')
+  await input(page, 0, { buttons: { 11: 0 } })
+  await expect(panel).not.toHaveAttribute('data-rear')
+  await input(page, 0, { buttons: { 11: 1 } })
+  await expect(panel).toHaveAttribute('data-rear')
+  await input(page, 0, { buttons: { 11: 0 } })
+  await expect(panel).not.toHaveAttribute('data-rear')
+  await source(page, 0, 'keyboard')
+  await expect(panel.locator('.joystick')).toHaveAttribute('aria-valuenow', '-100')
+  await page.keyboard.up('a')
+})
+
 test.describe('mixed devices', () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
+  test('duel rear buttons stay clear of race positions and only affect the held seat', async ({
+    page,
+  }) => {
+    await load(page)
+    await page.locator('#start').tap()
+    await status(page, 'racing')
+    const panels = page.locator('.player')
+    const views = () =>
+      panels.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-view')))
+    const original = await views()
+    for (const [width, height] of [
+      [320, 568],
+      [390, 844],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height })
+      for (const id of [0, 1]) {
+        const panel = panels.nth(id)
+        const rear = page.locator(`#rear-${id}`)
+        const rank = panel.locator('.position')
+        await expect(rank).toBeVisible()
+        await expect(rear).toBeInViewport({ ratio: 1 })
+        const button = await rear.boundingBox()
+        const position = await rank.boundingBox()
+        if (!button || !position) throw new Error('Missing rear button or race position')
+        expect(
+          button.x + button.width <= position.x ||
+            position.x + position.width <= button.x ||
+            button.y + button.height <= position.y ||
+            position.y + position.height <= button.y,
+          `P${id + 1} at ${width} × ${height}`,
+        ).toBe(true)
+        // Use the same pointer path as the virtual pedals to inspect the hold mid-press.
+        await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2)
+        await page.mouse.down()
+        await expect(panel).toHaveAttribute('data-rear')
+        await expect(panels.nth(1 - id)).not.toHaveAttribute('data-rear')
+        expect(await views()).toEqual(original)
+        await page.mouse.up()
+        await expect(page.locator('.player[data-rear]')).toHaveCount(0)
+        expect(await views()).toEqual(original)
+        await rear.tap()
+        await expect(page.locator('.player[data-rear]')).toHaveCount(0)
+        expect(await views()).toEqual(original)
+      }
+    }
+  })
+
   test('keys and a tap reclaim a held pad, a neutral stick and an unplugged idle second pad do not', async ({
     page,
   }) => {

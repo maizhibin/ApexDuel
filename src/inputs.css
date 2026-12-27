@@ -254,13 +254,21 @@ dialog[data-mode="inputs"] .close {
   height: 28px;
 }
 .button-guide {
-  justify-content: space-evenly;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
   border-top: 1px solid #ffffff14;
-  padding: 12px 6px;
+  padding: 8px 10px;
   font-size: 12px;
   color: #d8dfee;
-  gap: 0;
-  white-space: nowrap;
+  gap: 6px 8px;
+  line-height: 1.25;
+}
+.button-guide span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
 .button-guide b {
   display: inline-grid;
@@ -269,18 +277,20 @@ dialog[data-mode="inputs"] .close {
   min-width: 17px;
   height: 17px;
   font: 700 12px / 1 var(--display);
-  margin-right: 5px;
+  flex: none;
   border-radius: 5px;
   color: #fff;
   background: #333d52;
 }
-.button-guide :where(span:nth-child(1)) b {
+.camera-key b {
   color: #ffdc57;
-  border-radius: 50%;
 }
-.button-guide :where(span:nth-child(2)) b {
+:is(.lights-key, .rear-key) b {
   color: #7fc1ff;
   border-radius: 50%;
+}
+.line-key b {
+  color: #e4eafa;
 }
 .pad-live {
   display: grid;
@@ -362,6 +372,16 @@ dialog[data-mode="inputs"] .close {
 }
 .face.pushed text {
   fill: var(--ink);
+}
+.look-label {
+  fill: #a7cfff;
+}
+#pad-look-stick.pushed > circle:nth-child(2) {
+  stroke: var(--yellow);
+  stroke-width: 3;
+}
+#pad-look-stick.pushed .look-label {
+  fill: var(--yellow);
 }
 .steer-track {
   position: relative;
@@ -600,10 +620,8 @@ dialog[data-mode="inputs"] .close {
   }
   .button-guide {
     font-size: 11px;
-    padding: 10px 0;
-  }
-  .button-guide b {
-    margin-right: 3px;
+    gap: 4px 6px;
+    padding: 8px 6px;
   }
   #input-config footer {
     margin-top: 16px;
@@ -720,7 +738,7 @@ dialog[data-mode="inputs"] .close {
   dialog[data-mode="inputs"] {
     width: min(752px, 97vw - env(safe-area-inset-left) - env(safe-area-inset-right));
     max-height: calc(100dvh - 10px);
-    padding: 12px 18px;
+    padding: 8px 18px;
   }
   dialog[data-mode="inputs"] h2 {
     font-size: 18px;
@@ -785,7 +803,9 @@ dialog[data-mode="inputs"] .close {
   }
   .button-guide b {
     font-size: 10px;
-    margin-right: 3px;
+    height: 15px;
+    min-width: 15px;
+    padding-inline: 3px;
   }
   .adjustments {
     display: grid;
@@ -834,9 +854,6 @@ dialog[data-mode="inputs"] .close {
   }
 }
 @media (max-width: 590px) and (orientation: landscape) {
-  .button-guide span:nth-child(3) {
-    display: none;
-  }
   .device-name small {
     display: none;
   }
@@ -853,9 +870,16 @@ dialog[data-mode="inputs"] .close {
   outline-offset: 2px;
 }
 @media (max-width: 374px) {
-  .button-guide span:nth-child(3),
   .device-name small {
     display: none;
+  }
+  .button-guide {
+    font-size: 10px;
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  .button-guide span {
+    gap: 3px;
   }
   .pad-live {
     grid-template-columns: 30px minmax(0, 1fr) 30px;
@@ -870,7 +894,7 @@ dialog[data-mode="inputs"] .close {
 }
 @media (orientation: landscape) and (max-height: 369px) {
   dialog[data-mode="inputs"] {
-    padding: 8px 12px;
+    padding: 5px 12px;
   }
   .seat-toggle {
     top: 4px;

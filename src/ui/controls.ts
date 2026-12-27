@@ -3,7 +3,7 @@ import { type DeviceMode, type Source, settingsFor } from '../game/gamepad.ts'
 import { type Controls, idleControls, type Player } from '../game/race.ts'
 
 type Action = 'brake' | 'gas' | 'left' | 'right'
-type Input = Action | number | null
+type Input = Action | 'rear' | number | null
 
 const bindings: Record<string, [Player, Action]> = {
   KeyW: [0, 'gas'],
@@ -63,12 +63,14 @@ export function controls(canDrive: () => boolean, solo: () => boolean, manual: (
   const coarse = matchMedia('(any-pointer: coarse)')
   const touch = () => navigator.maxTouchPoints > 0 || coarse.matches
   const pressed = new Map<string | number, [Player, Input]>()
+  const padRear = [false, false]
   const pads = [...document.querySelectorAll<HTMLElement>('.player .keys')].map((pad) => {
     const find = (selector: string) => pad.querySelector(selector) as HTMLElement
     return {
       pad,
       panel: pad.closest('.player') as HTMLElement,
       id: Number(pad.dataset.id) as Player,
+      rear: document.getElementById(`rear-${pad.dataset.id}`),
       stick: find('.joystick'),
       pedals: find('.pedals'),
       brake: find('.brake'),
@@ -85,13 +87,18 @@ export function controls(canDrive: () => boolean, solo: () => boolean, manual: (
     })
   }
   function sync() {
-    for (const { id } of pads) if (active[id] !== 'pad') clear(id)
+    for (const { id } of pads) {
+      if (active[id] !== 'pad') clear(id)
+      keys[id].rear = padRear[id]
+    }
     for (const [id, action] of pressed.values()) {
       const k = keys[id]
       if (typeof action === 'number') k.axis = action
       else if (action) k[action] = true
     }
-    for (const { id, stick, buttons } of pads) {
+    for (const { id, stick, buttons, rear, panel } of pads) {
+      panel.toggleAttribute('data-rear', !!keys[id].rear)
+      rear?.classList.toggle('down', !!keys[id].rear)
       if (active[id] === 'pad') continue
       const k = keys[id]
       if (k.brake) k.gas = false
@@ -106,12 +113,18 @@ export function controls(canDrive: () => boolean, solo: () => boolean, manual: (
       for (const button of buttons) button.classList.toggle('down', k[button.dataset.action as Action])
     }
   }
-  function release(player?: Player) {
-    for (const [source, [id]] of pressed)
-      if (player === undefined || id === player) pressed.delete(source)
+  function release(player?: Player, keepView = false) {
+    for (const [source, [id, action]] of pressed)
+      if ((player === undefined || id === player) && !(keepView && action === 'rear'))
+        pressed.delete(source)
     for (const { id } of pads)
       if (player === undefined || id === player) {
         clear(id)
+        if (!keepView) {
+          padRear[id] = false
+          keys[id].lookX = 0
+          keys[id].lookY = 0
+        }
         keys[id].change = undefined
       }
     sync()
@@ -141,7 +154,7 @@ export function controls(canDrive: () => boolean, solo: () => boolean, manual: (
   }
   function select(id: Player, source: Source) {
     if (source === active[id]) return
-    release(id)
+    release(id, true)
     active[id] = source
     refresh()
   }
@@ -166,19 +179,34 @@ export function controls(canDrive: () => boolean, solo: () => boolean, manual: (
     )
   }
   function setMode(id: Player, mode: DeviceMode) {
+    if (prefs[id].mode !== mode) release(id)
     prefs[id].mode = mode
     save(id)
     fallback(id)
   }
   function connected(id: Player, bound: boolean, calibrated = false) {
     ready[id] = bound
+    padRear[id] = false
+    keys[id].lookX = 0
+    keys[id].lookY = 0
+    sync()
     pads[id].panel.toggleAttribute('data-calibrated', calibrated)
     if (active[id] === 'pad' || prefs[id].mode === 'pad') fallback(id)
   }
-  function fromPad(id: Player, data: Controls, take: boolean) {
+  function fromPad(id: Player, data: Controls, take: boolean, blocked = false) {
     if (!allowed(id, 'pad') || !canDrive()) return
-    if (take) select(id, 'pad')
-    if (active[id] === 'pad') Object.assign(keys[id], data)
+    if (take && !blocked) select(id, 'pad')
+    // A second device can control the view without taking over the pedals.
+    const rear = !!data.rear
+    if (!blocked && active[id] === 'pad') Object.assign(keys[id], data, { rear: keys[id].rear })
+    else {
+      keys[id].lookX = data.lookX
+      keys[id].lookY = data.lookY
+    }
+    if (padRear[id] !== rear) {
+      padRear[id] = rear
+      sync()
+    }
   }
   for (const { id } of pads) fallback(id)
   coarse.addEventListener('change', () => {
@@ -192,6 +220,14 @@ export function controls(canDrive: () => boolean, solo: () => boolean, manual: (
   })
   window.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || !canDrive()) return
+    if (e.code === 'KeyV' || e.code === 'KeyN') {
+      const id = solo() || e.code === 'KeyV' ? 0 : 1
+      if (e.repeat || !allowed(id, 'keyboard')) return
+      e.preventDefault()
+      pressed.set(e.code, [id, 'rear'])
+      sync()
+      return
+    }
     if (paddles[e.code]) {
       const [owner, direction] = paddles[e.code]
       if (!e.repeat) change(solo() ? 0 : owner, direction, 'keyboard')
@@ -210,7 +246,7 @@ export function controls(canDrive: () => boolean, solo: () => boolean, manual: (
   window.addEventListener('keyup', (e) => {
     if (pressed.delete(e.code)) sync()
   })
-  for (const { pad, id, stick, pedals, brake, gas } of pads) {
+  for (const { pad, id, stick, pedals, brake, gas, rear } of pads) {
     function steer(e: PointerEvent) {
       const rect = stick.getBoundingClientRect()
       return steeringAxis(e.clientX - rect.left - rect.width / 2, rect.width)
@@ -277,6 +313,18 @@ export function controls(canDrive: () => boolean, solo: () => boolean, manual: (
       if (e.target === pad) up(e)
     })
     pad.addEventListener('contextmenu', (e) => e.preventDefault())
+    rear?.addEventListener('pointerdown', (e) => {
+      const source = virtual(id) || e.pointerType === 'touch' ? 'touch' : 'keyboard'
+      if (e.button !== 0 || !canDrive() || !allowed(id, source)) return
+      e.preventDefault()
+      rear.setPointerCapture(e.pointerId)
+      pressed.set(e.pointerId, [id, 'rear'])
+      sync()
+    })
+    rear?.addEventListener('pointerup', up)
+    rear?.addEventListener('pointercancel', up)
+    rear?.addEventListener('lostpointercapture', up)
+    rear?.addEventListener('contextmenu', (e) => e.preventDefault())
   }
   return { keys, release, prefs, active, save, setMode, connected, fromPad, refresh, allowed, change }
 }

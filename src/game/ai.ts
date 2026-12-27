@@ -1,7 +1,7 @@
 import { lateralSpeed, racecraft } from './ai-traffic.ts'
 import { type Circuit, clamp, mix, smooth, wrap } from './circuit.ts'
 import type { TrafficCar } from './city-traffic.ts'
-import { maxTurnRate } from './dynamics.ts'
+import { maxTurnRate, rejoinHeading, wallLimit } from './dynamics.ts'
 import type { Car, Controls } from './race.ts'
 import { racingLine } from './racing-line.ts'
 import { cornerSpeed, wheelLoad } from './road-forces.ts'
@@ -108,6 +108,7 @@ export function makeAI(
   let aim: number | undefined
   let avoiding = false
   let emergency = false
+  let backing = false
   const input: Controls = { gas: false, brake: false, left: false, right: false, axis: 0, pedal: 0 }
   return (car: Car, cars: Car[], time: number, dt: number) => {
     if (time < launch) return input
@@ -156,7 +157,8 @@ export function makeAI(
     const limit = pass.urgent ? 8.4 : 6.1
     const gain = emergency ? 3.45 : pass.urgent ? 2.5 : pass.hazard ? 1.95 : 1.53
     const lateral = clamp((aim - car.offset) * gain, -limit, limit)
-    const heading = car.yaw + Math.atan2(car.slip, Math.max(speed, 8))
+    const direction = rejoinHeading(car)
+    const heading = direction + Math.atan2(car.slip, Math.max(speed, 8))
     const feed = (near * speed * 0.41) / (1 - car.offset * near)
     const slipLimit = speed * 0.066 + 0.35
     const correction = 0.14 * (car.slip - clamp(car.slip, -slipLimit, slipLimit))
@@ -167,7 +169,8 @@ export function makeAI(
     const demand = feed + (4.5 * lateral) / Math.max(speed, 12) - heading * damping + correction - yaw
     let axis = clamp(demand / (maxTurnRate(speed) * clamp(0.3 + 0.7 * grip, 0.68, 1)), -1, 1)
     const edge = clamp((Math.abs(car.offset) - (car.roadEdge - 2.3)) / 2, 0, 1)
-    const delta = pass.target * (1 - 0.16 * edge) - speed
+    const desired = pass.target * (1 - 0.16 * edge)
+    const delta = (Math.abs(direction) > 0.85 ? Math.min(desired, 5.5) : desired) - speed
     let brake = pass.hazard ? (street.length ? 0.71 : 0.48) : 1
     if (emergency) brake = mix(0.9, 0.3, clamp((Math.abs(car.steer) - 0.75) * 6, 0, 1))
     const evade = emergency && pass.tight
@@ -183,12 +186,30 @@ export function makeAI(
       // Trail off the brakes as the chassis rotates. Analog pedal input is
       // already filtered by drive(), so don't add another reaction delay.
       brake = clamp(
-        mix(0.8, 0.86, wet) - 5 * Math.abs(car.yaw) - 0.055 * Math.abs(vx),
+        mix(0.8, 0.86, wet) - 5 * Math.abs(direction) - 0.055 * Math.abs(vx),
         mix(0.05, 0.2, wet),
         0.85,
       )
     }
-    const pedal = evade ? -brake : pedalFor(delta, input.pedal ?? 0, level.gas, brake, dt)
+    // A car pushed nose-first against the fence cannot steer at rest.
+    // Back up under its own power until the nose has room to swing out.
+    if (Math.abs(direction) > 0.72 && speed < 2 && car.offset * Math.sin(car.yaw) > 0) {
+      const room = wallLimit(car, circuit.vergeAt(d, car.offset).wall) - Math.abs(car.offset)
+      backing = room < (backing ? 4.5 : 0.55)
+    } else backing = false
+    let pedal = evade ? -brake : pedalFor(delta, input.pedal ?? 0, level.gas, brake, dt)
+    if (backing) {
+      const blocked = cars.some((other) => {
+        if (other === car || other.finish !== null) return false
+        const ahead = wrap(other.distance - d + circuit.length / 2, circuit.length) - circuit.length / 2
+        const across = other.offset - car.offset
+        return (
+          Math.hypot(ahead, across) < 5.5 && ahead * Math.cos(car.yaw) + across * Math.sin(car.yaw) < 0
+        )
+      })
+      pedal = blocked ? Number(car.speed < 0) : car.speed < -3.5 ? 0 : -0.8
+      axis = Math.sign(direction)
+    }
     input.axis = axis
     input.pedal = pedal
     input.gas = pedal > 0

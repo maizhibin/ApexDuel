@@ -143,8 +143,8 @@ function playback(source: Race, frames: Float64Array, stride: number, crossing?:
       // heading and speed in the same sample while traffic keeps moving.
       const cut = car.street && frames[a + i + perCar] !== frames[b + i + perCar]
       const fraction = cut ? 0 : t
-      // Track distance and spin do not wrap at the line. Yaw is relative
-      // to the local tangent and bounded to ±0.5 rad by the live physics.
+      // Distance, wheel spin and yaw relative to the track tangent are
+      // continuous, even through a reverse crossing or a full turn.
       for (const field of motion) {
         car[field] = mix(frames[a + i], frames[b + i], fraction)
         i++

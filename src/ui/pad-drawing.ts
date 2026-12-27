@@ -7,14 +7,15 @@ function face(x: number, y: number, key: string, color: string, index: number) {
   </g>`
 }
 
-function stick(x: number, y: number, steering = false) {
-  return `<g transform="translate(${x} ${y})">
+function stick(x: number, y: number, side: 'steer' | 'look') {
+  const steering = side === 'steer'
+  return `<g transform="translate(${x} ${y})" ${steering ? '' : 'id="pad-look-stick"'}>
     <circle r="27" fill="#0a0e18" stroke="#434d61" stroke-width="2"/>
-    <circle r="23" fill="none" stroke="${steering ? 'var(--yellow)' : '#303949'}" stroke-width="1.5"/>
-    <g ${steering ? 'id="pad-thumb"' : ''}>
+    <circle r="23" fill="none" stroke="${steering ? 'var(--yellow)' : '#6eb6ff'}" stroke-width="1.5"/>
+    <g id="${steering ? 'pad-thumb' : 'pad-look-thumb'}">
       <circle r="18" fill="url(#rim)" stroke="#090d16" stroke-width="2"/>
       <circle r="14" fill="#202636" stroke="#49566a" stroke-width="1" stroke-dasharray="1 2"/>
-      ${steering ? '<path d="M-10 0h20M-6-4l-4 4 4 4M6-4l4 4-4 4" stroke="#ffd31d" stroke-width="1.8" fill="none"/>' : ''}
+      ${steering ? '<path d="M-10 0h20M-6-4l-4 4 4 4M6-4l4 4-4 4" stroke="#ffd31d" stroke-width="1.8" fill="none"/>' : '<text y="4" class="look-label">R3</text>'}
     </g>
   </g>`
 }
@@ -44,7 +45,7 @@ export function padDrawing() {
         <path fill="url(#shell)" stroke="#62718a" stroke-width="1.8" d="M29 58Q44 14 102 20Q159 26 216 20Q274 14 289 58Q306 100 312 148C315 179 288 195 267 170L238 133Q231 125 222 125H96Q87 125 80 133L51 170C30 195 3 179 6 148Q12 100 29 58Z"/>
         <path fill="#101623" opacity=".4" d="M11 143Q27 106 50 102L75 136 49 168Q12 197 11 143ZM307 143Q291 106 268 102L243 136 269 168Q306 197 307 143Z"/>
         <path fill="none" stroke="#151c29" stroke-width="2" d="M103 23Q112 50 159 50T215 23"/>
-        ${stick(71, 65, true)}${stick(194, 100)}
+        ${stick(71, 65, 'steer')}${stick(194, 100, 'look')}
         <g transform="translate(121 98)" fill="#111725" stroke="#4e5b71">
           <circle r="25"/>
           <path d="M-7-6v-14H7v14L0 0Z" data-key="12"/><path d="M-7 6v14H7V6L0 0Z" data-key="13"/>
@@ -64,6 +65,8 @@ export function padDrawing() {
 export function animatePad(root: HTMLElement) {
   const get = (selector: string) => root.querySelector(selector) as HTMLElement
   const thumb = get('#pad-thumb')
+  const look = get('#pad-look-stick')
+  const lookThumb = get('#pad-look-thumb')
   const needle = get('.steer-track i')
   const legend = get('#pad-angle')
   const keys = [...root.querySelectorAll<SVGElement>('[data-key]')]
@@ -75,10 +78,18 @@ export function animatePad(root: HTMLElement) {
     const x = Math.round(state.axis * 100)
     const left = Math.round(state.brake * 100)
     const right = Math.round(state.gas * 100)
-    const value = `${x} ${left} ${right} ${state.held}`
+    const lookX = Math.round(state.lookX * 100)
+    const lookY = Math.round(state.lookY * 100)
+    const value = `${x} ${left} ${right} ${state.held} ${lookX} ${lookY} ${state.rear}`
     if (previous === value) return
     previous = value
     thumb.setAttribute('transform', `translate(${state.stick * 12},0)`)
+    const radius = Math.max(1, Math.hypot(state.lookX, state.lookY))
+    lookThumb.setAttribute(
+      'transform',
+      `translate(${(state.lookX * 9) / radius},${(state.lookY * 9) / radius})`,
+    )
+    look.classList.toggle('pushed', state.rear)
     needle.style.left = `${50 + x / 2}%`
     legend.textContent = `${tr('转向')} ${x === 0 ? '' : x < 0 ? tr('左') : tr('右')}${Math.abs(x)}%`
     brake.style.transform = `scaleY(${state.brake})`

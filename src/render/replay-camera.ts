@@ -81,6 +81,20 @@ export function replayCamera(
   let width = 8.1
   let span = 4.85
   let lead = 0
+  // Rotate the camera arm with the chassis, even when track progress
+  // reverses. Sample the road beneath it for grade and bank on a bend.
+  function mounted(reach: number, shoulder: number, aim = 0) {
+    const cos = Math.cos(car.yaw)
+    const sin = Math.sin(car.yaw)
+    const along = reach * cos - shoulder * sin
+    const across = reach * sin + shoulder * cos
+    const x = target.x + target.tx * along - target.tz * across
+    const z = target.z + target.tz * along + target.tx * across
+    const scale = clamp(1 - target.bend * (lane + across / 2), 0.55, 1.5)
+    const floor = at(distance + along / scale, lane + across)
+    eye = { ...floor, x, z, height: Math.max(floor.height, race.circuit.groundAt(x, z)) }
+    if (aim) look = at(distance + aim * cos, lane + aim * sin)
+  }
   if (car.street && angle === 'director') {
     const move = Math.sin(race.elapsed * 0.24)
     eye = at(distance - 8 + move * 1.4, side * (1.1 + move * 1.5))
@@ -128,7 +142,7 @@ export function replayCamera(
       const front = cut.kind === 'front'
       const brake = cut.kind === 'brake'
       const offset = brake ? 5.4 - 2 * t : 1.1 + 3.1 * t
-      eye = at(distance + (front ? 9.2 - 2 * t : -7.4 - 1.6 * t), lane * 0.52 + sign * offset)
+      mounted(front ? 9.2 - 2 * t : -7.4 - 1.6 * t, sign * offset)
       height = brake ? 2.4 + 3.1 * t : 1.55 + 0.8 * t
       width = brake ? 10.4 : 8.9
       span = brake ? 7.2 + 1.5 * t : 5.2
@@ -150,9 +164,8 @@ export function replayCamera(
     span = 21
   } else {
     const front = angle === 'front'
-    eye = at(distance + (front ? 7.7 : -7.5), lane * 0.62 + side * (front ? -2.65 : 2.55))
+    mounted(front ? 7.7 : -7.5, side * (front ? -2.65 : 2.55), front ? -0.25 : 0.15)
     height = front ? 1.71 : 2.18
-    look = at(distance + (front ? -0.25 : 0.15), lane + car.yaw * 0.25)
   }
   if (angle !== 'aerial') height = Math.max(height, clearance(race, driver, eye, target))
   if (take?.cut.low) height = Math.min(height, 3.65)

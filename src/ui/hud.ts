@@ -129,6 +129,7 @@ function playerPanel(id: Player) {
         <div class="lap"><span class="lap-label">LAP</span><b class="current">1</b><span class="slash">/</span><b class="total">3</b></div>
       </div>
       <button type="button" class="camera-switch" id="camera-${id}"></button>
+      <button type="button" class="rear-view" id="rear-${id}" tabindex="-1" aria-label="P${id + 1} ${pick('按住后视', 'Hold for rear view')}" aria-keyshortcuts="${id ? 'N' : 'V'}">${icon('rear')}<span>${pick('后视', 'Rear')}</span></button>
       <div class="setup-tag" hidden><span class="tyre-badge"></span><span class="lamp-indicator" hidden>${icon('lamp')}</span><span class="aid-badge"></span></div>
       <div class="clock"><button type="button" id="lamp-${id}" class="light-toggle" aria-label="P${id + 1} ${tr('头灯')}" aria-keyshortcuts="${id === 0 ? 'H' : 'J'}">${icon('lamp')}</button><time>00:00.000</time></div>
       ${id === 0 ? `<button type="button" id="ai-settings" aria-haspopup="dialog">${icon('tune')}<span></span>${icon('more')}</button>` : ''}
@@ -222,7 +223,12 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
   const cue = car.kit.manual && racing && car.finish === null ? shiftCue(car) : ''
   if (panel.gear.dataset.advice !== cue) panel.gear.dataset.advice = cue
   // Repeat the readout while a rotated wheel can obscure the fixed dash.
-  panel.panel.classList.toggle('cornering', Math.abs(car.rack) > 0.014)
+  panel.panel.classList.toggle(
+    'cornering',
+    Math.abs(car.rack) > 0.014 ||
+      !!keys.rear ||
+      Math.abs(keys.lookX ?? 0) + Math.abs(keys.lookY ?? 0) > 0.15,
+  )
   text(panel.speed, String(kmh))
   text(panel.gear, selected)
   if (panel.panel.dataset.input === 'pad') {
@@ -313,6 +319,8 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
     else if (Number.isFinite(deadline))
       notice = `${tr('冲线倒计时')}  ${Math.ceil(deadline - race.elapsed)} s`
     else if (car.speed < -0.45) notice = tr('正在倒车')
+    else if (!car.street && car.speed > 0.45 && Math.cos(car.yaw) < -0.4)
+      notice = pick('逆向行驶', 'Wrong way')
     else if (cue === 'blocked' || cue === 'cut') notice = change
     else if (car.lastCrossing > 0 && race.elapsed - car.lastCrossing < 2.7) {
       const label = english ? `Lap ${car.lapTimes.length}` : `第 ${car.lapTimes.length} 圈`
@@ -335,7 +343,11 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
   let direction = ''
   const signal = racing ? approachSignal(race, car) : undefined
   panel.turn.classList.toggle('signal', !!signal)
-  if (signal) {
+  if (keys.rear && race.phase !== 'finished') {
+    direction = pick('后视', 'Rear view')
+    panel.turn.classList.remove('right', 'slow', 'brake', 'signal')
+    panel.cue = 'clear'
+  } else if (signal) {
     const red = signal.lamp === 'red'
     direction = `${red ? pick('红灯', 'Red') : pick('黄灯', 'Amber')} · ${signal.seconds} s`
     panel.turn.classList.toggle('slow', !red)

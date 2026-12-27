@@ -149,17 +149,27 @@ export function racecraft(
     let best = Infinity
     for (const other of cars) {
       if (other === car || other.finish !== null) continue
+      // Keep the normal racing line and tow calculations for small slip
+      // angles. A turned driver can close from beyond the usual lookahead.
+      const cos = Math.cos(other.yaw)
+      const turned = cos < 0.8
+      const sin = turned ? Math.sin(other.yaw) : 0
+      const pace = turned ? other.speed * cos - other.slip * sin : other.speed
+      const closing = speed - pace
+      const range = Math.max(50, speed * 2.4 + 12, pace < 0 ? closing * 1.65 + 12 : 0)
       const gap = wrap(other.distance - car.distance + length * 0.5, length) - length * 0.5
       const dx = car.offset - other.offset
-      if (gap < -8 || gap > Math.max(50, speed * 2.4 + 12) || (gap < -5.4 && Math.abs(dx) < 1.5)) {
+      if (gap < -8 || gap > range || (gap < -5.4 && Math.abs(dx) < 1.5)) {
         sides[other.id] = 0
         continue
       }
-      const nose = (car.spec.length + other.spec.length) * 0.5 + 0.42
-      const halfWidth = (car.spec.width + other.spec.width) * 0.5
-      const closing = speed - other.speed
+      const scale = turned ? Math.abs(cos) : 1
+      const nose =
+        (car.spec.length + other.spec.length * scale + other.spec.width * Math.abs(sin)) * 0.5 + 0.42
+      const halfWidth =
+        (car.spec.width + other.spec.width * scale + other.spec.length * Math.abs(sin)) * 0.5
       const approach = closing + clamp((car.accel - other.accel) * 0.31, 0, 4)
-      const slow = other.speed < Math.max(7, speed * 0.62)
+      const slow = pace < Math.max(7, speed * 0.62)
       const alongside = gap < nose + 1.95 && Math.abs(dx) > 1.34
       const pullOut =
         nose +
@@ -192,7 +202,8 @@ export function racecraft(
           straight &&
           gap >= 11 &&
           gap < 46 &&
-          other.speed > 22 &&
+          !turned &&
+          pace > 22 &&
           closing > -2.5 &&
           Math.abs(other.offset) < 5.5
         ) {
@@ -236,11 +247,9 @@ export function racecraft(
       }
       const width = tight
         ? halfWidth + 0.54
-        : halfWidth +
-          (alongside ? 1.19 : other.speed < 7 ? 0.85 : 0.99) +
-          wet * (other.speed < 7 ? 0 : 0.14)
+        : halfWidth + (alongside ? 1.19 : pace < 7 ? 0.85 : 0.99) + wet * (pace < 7 ? 0 : 0.14)
       traffic.push({
-        other,
+        other: turned ? { id: other.id, speed: pace, offset: other.offset } : other,
         gap,
         nose,
         halfWidth,

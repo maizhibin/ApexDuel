@@ -186,7 +186,10 @@ function guide(race: Race) {
   return `${closeBtn}${title(tr('操作说明'))}${driving}
    ${race.tour ? `<p><b>${tourTitle}</b>　${pick('在路口转入支路，或沿西湖继续开。点击小地图或按键盘 B，选择景点和车辆。按 R（P1）或 T（P2）返回附近环线，也可在暂停菜单操作。', 'Turn down side streets or follow the lake. Tap the map or press B on the keyboard to pick a car and a scenic stop. Press R (P1) or T (P2) to rejoin the loop nearby, or use the pause menu.')}</p>` : ''}
    ${spotterOption()}
+   <p>${tr('可以在赛道上掉头或逆行。护栏仍会阻挡车辆，逆行穿过终点线不会开启新圈。')}</p>
    <p><b>${tr('手柄')}</b>　${tr('连好蓝牙或 2.4G 接收器后，按任意键唤醒。左摇杆转向，RT 加速，LT 刹车，停车后深按片刻倒车。Y 切视角，X 开关头灯，RB 开关引导线，菜单键开始或暂停。')}</p>
+   <p>${tr('右摇杆左右环视、上下调整俯仰。按住 R3 后视，松开恢复原视角。Y / LB 仍可切换视角。')}</p>
+   <p>${touch ? tr('按住后视按钮查看后方，松开恢复视角。') : solo ? tr('按住 V 查看后方，松开恢复视角。') : tr('P1 按住 V、P2 按住 N 查看后方，松开恢复视角。')}</p>
    <p>${tr('十字键选菜单，A 确认，B 返回。点「操控」或按手柄的视图键分配设备，双人可以混用手柄、键盘和触控。')}</p>
    <p><b>${tr('手动挡')}</b>　${tr('在车库调校中开启。升挡 / 降挡用 P1 的 E / Q、P2 的 P / O、手柄 A / B 或触屏 ＋ / −。每次只换一挡，停车自动回到一挡。降挡保护亮起时先减速。')}</p>
    <p>${touch ? tr('点视角按钮') : `${tr('点视角按钮或按')} ${solo ? 'C' : tr('C（P1）或 M（P2）')}`}${pick('，依次切换跟车、车内、前车窗和前保险杠视角。', ' to cycle through chase, cockpit, windshield and bumper views. ')}${touch ? '' : pick('按住 Shift 可反向切换。', 'Hold Shift to cycle backward.')}</p>

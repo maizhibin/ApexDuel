@@ -37,6 +37,69 @@
   box-shadow: 0 0 0 1.5px var(--yellow) inset;
   background: #141d32;
 }
+.rear-view {
+  display: none;
+}
+body:is([data-status="countdown"], [data-status="racing"]) .player[data-virtual] .rear-view {
+  display: flex;
+  order: 4;
+  flex: none;
+  min-width: 42px;
+  min-height: var(--info-height);
+  margin-left: 0.46em;
+  padding: 0 0.55em;
+  gap: 0.36em;
+  border-radius: 4px;
+  background: #0c1121eb;
+  box-shadow: 0 0 0 1px #ffffff35 inset;
+  transform: skewX(-10deg);
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.rear-view > * {
+  transform: skewX(10deg);
+}
+.rear-view svg {
+  width: max(18px, 1.2em);
+  color: var(--yellow);
+}
+.rear-view span {
+  font-size: 0.8em;
+  font-weight: 650;
+}
+.player[data-virtual] .top-info .rear-view.down {
+  color: var(--ink);
+  background: var(--yellow);
+}
+.rear-view.down svg {
+  color: inherit;
+}
+.player[data-rear] .turn {
+  padding: 0.35em 0.8em;
+  color: var(--yellow);
+}
+.player[data-rear] .turn::before {
+  display: none;
+}
+@container (max-width: 560px) {
+  .rear-view span {
+    display: none;
+  }
+}
+@container (max-width: 300px) {
+  body[data-mode="duel"] .player[data-virtual] .top-info .rear-view {
+    min-width: 30px;
+    padding-inline: 0.38em;
+  }
+  .player[data-virtual] .lap-box .tag {
+    min-width: 1.95em;
+  }
+  .player[data-virtual] .lap-box .lap {
+    padding-inline: 0.45em;
+    gap: 0.18em;
+  }
+}
 body:not([data-status="grid"]) .camera-switch {
   order: 3;
   margin-left: 0.55em;
@@ -106,9 +169,41 @@ body:not([data-status="grid"]) .camera-switch kbd {
     right: 0;
     font-size: 0.95em;
   }
+  body[data-mode="duel"]:is([data-status="countdown"], [data-status="racing"])
+    .player[data-virtual]
+    .top-info {
+    display: grid;
+    grid-template-columns: 1fr repeat(2, clamp(30px, 19cqw, 46px));
+    column-gap: clamp(5px, 3cqw, 9px);
+  }
+  body[data-mode="duel"]:not([data-status="grid"])
+    .player[data-virtual]
+    .top-info
+    :is(.camera-switch, .rear-view) {
+    position: static;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .player[data-virtual] .rear-view span {
+    display: none;
+  }
+  body[data-mode="duel"] .player[data-virtual] .lap-box {
+    justify-self: start;
+  }
   body[data-mode="duel"] .clock {
     margin-left: 0;
     margin-right: 20%;
+  }
+  body[data-mode="duel"] .player[data-virtual] .clock {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  @container (max-width: 214px) {
+    body[data-mode="duel"] .player[data-virtual] .lap-box {
+      font-size: clamp(10px, 6.2cqw, 12px);
+    }
   }
   body[data-mode="solo"][data-status="grid"] .camera-switch {
     margin-right: 0;

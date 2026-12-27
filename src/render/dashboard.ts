@@ -143,6 +143,37 @@ function laminate(frame: THREE.Group, model: Closed) {
   return glassWater(pane)
 }
 
+// The side windows are viewed from the driver's offset seat. Keep the cage
+// and door panels at full depth even when a split screen narrows the dash.
+function sideWindows(g: THREE.Group, m: Trim, model: Closed, seat: XYZ) {
+  box(g, m.cloth, [0, 0.315, 0.46], [3.2, 0.11, 2.02], 0.038)
+  box(g, m.cloth, [0, -0.42, 1.29], [3.2, 1.5, 0.2], 0.025)
+  const end = isPrototype(model) ? 0.66 : 1.22
+  box(g, m.cloth, [(end - 0.62) / 2, 0.284, -0.496], [end + 0.62, 0.157, 0.116], 0.025)
+  rod(g, m.rubber, [-0.6, 0.208, -0.5], [end, 0.208, -0.5], 0.012)
+  rod(g, m.gunmetal, [-0.6, 0.227, -0.465], [end, 0.227, -0.465], 0.019)
+  for (const side of [-1, 1]) {
+    const x = side * (isPrototype(model) ? 0.665 : 0.954) - seat[0]
+    const sill = isPrototype(model) ? -0.144 : side > 0 ? -0.221 : -0.172
+    const at = (inset: number, y: number, z: number): XYZ => [x - side * inset, y, z]
+    box(g, m.carbon, at(0, sill - 0.55, 0.13), [0.086, 1.1, 2.38], 0.022)
+    box(g, m.cloth, at(0.01, sill - 0.035, 0.13), [0.112, 0.072, 2.36], 0.022)
+    rod(g, m.paint, at(-0.043, sill, -1.04), at(-0.043, sill, 0.6), 0.014)
+    rod(g, m.rubber, at(0.012, sill, -1.04), at(0.012, sill, 0.6), 0.009)
+    rod(g, m.gunmetal, at(0.135, 0.217, -0.51), at(0.135, 0.217, 0.36), 0.046)
+    rod(g, m.cloth, at(0.14, 0.217, 0.36), at(0.104, sill, 0.37), 0.067, 0.092)
+    box(g, m.cloth, at(0.022, 0, 0.84), [0.24, 0.58, 0.94])
+    rod(g, m.gunmetal, at(0.091, sill - 0.48, -0.76), at(0.091, sill - 0.033, 0.42), 0.038)
+    rod(g, m.gunmetal, at(0.106, sill - 0.045, -0.79), at(0.106, sill - 0.56, 0.4), 0.034)
+    rod(g, m.rubber, at(0.106, sill - 0.14, -0.57), at(0.106, sill - 0.257, -0.3), 0.041)
+    // Recessed door pull and fabric release strap.
+    box(g, m.rubber, at(0.043, sill - 0.103, -0.2), [0.021, 0.094, 0.224], 0.01)
+    for (const z of [-0.288, -0.112])
+      rod(g, m.alloy, at(0.053, sill - 0.103, z), at(0.057, sill - 0.103, z), 0.006)
+    box(g, m.red, at(0.067, sill - 0.101, -0.2), [0.028, 0.029, 0.121], 0.009)
+  }
+}
+
 function windscreen(g: THREE.Group, m: Trim, tex: THREE.Texture, model: Closed) {
   const frame = new THREE.Group()
   g.add(frame)
@@ -179,7 +210,6 @@ function windscreen(g: THREE.Group, m: Trim, tex: THREE.Texture, model: Closed) 
         6,
         20,
       )
-      rod(frame, m.gunmetal, [s * 0.795, -0.198, -1.072], [s * 0.504, -0.138, -0.293], 0.031)
       continue
     }
     const x = s === -1 ? -0.745 : 1.201
@@ -202,8 +232,6 @@ function windscreen(g: THREE.Group, m: Trim, tex: THREE.Texture, model: Closed) 
         )
       rod(frame, m.black, at(t), at(t + 0.012), 0.0207)
     }
-    box(frame, m.cloth, [s * 0.678, -0.297, -0.58], [0.258, 0.21, 1.12], 0.04).rotation.y = s * 0.09
-    rod(frame, m.gunmetal, [s * 0.784, -0.215, -1.13], [s * 0.467, -0.131, -0.245], 0.036)
   }
   const mount = new THREE.Group()
   mount.position.set(...wiperMount.pivot)
@@ -211,22 +239,19 @@ function windscreen(g: THREE.Group, m: Trim, tex: THREE.Texture, model: Closed) 
   const arm = wiperArm()
   mount.add(arm)
   frame.add(mount)
-  box(frame, m.cloth, [0, 0.284, -0.496], [4, 0.157, 0.116], 0.025)
-  rod(frame, m.rubber, [-2, 0.208, -0.5], [2, 0.208, -0.5], 0.012)
-  rod(frame, m.gunmetal, [-2, 0.227, -0.465], [2, 0.227, -0.465], 0.019)
-  for (const s of isPrototype(model) ? [-1, 1] : [-1]) {
+  for (const s of [-1, 1]) {
     const side = new THREE.Group()
     frame.add(side)
     const p1 = isPrototype(model)
     side.position.set(
-      s * (p1 ? 0.628 : 0.904) + (model === 'orion' ? 0.081 : 0),
+      s * (p1 ? 0.628 : s > 0 ? 1.415 : 0.904) + (model === 'orion' ? 0.081 : 0),
       p1 ? -0.15 : -0.041,
       -1.029,
     )
     side.scale.setScalar(p1 ? 0.858 : 0.88)
     side.rotation.y = -s * 0.41
-    rod(side, m.black, [-s * 0.096, -0.027, -0.02], [-s * 0.127, -0.163, 0.04], 0.009)
-    rod(side, m.carbon, [-s * 0.015, -0.022, -0.01], [-s * 0.127, -0.163, 0.04], 0.014, 0.024)
+    rod(side, m.black, [-s * 0.096, -0.027, -0.02], [-s * 0.173, -0.25, 0.04], 0.009)
+    rod(side, m.carbon, [-s * 0.015, -0.022, -0.01], [-s * 0.173, -0.25, 0.04], 0.014, 0.024)
     box(side, p1 ? m.carbon : m.paint, [0, 0, -0.015], [0.204, 0.102, 0.056], 0.023)
     if (p1) box(side, m.trim, [0, 0.046, 0.014], [0.149, 0.003, 0.007])
     box(side, m.black, [0, 0, 0.009], [0.198, 0.093, 0.017], 0.008)
@@ -330,6 +355,7 @@ export function closedCabin(g: THREE.Group, m: Trim, model: Closed, seat: XYZ, t
     g.add(nose)
   } else hood(g, m, model, seat)
   const { frame, arm, wipe } = windscreen(g, m, texture, model)
+  sideWindows(g, m, model, seat)
   const mirror = monitor(g, m, texture)
   // A soft raised binnacle behind the dash cluster and a curved scuttle.
   box(g, m.deep, [0, -0.67, -0.906], [4, 0.881, 0.32], 0.05)

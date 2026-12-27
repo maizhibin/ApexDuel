@@ -1,5 +1,19 @@
 // The source copy doubles as a type-checked key. Use complete messages for new labels.
 export const messages = {
+  '可以在赛道上掉头或逆行。护栏仍会阻挡车辆，逆行穿过终点线不会开启新圈。':
+    'You can turn around and drive against the race direction. Barriers still stop the car, and crossing the line backward does not start a new lap.',
+  '右摇杆左右环视、上下调整俯仰。按住 R3 后视，松开恢复原视角。Y / LB 仍可切换视角。':
+    'Look left and right with the right stick and adjust pitch up and down. Hold R3 to look back, then release to restore the view. Y / LB still cycles cameras.',
+  '按住后视按钮查看后方，松开恢复视角。':
+    'Hold the rear-view button to look back and release to restore the view.',
+  '按住 V 查看后方，松开恢复视角。': 'Hold V to look back and release to restore the view.',
+  'P1 按住 V、P2 按住 N 查看后方，松开恢复视角。':
+    'Hold V for P1 or N for P2 to look back. Release to restore the view.',
+  按住后视按钮查看后方: 'Hold the rear-view button to look back',
+  按住后视: 'Hold for rear view',
+  环视: 'Look around',
+  '先绑定方向、油门和刹车，右摇杆和其他按键可跳过。':
+    'Bind steering, throttle and brake first. The right stick and other buttons can be skipped.',
   跟车: 'Chase',
   车内: 'Cockpit',
   前车窗: 'Windshield',

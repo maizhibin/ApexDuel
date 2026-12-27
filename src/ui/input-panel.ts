@@ -16,7 +16,7 @@ function hint(mode: DeviceMode, id: Player, solo: boolean) {
   if (mode === 'pad') return tr('每只手柄只控制一辆车。选择另一位车手的手柄可交换分配。')
   const second = id === 1
   return mode === 'keyboard'
-    ? `${solo ? pick('单人可用 WASD 或方向键。', 'Use WASD or arrow keys. ') : second ? pick('方向键控制 P2。', 'P2 uses arrow keys. ') : pick('WASD 控制 P1。', 'P1 uses WASD. ')}${second ? 'M' : 'C'} ${pick('切视角，', 'changes the camera, ')}${second ? 'J' : 'H'} ${pick('开关头灯。', 'switches lights.')}`
+    ? `${solo ? pick('单人可用 WASD 或方向键。', 'Use WASD or arrow keys. ') : second ? pick('方向键控制 P2。', 'P2 uses arrow keys. ') : pick('WASD 控制 P1。', 'P1 uses WASD. ')}${second ? 'M' : 'C'} ${pick('切视角，', 'changes the camera, ')}${second ? 'J' : 'H'} ${pick('开关头灯，', 'switches lights, ')}${second ? 'N' : 'V'} ${pick('按住后视。', 'holds rear view.')}`
     : tr('在画面左侧推动摇杆转向，右手可在油门和刹车之间滑动。')
 }
 
@@ -26,11 +26,11 @@ function tips(mode: DeviceMode, id: Player) {
       ${keySet(id, false)}
       <div><strong>${id ? tr('方向键') : 'W A S D'}</strong>
       <small>${id ? tr('↑ 加速　↓ 刹车或倒车　← → 转向') : tr('W 加速　S 刹车或倒车　A D 转向')}</small>
-      <small>${tr('空格开始或暂停　L 引导线　I 操控设置')}</small></div>
+      <small>${tr('空格开始或暂停　L 引导线　I 操控设置')}</small><small>${id ? 'N' : 'V'}　${tr('按住后视')}</small></div>
     </div>`
     : `<div class="manual-device">
       <div class="example-stick">${icon('wheel')}</div>
-      <div><strong>${tr('虚拟摇杆')}</strong><small>${tr('轻推微调，松手回正')}</small><small>${tr('按住刹车，停车后倒车')}</small></div>
+      <div><strong>${tr('虚拟摇杆')}</strong><small>${tr('轻推微调，松手回正')}</small><small>${tr('按住刹车，停车后倒车')}</small><small>${tr('按住后视按钮查看后方')}</small></div>
       <div class="example-pedals"><b>${tr('刹车')}</b><b>${tr('油门')}</b></div>
     </div>`
 }
@@ -96,7 +96,7 @@ export function inputPanel(root: HTMLElement, inputs: Inputs, pads: Pads, solo: 
         </div>
         ${padDrawing()}
         <div class="button-guide">
-          ${raw ? `<span>${tr('自定义映射')}</span><span>${tr('左摇杆转向')}</span><span>${tr('刹车优先')}</span>` : `<span><b>Y</b>${tr('视角')}</span><span><b>X</b>${tr('头灯')}</span><span><b>RB</b>${tr('引导线')}</span><span><b>☰</b>${tr('开始 / 暂停')}</span>`}
+          ${raw ? `<span>${tr('自定义映射')}</span><span>${tr('左摇杆转向')}</span><span>${tr('刹车优先')}</span>` : `<span class="camera-key"><b>Y / LB</b>${tr('视角')}</span><span class="rear-key"><b>R3</b>${pick('按住后视', 'Rear view')}</span><span class="look-key"><b>RS</b>${pick('环视', 'Look')}</span><span class="lights-key"><b>X</b>${tr('头灯')}</span><span class="line-key"><b>RB</b>${tr('引导线')}</span><span class="menu-key"><b>☰</b>${pick('开始 / 暂停', 'Start/Pause')}</span>`}
         </div>
       </section>
       <section class="adjustments" aria-label="${tr('手感调校')}">
@@ -109,7 +109,7 @@ export function inputPanel(root: HTMLElement, inputs: Inputs, pads: Pads, solo: 
     root.innerHTML = wizard
       ? `<section class="calibrate">
       <span id="step-count"></span><strong id="instruction" role="status"></strong>
-      <small>${tr('先绑定方向、油门和刹车，其他按键可跳过。')}</small>
+      <small>${tr('先绑定方向、油门和刹车，右摇杆和其他按键可跳过。')}</small>
       <footer><button type="button" id="pad-cancel" class="secondary">${tr('取消校准')}</button>
       <button type="button" id="pad-skip" class="secondary" disabled>${tr('跳过此键')}</button></footer></section>`
       : `${header}${adjusting ? panel : tips(mode, id)}

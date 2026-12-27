@@ -1,20 +1,21 @@
 import * as THREE from 'three'
-import type { CameraMode } from '../game/camera.ts'
+import { type CameraMode, neutralLook, updateLook } from '../game/camera.ts'
 import { type Circuit, clamp } from '../game/circuit.ts'
 import { driverPose, followsRoute } from '../game/city-drive.ts'
 import { approachSignal } from '../game/city-signals.ts'
 import { type Livery, sameLivery } from '../game/livery.ts'
-import type { Race } from '../game/race.ts'
+import type { Controls, Race } from '../game/race.ts'
 import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
 import { farCar, raceDetail } from './car-detail.ts'
 import { carModel, type Visual } from './cars.ts'
+import { chaseCamera } from './chase-camera.ts'
 import { lookoutCamera } from './city-lookout.ts'
 import { cityWorld } from './city-world.ts'
 import { cockpit } from './cockpit.ts'
 import { carEffects } from './effects.ts'
 import { castCarShadows } from './finish.ts'
-import { frontCamera } from './front-camera.ts'
+import { frontCamera, rearCamera } from './front-camera.ts'
 import { personalGhost } from './ghost.ts'
 import { disposeGroup } from './graphics.ts'
 import { addGuide } from './guide.ts'
@@ -25,7 +26,6 @@ import { replayCamera, type Shot } from './replay-camera.ts'
 import { ringMarkers } from './ring-markers.ts'
 import { addRoad } from './road.ts'
 import { makeSky, reflections, surfaceMaterials } from './surfaces.ts'
-import { clearTraffic } from './traffic-camera.ts'
 import { addVenue } from './venue.ts'
 import { wetView } from './wet-view.ts'
 import { rollWheels, suspension, updateDiscs } from './wheels.ts'
@@ -161,6 +161,12 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     refresh = true
   })
   const cameras = [0, 1].map(() => new THREE.PerspectiveCamera(50, 1, 0.11, 515))
+  const looks = [neutralLook(), neutralLook()]
+  function glance(inputs?: readonly Controls[], dt?: number) {
+    const first = updateLook(looks[0], inputs?.[0], dt)
+    const second = updateLook(looks[1], inputs?.[1], dt)
+    return first || second
+  }
   const broadcast = new THREE.PerspectiveCamera(50, 1, 0.11, 515)
   function syncCars(race: Race) {
     if (race.cars.length !== models.length) gridReady = false
@@ -257,7 +263,6 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
         camera.updateProjectionMatrix()
       }
     effects(race, !reducedMotion.matches, !!shot)
-    const solo = race.humans === 1
     const panes = shot ? 1 : race.humans
     const pane = w / panes
     const aspect = pane / h
@@ -296,54 +301,33 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       rollWheels(model.wheels, car, car.rack, car.spin, car.rearSpin, ride?.travel)
       if (shot || car.id >= race.humans) continue
       const cam = cameras[car.id]
+      const look = looks[car.id]
       const mode = car.street?.lookout ? 'chase' : views[car.id]
       if (warm || race.phase === 'countdown' || mode === 'cockpit') {
         interiors[car.id] ??= cockpit(car.id, car.model, env.texture, car.kit.tyre, car)
       }
       const seat = interiors[car.id]
       if (mode !== 'cockpit') active[car.id] = false
+      if (look.rear && mode !== 'chase') {
+        rearCamera(cam, car, model.group, aspect)
+        continue
+      }
       if (mode === 'cockpit' && seat) {
         if (measured !== race || !active[car.id]) seat.align(mirrors[car.id])
         active[car.id] = true
-        seat.update(cam, car, race, model.group, aspect, motion, shake)
+        seat.update(cam, car, race, model.group, aspect, motion, shake, look)
         continue
       }
       if (mode === 'windshield' || mode === 'bumper') {
-        frontCamera(cam, car, model.group, aspect, motion, shake, mode === 'bumper')
+        frontCamera(cam, car, model.group, aspect, motion, shake, mode === 'bumper', look)
         continue
       }
       const sight = car.street?.lookout
-      if (sight) {
+      if (sight && !look.rear && !look.x && !look.y) {
         lookoutCamera(cam, point, car.offset, sight, aspect)
         continue
       }
-      const t = clamp(Math.abs(car.speed) / 82, 0, 1) * motion
-      const focal =
-        clamp(aspect * 1.128, Math.min(0.54, aspect * 1.79), solo ? 1.025 : 0.963) * (1 - t * 0.16)
-      cam.aspect = aspect
-      cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(0.5 / focal))
-      cam.updateProjectionMatrix()
-      const behind = (gt ? 6.73 : 6.43) + t * 0.78 + (solo ? 0.25 : 0)
-      const blend = clamp(race.elapsed / 1.3, 0, 1)
-      const offset =
-        motion *
-        Math.min(1, aspect * 1.9) *
-        (car.id === 0 ? 1 : -1) *
-        (gt ? 0.96 : 0.59) *
-        (1 - blend * blend * (3 - 2 * blend))
-      const camera = driverPose(race.circuit, car, -behind, offset)
-      cam.position.set(camera.x, camera.height + (gt ? 2.61 : 2.29) + 0.42 * t + 0.068 * shake, camera.z)
-      const look = driverPose(
-        race.circuit,
-        car,
-        6.1,
-        car.yaw * 2.1 - offset * 1.26 + point.bend * t * 43,
-      )
-      cam.lookAt(look.x, look.height + (gt ? 0.13 - 0.33 * (1 - blend) : 0.04) + t * 0.39, look.z)
-      cam.rotateZ(
-        clamp(point.bend * t * 1.85, -0.027, 0.027) + Math.atan(point.bank ?? 0) * 0.35 * motion,
-      )
-      clearTraffic(cam, race, point)
+      chaseCamera(cam, race, car, point, aspect, motion, shake, look)
     }
     if (!gridReady && models.length > 1 && (warm || race.phase === 'countdown')) {
       // Cars on the last starting row can already be small in chase view
@@ -372,11 +356,13 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
     if (warm || (race.phase === 'countdown' && race.countdown === 3))
       wet.prepare(renderer, race, !reducedMotion.matches)
     if (shot) replayCamera(broadcast, race, shot, aspect)
-    else ghost.show(race, models[0], views[0])
+    else ghost.show(race, models[0], views[0], cameras[0])
     for (let i = 0; i < panes; i++) {
       const id = shot?.driver ?? i
       const camera = shot ? broadcast : cameras[i]
-      const mode = shot || race.cars[id].street?.lookout ? 'chase' : views[i]
+      const rear = !shot && looks[i].rear
+      const selected = shot || race.cars[id].street?.lookout ? 'chase' : views[i]
+      const mode = rear && selected !== 'chase' ? 'bumper' : selected
       const seat = mode === 'cockpit' ? interiors[i] : undefined
       const driver = race.cars[id]
       const focus = models[id].group
@@ -456,6 +442,7 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       // Only the forward camera sees its driver's speed-dependent line.
       if (
         showGuide &&
+        !rear &&
         driver.finish === null &&
         race.phase !== 'finished' &&
         followsRoute(race.circuit, driver)
@@ -496,5 +483,5 @@ export async function makeView(canvas: HTMLCanvasElement, circuit: Circuit, mirr
       draw(race, [], false, false, shot)
     }
   }
-  return { resize, draw, capture, preview, cancelPreview }
+  return { resize, draw, capture, preview, cancelPreview, glance }
 }

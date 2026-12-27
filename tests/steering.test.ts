@@ -95,7 +95,8 @@ test('low-speed steering stays visible, reverses promptly and tapers at racing s
         drive(track, fast, turn, timeStep)
         assert.ok(Math.abs(fast.rack) < 4 * degree, model)
       }
-      assert.ok(slow.rack * sign > 12 * degree && slow.rack * sign < 26 * degree, model)
+      // Sustained input can now reach the configured lock during a U-turn.
+      assert.ok(slow.rack * sign > 12 * degree && slow.rack * sign <= slow.kit.lock, model)
       assert.ok(fast.rack * sign > 0 && slow.yaw * sign > 0)
       for (let i = 0; i < 24; i++) drive(track, slow, { ...idle, axis: -sign }, timeStep)
       assert.ok(slow.rack * sign < 0)

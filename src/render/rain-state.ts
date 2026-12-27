@@ -52,7 +52,9 @@ function separation(race: Race, driver: Car, rival: Car) {
     const { x, z, heading } = driver.street
     return (rival.street.x - x) * Math.sin(heading) - (rival.street.z - z) * Math.cos(heading)
   }
-  return wrap(rival.distance - driver.distance - driver.coast, race.circuit.length)
+  const direction = Math.cos(driver.yaw) < 0 ? -1 : 1
+  if (Math.cos(rival.yaw) * direction < 0.4) return -1
+  return wrap((rival.distance - driver.distance - driver.coast) * direction, race.circuit.length)
 }
 
 export function tyreSpray(race: Race, driver: Car, rival: Car) {
@@ -96,7 +98,7 @@ export function glassState(race: Race, car: Car, animate: boolean) {
   // Use actual distance, not speed times clock. Braking or resuming the
   // simulation must not teleport the rivulets to new positions on the pane.
   const travel = animate ? (car.street?.travel ?? car.distance + car.coast) * 0.0025 - clock * 0.027 : 0
-  const slip = animate ? clamp(car.yaw * 0.57 + car.lateral * 0.007, -0.31, 0.31) : 0
+  const slip = animate ? clamp(Math.sin(car.yaw) * 0.57 + car.lateral * 0.007, -0.31, 0.31) : 0
   return {
     ...wiper(race, car, animate),
     clock,

@@ -505,6 +505,14 @@ test('solo races support both key sets, five independent rivals, a scored finish
   await page.keyboard.up('ArrowUp')
   await page.clock.fastForward(250)
   await expect(page.locator('#panel-0 .gas')).toHaveClass(/down/)
+  // Brake for the opening bend in traffic. A full-speed contact with
+  // the pack can now spin the player's car all the way around.
+  for (let i = 0; i < 15; i++) await page.clock.fastForward(250)
+  await page.keyboard.up('w')
+  await page.keyboard.down('s')
+  for (let i = 0; i < 5; i++) await page.clock.fastForward(250)
+  await page.keyboard.up('s')
+  await page.keyboard.down('w')
   for (let i = 0; i < 320; i++) {
     await page.clock.fastForward(250)
     if (i % 20 === 19 && (await page.locator('body').getAttribute('data-status')) === 'finished') break
@@ -1163,7 +1171,7 @@ test.describe('touchscreen', () => {
           }
           // In portrait the running order spans the blank space on both sides of the map.
           const selector =
-            '.camera-switch,.setup-tag,.player[data-view="cockpit"] .mirror-space,.player .key,.joystick,#city-go,#start,.speedo,#setup,.lap-box,.clock,nav button,.brand,.modes,.car-pick,#ai-settings,#order > div,.position,.turn,.feedback,#map'
+            '.camera-switch,.rear-view,.setup-tag,.player[data-view="cockpit"] .mirror-space,.player .key,.joystick,#city-go,#start,.speedo,#setup,.lap-box,.clock,nav button,.brand,.modes,.car-pick,#ai-settings,#order > div,.position,.turn,.feedback,#map'
           const nodes = [...document.querySelectorAll(selector)].filter(
             (node) => node.getClientRects().length,
           )
@@ -1201,7 +1209,10 @@ test.describe('touchscreen', () => {
     })
   }
 
-  test('two drivers can use four simultaneous touch points', async ({ page, browserName }) => {
+  test('two drivers can steer, use pedals and look back with six simultaneous touch points', async ({
+    page,
+    browserName,
+  }) => {
     test.skip(browserName !== 'chromium', 'Multiple contact input uses Chromium touch events')
     await page.setViewportSize({ width: 844, height: 390 })
     await load(page)
@@ -1212,9 +1223,12 @@ test.describe('touchscreen', () => {
       await point(page, '.p1 .gas', 2),
       await point(page, '.p2 .joystick', 3, 0.15),
       await point(page, '.p2 .gas', 4),
+      await point(page, '#rear-0', 5),
+      await point(page, '#rear-1', 6),
     ]
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
     await expect(page.locator('.joystick.down,.gas.down')).toHaveCount(4)
+    await expect(page.locator('.player[data-rear]')).toHaveCount(2)
     await expect(page.locator('.p1 .right.down,.p2 .left.down')).toHaveCount(2)
     await status(page, 'racing')
     await expect.poll(() => speed(page, 1)).toBeGreaterThan(15)
@@ -1223,7 +1237,8 @@ test.describe('touchscreen', () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints })
     await expect(page.locator('.p1 .key.brake.down,.p2 .gas.down,.joystick.down')).toHaveCount(4)
     await expect(page.locator('.p1 .gas.down,.p2 .key.brake.down')).toHaveCount(0)
+    await expect(page.locator('.player[data-rear]')).toHaveCount(2)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
-    await expect(page.locator('.keys .down')).toHaveCount(0)
+    await expect(page.locator('.keys .down, .player[data-rear], .rear-view.down')).toHaveCount(0)
   })
 })

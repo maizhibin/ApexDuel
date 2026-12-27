@@ -103,7 +103,7 @@ export function roadMix(car: Car, view: CameraMode, sky: Conditions, time: numbe
   const hardBrake = car.braking ? unit(-car.pedal) ** 2 : 0
   // Even a clean, loaded corner has slip angle. Reserve sustained, loud
   // squeal for a car that is also sliding laterally or rotating off line.
-  const slide = unit((Math.abs(car.slip) - 2.8) / 5 + (Math.abs(car.yaw) - 0.08) * 3)
+  const slide = unit((Math.abs(car.slip) - 2.8) / 5 + (Math.abs(Math.sin(car.yaw)) - 0.08) * 3)
   const slip = unit(
     car.skid * (0.28 + 0.72 * slide) +
       0.28 * car.tc +

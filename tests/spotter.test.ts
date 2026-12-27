@@ -1,11 +1,45 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { circuitFor } from '../src/game/circuit.ts'
+import { circuitFor, circuits } from '../src/game/circuit.ts'
 import { makeRace } from '../src/game/race.ts'
 import { blindSpots } from '../src/game/spotter.ts'
 import { defaults } from '../src/game/vehicles.ts'
 
 const clear = { left: 0, right: 0 }
+
+test('after a U-turn the blind flank, closing speed and visible front follow the driver', () => {
+  const { race, ego, other, scan } = duel()
+  ego.yaw = 3 * Math.PI
+  other.yaw = -Math.PI
+  other.speed += 9
+  other.distance = ego.distance + 11
+  assert.deepEqual(scan(race, ego), { left: 1, right: 0 })
+  other.distance = ego.distance + 2
+  other.yaw = 0
+  assert.deepEqual(scan(race, ego), { left: 2, right: 0 })
+  assert.deepEqual(blindSpots()(race, other), { left: 2, right: 0 })
+  other.distance = ego.distance - 11
+  assert.deepEqual(scan(race, ego), clear)
+  ego.yaw = Math.PI / 2
+  other.distance = ego.distance + 3
+  other.offset = ego.offset
+  assert.deepEqual(scan(race, ego), { left: 2, right: 0 })
+})
+
+test('city tours drop a finished driver even while both cars are beside each other', () => {
+  const city = circuits.find((c) => c.series === 'city')
+  assert.ok(city)
+  const race = makeRace(city, 1, { ...defaults, mode: 'duel', city: { tour: true, traffic: 'off' } })
+  race.phase = 'racing'
+  const [ego, other] = race.cars
+  assert.ok(ego.street && other.street)
+  ego.street.heading = 0
+  Object.assign(other.street, { x: ego.street.x + 3, z: ego.street.z, heading: Math.PI })
+  const scan = blindSpots()
+  assert.deepEqual(scan(race, ego), { left: 0, right: 2 })
+  other.finish = 9
+  assert.deepEqual(scan(race, ego), clear)
+})
 
 function duel(reverse = false) {
   const race = makeRace(circuitFor(2, reverse), 3, defaults)

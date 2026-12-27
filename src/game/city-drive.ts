@@ -61,6 +61,7 @@ export function returnToRing(race: Race, car: Car, origin = car.distance) {
       car.yaw =
       car.yawRate =
       car.steer =
+      car.turnTime =
       car.slip =
       car.rack =
       car.guidedRack =
@@ -101,7 +102,7 @@ export function driverPose(circuit: Circuit, car: Car, along = 0, right = 0) {
 // Route arrows and bend prompts make sense only while following the loop.
 export function followsRoute(circuit: Circuit, car: Car) {
   const p = car.street
-  if (!p) return true
+  if (!p) return Math.cos(car.yaw) > 0.4
   if (p.road || p.lookout) return false
   const road = circuit.at(car.distance)
   return Math.sin(p.heading) * road.tx - Math.cos(p.heading) * road.tz > 0.4

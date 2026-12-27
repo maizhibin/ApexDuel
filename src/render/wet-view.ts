@@ -105,11 +105,14 @@ function wheelMist(scene: THREE.Scene) {
       if (!amount || count >= maxRivals) continue
       const rear = other.spec.rear
       const length = clamp(other.speed * 0.22, 3, 12)
+      const direction = Math.cos(other.yaw) < 0 ? -1 : 1
       const lateral = -Math.sin(other.yaw) * rear
-      const from = driverPose(race.circuit, other, -rear - 0.31, lateral)
-      const to = driverPose(race.circuit, other, -rear - 0.31 - length, lateral)
+      const along = (-rear - 0.31) * direction
+      const from = driverPose(race.circuit, other, along, lateral)
+      const to = driverPose(race.circuit, other, along - direction * length, lateral)
       root.value[count].set(from.x, from.height, from.z, other.spec.width * 0.5 - 0.16)
-      tangent.value[count].set(-from.tx * length, -from.grade * length, -from.tz * length, amount)
+      const reach = -direction * length
+      tangent.value[count].set(from.tx * reach, from.grade * reach, from.tz * reach, amount)
       tail.value[count].set(to.x, to.height, to.z, other.braking ? 1 : 0.14)
       count++
     }

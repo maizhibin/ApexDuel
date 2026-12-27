@@ -8,6 +8,7 @@ const shapes = {
   swap: '<path d="M3 7h17l-4-4m5 14H4l4 4"/>',
   windshield: '<path d="M2 18 5 6q7-2 14 0l3 12q-10-2-20 0Z"/><path d="m9 17 7-5M6 12l2-2m1 2 3-3"/>',
   bumper: '<path d="M2 14v-4l2-3h16l2 3v4l-2 1H4zM3 10h4l1 2H4m17-2h-4l-1 2h4M2 19h20"/>',
+  rear: '<path d="M12 2v4M4 6h16q2 0 2 2l-1 6q0 2-2 2H5q-2 0-2-2L2 8q0-2 2-2ZM7 10h10m-8 6-2 5m8-5 2 5"/>',
   paint:
     '<path d="M3 12a9 9 0 1 1 18 0c0 6-9 0-9 5 0 1 2 4-1 4a9 9 0 0 1-8-9Z"/><circle cx="8" cy="9" r="1"/><circle cx="13" cy="7" r="1"/><circle cx="17" cy="10" r="1"/><circle cx="7" cy="14" r="1"/>',
   share: '<path d="M12 15V2m-4 4 4-4 4 4M7 9H4v13h16V9h-3"/>',

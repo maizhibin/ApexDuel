@@ -71,6 +71,8 @@ The preset colors are Flame Red, Aurora Blue, Pearl White, Lime Green, Lava Oran
 
 During a race, tap the camera button or press C for P1 and M for P2 to cycle through chase, cockpit, windshield and front bumper views. Hold Shift while pressing the key to cycle backward. Chase view shows the tail and rear wing. Windshield view lets you see the design on the nose and your line through the next corner.
 
+Move the right stick to look sideways, up or down. Release it to center the view. To check the gap behind you, hold the right stick button (R3), V for P1, N for P2 or the **Rear** button on a touchscreen. Releasing it restores your view. Each player controls their own camera in split-screen races.
+
 ## Tires and tuning
 
 Automatic tire selection uses the weather at the start. You get Racing Slicks in clear weather, Sport Treads for showers, Full Wets in rain and Snow Tires in snow. You can also choose a tire manually. Rotate the preview to inspect the tread and lights. Drag the steering angle slider to see the front wheels at full lock.
@@ -100,14 +102,15 @@ The next test uses the same BMW M4 and the same straight-line method with full b
 - Cornering shifts load onto the outside tires. Their extra grip cannot fully offset the loss on the inside. As lateral acceleration rises, less grip remains for braking or accelerating. Lifting off gives you engine braking. Squeeze LT gently to add braking force smoothly.
 - Controller steering adjusts to speed. Small stick movements give finer control at high speed, and the steering centers faster when you countersteer or release the stick. The garage steering angle still sets the low-speed limit. Sensitivity in [Controls](gamepad.webp) changes how the stick responds.
 - Line up behind a rival on a straight. When **Drafting** appears, drag decreases. As you close in, leave enough space to pull out and keep accelerating with the speed you gained.
-- Tires lose grip on grass. The penalty grows as more wheels run wide. Steering assistance helps the car straighten when you release the controls. Scraping a barrier costs speed, and an off-center impact can rotate the car.
+- To make a U-turn, start at one edge of a wide straight. Slow to about 15 km/h, use light throttle and hold full steering lock toward the other side. You can point the car in any direction at low speed. Small steering corrections still get assistance at speed. After turning around, you can drive against the race direction in a forward gear. Crossing the line the wrong way earns no lap.
+- Tires lose grip on grass. The penalty grows as more wheels run wide. Scraping a barrier costs speed, and an off-center impact can spin the car.
 - AI drivers plan speeds and braking points from track curvature and choose their line based on the space around cars ahead and alongside. Difficulty changes launch reaction, acceleration, braking points and corner speed. Players and AI share the same tire, aerodynamic, surface and collision models.
 
 ## Vehicle references
 
 The project uses Three.js to model the bodies, rear wings, wheels, lights, cockpits and liveries. The 12 GT3 cars below take their shapes from real cars. The APEX lineup consists of original designs. Interiors are tailored to the game's field of view and screen sizes. The instruments and engine audio use the same simulated rpm.
 
-Vehicle mass, power, rev limits, shift thresholds, tires and aerodynamics are tuned for in-game comparisons. The simulation retains keyboard steering assistance, limits on how far the car can yaw and a simplified tire model for the front and rear axles.
+Vehicle mass, power, rev limits, shift thresholds, tires and aerodynamics are tuned for in-game comparisons. The simulation uses a simplified tire model for the front and rear axles.
 
 | Manufacturer source | Modeling and sound references |
 | --- | --- |

@@ -710,13 +710,12 @@ dialog[data-mode="inputs"] .close {
     gap: 10px;
   }
   .input-note {
-    min-height: 36px;
     margin: 7px 0;
   }
   #input-config footer {
     gap: 8px;
-    margin-top: 13px;
-    padding-top: 12px;
+    margin-top: 9px;
+    padding-top: 9px;
   }
   :where(#input-config) footer small {
     white-space: normal;
@@ -788,14 +787,14 @@ dialog[data-mode="inputs"] .close {
     gap: 0;
   }
   .device-picture svg {
-    max-height: clamp(68px, calc(100dvh - 296px), 132px);
+    max-height: clamp(48px, calc(100dvh - 322px), 132px);
   }
   .steer-track {
     margin-top: 0;
     width: 56%;
   }
   .pressure div {
-    height: clamp(42px, calc(100dvh - 319px), 100px);
+    height: clamp(22px, calc(100dvh - 345px), 100px);
   }
   .button-guide {
     padding: 6px 0;
@@ -864,6 +863,11 @@ dialog[data-mode="inputs"] .close {
     column-gap: 7px;
   }
 }
+@media (max-width: 545px) and (orientation: landscape) {
+  .button-guide {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 [data-pad-nav] :is(button, select, input:not([type="radio"])):focus,
 [data-pad-nav] label:has(input[type="radio"]:focus) {
   outline: 2px solid white;
@@ -908,12 +912,14 @@ dialog[data-mode="inputs"] .close {
   .input-note {
     margin: 3px 0;
     font-size: 11px;
+    line-height: 1.35;
   }
   .device-name {
     height: 28px;
   }
   .button-guide {
-    padding: 4px 0;
+    padding: 2px 0;
+    row-gap: 2px;
   }
   .pad-live {
     padding: 2px 4px;
@@ -994,7 +1000,7 @@ body:is([data-status="countdown"], [data-status="racing"])
 .pedal-meter.tc b:last-child {
   color: var(--yellow);
 }
-@media (max-height: 670px) and (max-width: 495px) {
+@media (orientation: portrait) and (max-height: 670px) and (max-width: 495px) {
   dialog[data-mode="inputs"] {
     padding-block: 12px;
   }
@@ -1029,8 +1035,134 @@ body:is([data-status="countdown"], [data-status="racing"])
   .adjustments {
     row-gap: 1px;
   }
-  #input-config footer {
-    margin-top: 9px;
-    padding-top: 9px;
+}
+
+.drive-settings {
+  display: grid;
+  grid-template-columns: 1.16fr 1fr;
+  align-items: center;
+  gap: 25px;
+  margin: 24px 0 15px;
+  padding: 14px 17px;
+  background: linear-gradient(104deg, #252f42, #171f30);
+  border: 1px solid #ffffff1c;
+  border-radius: 10px;
+}
+.drive-mode {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px 16px;
+}
+.drive-mode [role="group"] {
+  display: flex;
+  gap: 3px;
+  background: #0c1220;
+  border-radius: 6px;
+  padding: 3px;
+}
+.drive-mode [data-driving] {
+  flex: 1;
+  padding-inline: 7px;
+  height: 33px;
+  font-weight: 650;
+  border-radius: 4px;
+  color: #bcc9dd;
+}
+.drive-mode [data-driving]:hover {
+  color: white;
+}
+.drive-mode [data-driving][aria-pressed="true"] {
+  color: #121723;
+  background: var(--yellow);
+}
+.drive-settings small {
+  font-size: 12px;
+  line-height: 1.35;
+  color: #bdc9db;
+  grid-column: 1 / -1;
+}
+#input-config .camera-level label {
+  font-weight: 650;
+  color: white;
+}
+#stability-hint {
+  display: flex;
+  justify-content: space-between;
+}
+.drive-settings + .source-toggle {
+  margin-top: 0;
+}
+@media (max-width: 755px), (max-height: 760px) {
+  .drive-settings {
+    margin: 14px 0 10px;
+    padding: 8px 11px;
+    gap: 16px;
+  }
+  .drive-mode {
+    gap: 5px 9px;
+    font-size: 13px;
+  }
+  .drive-mode [data-driving] {
+    font-size: 12px;
+    padding-inline: 4px;
+    height: 30px;
+  }
+  .drive-settings small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 590px) {
+  .drive-settings {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-block: 12px 7px;
+  }
+}
+#input-config #adjust-stability {
+  height: 30px;
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .drive-settings {
+    grid-template-columns: 1.16fr 1fr;
+    gap: 12px;
+    margin-block: 11px 6px;
+    padding-block: 4px;
+  }
+  .drive-mode {
+    grid-template-columns: max-content 1fr;
+  }
+  dialog[data-mode="inputs"]:has(#inputs-done) .close,
+  #input-config footer:has(#inputs-done) small {
+    display: none;
+  }
+  .seat-toggle {
+    right: 115px;
+  }
+  #input-config footer:has(#inputs-done) {
+    display: contents;
+  }
+  #input-config footer #inputs-done {
+    position: absolute;
+    right: 14px;
+    top: 5px;
+    min-width: 90px;
+    padding-inline: 10px;
+  }
+}
+@media (orientation: landscape) and (max-height: 369px) {
+  .drive-settings {
+    margin-block: 10px 5px;
+    padding: 3px 8px;
+  }
+  .drive-mode {
+    font-size: 12px;
+    gap: 2px 6px;
+  }
+  .drive-mode [data-driving] {
+    height: 26px;
+  }
+  #input-config #adjust-stability {
+    height: 23px;
   }
 }

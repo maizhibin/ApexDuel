@@ -317,6 +317,10 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number, a
   const response = clamp(0.3 + (0.7 * s.grip) / vehicles[car.model].grip, 0.68, 1)
   const requested = car.steer * maxTurnRate(v) * steering * response
   let demand = requested * dir
+  let authority = ai || axis !== 0 ? 1 : 0
+  // A short release window prevents an untouched wheel from driving a lap.
+  if (ai || street || !input.headingAssist || v <= 1) car.assistTime = 0
+  else car.assistTime = axis !== 0 ? 1.8 : Math.max(0, car.assistTime - dt)
   if (ai && !street) {
     const sideAngle = Math.atan2(car.slip * dir, Math.max(7, speed))
     const error = rejoinHeading(car) + clamp(sideAngle, -0.24, 0.24) * 0.82
@@ -325,12 +329,27 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number, a
       clamp((Math.abs(car.offset) - (width + 0.15)) * 0.36, 0, 0.63) *
       (1 - Math.abs(car.steer))
     demand = roadTurn * 0.62 + (requested + assist) * dir - error * 4.5
+  } else if (car.assistTime > 0 && axis === 0) {
+    // Align to either direction of the local road, never to a lane position.
+    // Fade out across the road so a U-turn can pass 90° without a tug.
+    const error = car.yaw - Math.round(car.yaw / Math.PI) * Math.PI
+    const slip = Math.atan2(car.slip, Math.max(7, v))
+    authority =
+      clamp((v - 1) / 6, 0, 1) *
+      clamp((1.45 - Math.abs(error)) / 0.55, 0, 1) *
+      Math.min(1, car.assistTime / 0.4)
+    // With little grip the velocity vector trails the nose. Chasing the
+    // full slip angle at speed would throw the driver past the new heading.
+    const gripRate = normal / v
+    const limit = Math.min(1.1, gripRate * 0.86)
+    const correction = error + clamp(gripRate - 0.2, 0, 0.82) * clamp(slip, -0.24, 0.24)
+    demand = clamp(roadTurn - 2.5 * correction, -limit, limit)
   }
   const rate = clamp(demand, -1.55 * steering, 1.55 * steering)
-  // A release centres the steering rack, never the chassis. Allow the
-  // tyres to settle any residual yaw instead of commanding opposite lock.
+  // All corrections reach the road through the steering rack and tyres.
+  // Simulation mode simply centres the wheels on release.
   const targetAngle =
-    !ai && axis === 0 ? 0 : dir * ((rate * wheelbase) / Math.max(speed, 6) + 0.14 * (rate - car.yawRate))
+    authority * dir * ((rate * wheelbase) / Math.max(speed, 6) + 0.14 * (rate - car.yawRate))
   const turnLock = Math.min(lock, 0.42 + (lock - 0.42) * clamp((23 - speed) / 13, 0, 1))
   const guided = clamp(targetAngle, -turnLock, turnLock)
   roadWheels(car, axis, requested, guided, ai, turnLock, dt)

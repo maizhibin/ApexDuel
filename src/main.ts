@@ -178,8 +178,6 @@ async function run() {
   }
   // Warm the race lettering without holding the track picker on a slow font request.
   const lettering = document.fonts.load('italic 900 24px Barlow').catch(() => undefined)
-  const view = makeView(canvas, [el('mirror-0'), el('mirror-1')])
-  const replay = replayPlayer(view, () => view.draw(race, views, guide))
   let recording: Recording | undefined
   const driving = () => screen === 'grid' && !modal && race.phase !== 'finished'
   const inputs = controls(
@@ -188,6 +186,8 @@ async function run() {
     (id) => race.phase === 'racing' && !!race.cars[id]?.kit.manual && race.cars[id].finish === null,
   )
   const { keys } = inputs
+  const view = makeView(canvas, [el('mirror-0'), el('mirror-1')], inputs.prefs)
+  const replay = replayPlayer(view, () => view.draw(race, views, guide))
   const navigate = padNavigation(dialog, el('start'))
   const main = el('race-view')
   const home = el<HTMLButtonElement>('selection-home')
@@ -359,7 +359,7 @@ async function run() {
     }
     updatePanel =
       name === 'inputs'
-        ? inputPanel(el('input-config'), inputs, pads, race.humans === 1, driver)
+        ? inputPanel(el('input-config'), inputs, pads, race.humans === 1, driver, race.tour)
         : undefined
     if (name === 'pause') syncTools()
     if (name === 'setup') {
@@ -382,6 +382,12 @@ async function run() {
       el('film').focus({ preventScroll: true })
       return
     }
+    // WebKit can scroll the focused action back into view after a tap.
+    // Keep the driving controls visible when the device panel is taller than the screen.
+    const primary =
+      name === 'inputs' && dialog.scrollHeight > dialog.clientHeight
+        ? '[data-driving][aria-pressed="true"]'
+        : '.action'
     dialog
       .querySelector<HTMLElement>(
         name === 'garage' && tab !== 'models'
@@ -392,7 +398,7 @@ async function run() {
               ? 'form input:checked'
               : name === 'atlas'
                 ? '[data-driver]'
-                : '.action',
+                : primary,
       )
       ?.focus({ preventScroll: true })
     dialog.scrollTop = 0

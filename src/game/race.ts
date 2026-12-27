@@ -33,6 +33,7 @@ export type Controls = {
   lookX?: number
   lookY?: number
   rear?: boolean
+  headingAssist?: boolean
 }
 export type Player = 0 | 1
 export const idleControls = (): Controls => ({ gas: false, brake: false, left: false, right: false })
@@ -60,6 +61,7 @@ function driver(id: number, model: Model, rules: Rules, sky: Conditions, human: 
     speed: 0,
     yaw: 0,
     steer: 0,
+    assistTime: 0,
     spin: 0,
     rearSpin: 0,
     frontLock: 0,

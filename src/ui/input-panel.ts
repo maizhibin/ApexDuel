@@ -1,4 +1,10 @@
-import { type Adjustment, adjustments, type DeviceMode, steps } from '../game/gamepad.ts'
+import {
+  type Adjustment,
+  adjustments,
+  type DeviceMode,
+  type Preferences,
+  steps,
+} from '../game/gamepad.ts'
 import type { Player } from '../game/race.ts'
 import { pick, tr } from '../i18n.ts'
 import type { Inputs } from './controls.ts'
@@ -10,6 +16,30 @@ import { animatePad, padDrawing } from './pad-drawing.ts'
 const sources = { auto: tr('自动切换'), pad: tr('手柄'), keyboard: tr('键盘'), touch: tr('触控') }
 const modes = Object.keys(sources) as DeviceMode[]
 const options = Object.keys(adjustments) as Adjustment[]
+
+function drivingSettings({ driving, stability }: Preferences, tour: boolean) {
+  const description = tour
+    ? pick('自由巡游可驶入支路，赛道回正辅助暂时停用。', 'Steering assist is off in Free drive.')
+    : driving === 'arcade'
+      ? pick('松开方向，短暂辅助车头对齐赛道。', 'Briefly helps align the car on release.')
+      : pick('松开方向只回正前轮，出弯需自己修正。', 'Only the front wheels center on release.')
+  return `<section class="drive-settings">
+    <div class="drive-mode">
+      <strong id="drive-label">${pick('驾驶模式', 'Driving mode')}</strong>
+      <div role="group" aria-labelledby="drive-label" aria-describedby="drive-hint">
+        <button type="button" id="drive-arcade" data-driving="arcade" aria-pressed="${driving === 'arcade'}">${pick('娱乐', 'Arcade')}</button>
+        <button type="button" id="drive-simulation" data-driving="simulation" aria-pressed="${driving === 'simulation'}">${pick('拟真', 'Simulation')}</button>
+      </div>
+      <small id="drive-hint" role="status">${description}</small>
+    </div>
+    <div class="adjustment camera-level">
+      <label for="adjust-stability">${pick('镜头稳定度', 'Camera stability')}</label>
+      <output for="adjust-stability">${stability}%</output>
+      <input type="range" id="adjust-stability" data-adjust="stability" min="0" max="100" value="${stability}" aria-describedby="stability-hint">
+      <small id="stability-hint"><span>${pick('紧随车头', 'Follow car')}</span><span>${pick('减少晃动', 'Steadier view')}</span></small>
+    </div>
+  </section>`
+}
 
 function hint(mode: DeviceMode, id: Player, solo: boolean) {
   if (mode === 'auto') return tr('使用摇杆、踏板或方向键即可切换，另一位车手不受影响。')
@@ -30,12 +60,19 @@ function tips(mode: DeviceMode, id: Player) {
     </div>`
     : `<div class="manual-device">
       <div class="example-stick">${icon('wheel')}</div>
-      <div><strong>${tr('虚拟摇杆')}</strong><small>${tr('轻推微调，松手前轮回正')}</small><small>${tr('按住刹车，停车后倒车')}</small><small>${tr('按住后视按钮查看后方')}</small></div>
+      <div><strong>${tr('虚拟摇杆')}</strong><small>${tr('轻推微调，推到边缘打满方向')}</small><small>${tr('按住刹车，停车后倒车')}</small><small>${tr('按住后视按钮查看后方')}</small></div>
       <div class="example-pedals"><b>${tr('刹车')}</b><b>${tr('油门')}</b></div>
     </div>`
 }
 
-export function inputPanel(root: HTMLElement, inputs: Inputs, pads: Pads, solo: boolean, id: Player) {
+export function inputPanel(
+  root: HTMLElement,
+  inputs: Inputs,
+  pads: Pads,
+  solo: boolean,
+  id: Player,
+  tour: boolean,
+) {
   const get = (selector: string) => root.querySelector(selector) as HTMLElement
   let revision = -1
   let animate: ReturnType<typeof animatePad> | undefined
@@ -83,6 +120,7 @@ export function inputPanel(root: HTMLElement, inputs: Inputs, pads: Pads, solo: 
       .join('')
     const raw = pad && pad.raw.mapping !== 'standard'
     const header = `<div class="seat-toggle" role="group" aria-label="${tr('设置车手')}">${tabs}</div>
+      ${drivingSettings(pref, tour)}
       <div class="source-toggle" role="group" aria-label="${tr('输入方式')}">
       ${modes.map((m) => `<button type="button" id="source-${m}" data-source="${m}" aria-pressed="${m === mode}">${icon(m === 'auto' ? 'swap' : m)}${sources[m]}</button>`).join('')}
       </div>
@@ -116,6 +154,7 @@ export function inputPanel(root: HTMLElement, inputs: Inputs, pads: Pads, solo: 
       <footer><small>${adjusting ? tr('十字键选择　A 确认　B 返回') : tr('设置自动保存，仅影响当前车手')}</small>
         <button type="button" class="action" data-cmd="close" id="inputs-done">${icon('check')}<span>${tr('完成')}</span></button>
       </footer>`
+    if (!wizard) level(get('#adjust-stability') as HTMLInputElement)
     if (!wizard && adjusting) {
       const select = get('#pad-device') as HTMLSelectElement | null
       if (select) {
@@ -145,9 +184,12 @@ export function inputPanel(root: HTMLElement, inputs: Inputs, pads: Pads, solo: 
   root.addEventListener('click', async (e) => {
     const button = (e.target as Element).closest('button')
     if (!button) return
-    const { seat, source } = button.dataset
+    const { seat, source, driving } = button.dataset
     if (seat !== undefined) id = Number(seat) as Player
-    else if (source) pads.setMode(id, source as DeviceMode)
+    else if (driving === 'arcade' || driving === 'simulation') {
+      inputs.prefs[id].driving = driving
+      inputs.save(id)
+    } else if (source) pads.setMode(id, source as DeviceMode)
     else if (button.id === 'calibrate') pads.configure(id)
     else if (button.id === 'pad-cancel') pads.cancel()
     else if (button.id === 'pad-skip') return pads.wizard?.skip()
@@ -174,7 +216,7 @@ export function inputPanel(root: HTMLElement, inputs: Inputs, pads: Pads, solo: 
   root.addEventListener('input', (e) => {
     const slider = e.target
     if (!(slider instanceof HTMLInputElement)) return
-    const key = slider.dataset.adjust as Adjustment
+    const key = slider.dataset.adjust as Adjustment | 'stability'
     inputs.prefs[id][key] = slider.valueAsNumber
     inputs.save(id)
     level(slider)

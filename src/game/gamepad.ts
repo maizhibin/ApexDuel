@@ -1,9 +1,11 @@
 import { pick, tr } from '../i18n.ts'
+import { defaultStability } from './camera.ts'
 import { clamp } from './circuit.ts'
 import type { Controls } from './race.ts'
 
 export type Source = 'keyboard' | 'touch' | 'pad'
 export type DeviceMode = Source | 'auto'
+export type DrivingMode = 'arcade' | 'simulation'
 export const adjustments = {
   dead: { label: tr('摇杆死区'), min: 0, max: 30, initial: 8 },
   feel: { label: tr('转向灵敏度'), min: 0, max: 100, initial: 55 },
@@ -11,7 +13,11 @@ export const adjustments = {
   vibration: { label: tr('振动强度'), min: 0, max: 100, initial: 65 },
 }
 export type Adjustment = keyof typeof adjustments
-export const settingsFor = (data?: Partial<Record<Adjustment, number> & { mode: DeviceMode }>) => {
+export type Preferences = Record<Adjustment | 'stability', number> & {
+  mode: DeviceMode
+  driving: DrivingMode
+}
+export const settingsFor = (data?: Partial<Preferences>, reducedMotion = false): Preferences => {
   const bounded = (key: Adjustment) => {
     const { min, max, initial } = adjustments[key]
     const value = data?.[key]
@@ -20,15 +26,22 @@ export const settingsFor = (data?: Partial<Record<Adjustment, number> & { mode: 
       : initial
   }
   const mode = data?.mode
+  const stability = data?.stability
   return {
-    mode: mode === 'keyboard' || mode === 'touch' || mode === 'pad' ? mode : ('auto' as DeviceMode),
+    mode: mode === 'keyboard' || mode === 'touch' || mode === 'pad' ? mode : 'auto',
+    driving: data?.driving === 'simulation' ? 'simulation' : 'arcade',
+    stability:
+      typeof stability === 'number' && Number.isFinite(stability)
+        ? clamp(Math.round(stability), 0, 100)
+        : reducedMotion
+          ? 100
+          : defaultStability,
     dead: bounded('dead'),
     feel: bounded('feel'),
     trigger: bounded('trigger'),
     vibration: bounded('vibration'),
   }
 }
-export type Preferences = ReturnType<typeof settingsFor>
 export type Hardware = Pick<Gamepad, 'axes' | 'buttons'>
 type Axis = { axis: number; center: number; sign: number }
 type Pedal = Axis | { button: number }

@@ -176,8 +176,9 @@ async function run() {
       }
     }
   }
-  await document.fonts.load('italic 900 24px Barlow')
-  const view = await makeView(canvas, race.circuit, [el('mirror-0'), el('mirror-1')])
+  // Warm the race lettering without holding the track picker on a slow font request.
+  const lettering = document.fonts.load('italic 900 24px Barlow').catch(() => undefined)
+  const view = makeView(canvas, [el('mirror-0'), el('mirror-1')])
   const replay = replayPlayer(view, () => view.draw(race, views, guide))
   let recording: Recording | undefined
   const driving = () => screen === 'grid' && !modal && race.phase !== 'finished'
@@ -918,7 +919,7 @@ async function run() {
         screen === 'grid' &&
         !modal &&
         race.phase === 'grid' &&
-        view.glance(keys, (now - lastGridFrame) / 1000)
+        (view.glance(keys, (now - lastGridFrame) / 1000) || view.needsRefresh())
       )
         render()
       lastGridFrame = now
@@ -928,13 +929,15 @@ async function run() {
     requestAnimationFrame(menuFrame)
   }
   requestAnimationFrame(menuFrame)
-  // Prime the separate studio in the background only when waiting on the
-  // starting grid. Racing and the standalone build don't depend on priming.
-  window.requestIdleCallback?.(() => {
-    if (studio || modal || race.phase !== 'grid' || document.hidden) return
-    studio = makeStudio()
-    const car = race.cars[0]
-    void studio.warm(view.preview(0, car.model, car.kit.tyre, car))
+  // The cached livery bakes lettering into a canvas. Wait for its font when
+  // warming in the background, never when the user actively chooses a car.
+  void lettering.then(() => {
+    window.requestIdleCallback?.(() => {
+      if (studio || modal || race.phase !== 'grid' || document.hidden) return
+      studio = makeStudio()
+      const car = race.cars[0]
+      void studio.warm(view.preview(0, car.model, car.kit.tyre, car))
+    })
   })
   function loop(now: number) {
     if (modal || race.phase === 'grid') return

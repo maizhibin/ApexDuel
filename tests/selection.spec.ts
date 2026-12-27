@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page, type Route, test } from '@playwright/test'
 import { circuits } from '../src/game/circuit.ts'
 import { garage } from '../src/game/vehicles.ts'
 
@@ -14,6 +14,42 @@ const pick = (page: Page, name: string, value: string) =>
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }))
+})
+
+test('slow scenery does not block track selection, the garage or a race start', async ({ page }) => {
+  test.slow()
+  await page.setViewportSize({ width: 844, height: 390 })
+  const held: Route[] = []
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => {
+    if (/WebGL.*(?:INVALID_|OUT_OF_MEMORY)/i.test(message.text())) errors.push(message.text())
+  })
+  await page.route(/barlow-latin-900-italic-.*\.woff2?$/, (route) => route.abort())
+  await page.route(/\/art\/(trees|summits)\.webp$/, (route) => {
+    held.push(route)
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect.poll(() => held.length).toBe(2)
+  await screen(page, 'tracks')
+  await page.click('[data-reverse=true]')
+  await page.click('#track-next')
+  await screen(page, 'cars')
+  await expect(page.locator('#turntable canvas')).toBeVisible()
+  await expect(page.locator('#chosen-course')).toContainText('反向')
+  await page.click('#car-start')
+  await screen(page, 'grid')
+  await expect(page.locator('body')).toHaveAttribute('data-status', /^(countdown|racing)$/)
+  // One request completes after the first frame. The other never succeeds.
+  await Promise.all(
+    held.map((route) =>
+      route.request().url().endsWith('trees.webp') ? route.abort() : route.continue(),
+    ),
+  )
+  await page.waitForLoadState()
+  await expect(page.locator('body')).toHaveAttribute('data-status', 'racing', { timeout: 60000 })
+  await expect(page.locator('#loading')).toBeHidden()
+  expect(errors).toEqual([])
 })
 
 test('first visit opens two full pages, then starts the chosen split-screen race directly', async ({

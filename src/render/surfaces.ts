@@ -189,6 +189,57 @@ export function surfaceMaterials(polar = false, city = false) {
 }
 export type Surfaces = ReturnType<typeof surfaceMaterials>
 
+// Tiny stand-ins let the menus and even the first lap run independently of
+// the two large scenery downloads. Keep the tree atlas UVs used by the tracks.
+export function sceneryTextures(changed: () => void) {
+  const sky = paintTexture(1, 32, (ctx) => {
+    const gradient = ctx.createLinearGradient(0, 0, 0, 32)
+    gradient.addColorStop(0, '#4184bd')
+    gradient.addColorStop(0.84, '#cfdfeb')
+    gradient.addColorStop(1, '#709182')
+    ctx.fillStyle = gradient
+    ctx.fillRect(0, 0, 1, 32)
+  })
+  sky.anisotropy = 1
+  const trees = paintTexture(192, 96, (ctx) => {
+    const random = seeded(37)
+    for (const [x, radius] of [
+      [23, 20],
+      [68, 20],
+      [123, 30],
+      [173, 15],
+    ]) {
+      ctx.fillStyle = '#504538'
+      ctx.fillRect(x - 2, 50, 4, 46)
+      for (let i = 0; i < 48; i++) {
+        const y = 78 - i * 1.4
+        const spread = radius * Math.sin((i / 48) * Math.PI) * 0.6
+        ctx.fillStyle = i < 24 ? '#254734' : '#40633b'
+        ctx.beginPath()
+        ctx.arc(x + (random() * 2 - 1) * spread, y, radius * 0.4, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+  })
+  function load(map: THREE.Texture, path: string) {
+    const image = new Image()
+    image.decoding = 'async'
+    image.fetchPriority = 'low'
+    image.onload = () => {
+      // A race may already have uploaded the smaller texture. Allocate fresh
+      // GPU storage for the new size while keeping all material references.
+      map.dispose()
+      map.image = image
+      map.needsUpdate = true
+      changed()
+    }
+    image.src = path
+  }
+  load(sky, './art/summits.webp')
+  load(trees, './art/trees.webp')
+  return { sky, trees }
+}
+
 export function makeSky(panorama: THREE.Texture) {
   panorama.wrapS = THREE.MirroredRepeatWrapping
   panorama.colorSpace = THREE.SRGBColorSpace

@@ -26,7 +26,7 @@ function bench(b: Batch, p: Sample) {
 // Small islands of pads, with open water for the rowing boats. Crossed clumps
 // and tilted leaves at different depths move past one another during a drive.
 function lotuses(root: Group, c: Circuit, mat: Avenue) {
-  const beds = sectors(root, mat.lotus, 112, 260)
+  const beds = sectors(root, mat.lotus, 112, mat.compact ? 149 : 260)
   const rng = seeded(1970)
   for (const [from, to] of [
     [-222, -157],
@@ -78,7 +78,7 @@ function lotuses(root: Group, c: Circuit, mat: Avenue) {
 }
 
 export function promenade(root: Group, c: Circuit, mat: Avenue) {
-  const parts = sectors(root, mat.iron, 88, 208)
+  const parts = sectors(root, mat.iron, 88, mat.compact ? 143 : 208)
   const rand = seeded(465)
   const net = streetNetwork()
   walkDetails(c, parts.at)
@@ -200,7 +200,15 @@ export function promenade(root: Group, c: Circuit, mat: Avenue) {
     for (const y of [1.13, 1.7]) b.beam(post(y, 0), end(-12.17, y), 0.048, '#29312d')
     for (let i = 0; i < 12; i++) {
       const d = (i * step) / 12
-      b.beam(post(0.57, d), post(1.83, d), 0.027, '#272d29')
+      if (mat.compact)
+        b.quad(
+          post(0.57, d - 0.016),
+          post(0.57, d + 0.016),
+          post(1.83, d + 0.016),
+          post(1.83, d - 0.016),
+          '#272d29',
+        )
+      else b.beam(post(0.57, d), post(1.83, d), 0.027, '#272d29')
     }
     if (s % 5 === 0) {
       b.beam(post(0.19, 0), post(1.94, 0), 0.39, '#a5a08e')

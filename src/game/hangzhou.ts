@@ -30,6 +30,14 @@ export function hangzhouGeo(x: number, z: number, reversed = false) {
   return { lon: lon0 + ((b * x - a * z) * sign) / east, lat: lat0 + ((-a * x - b * z) * sign) / north }
 }
 
+// Approximate street-side entrances in the same forward coordinate system
+// as the mapped building outlines. Both the model and the map use them.
+export const lakeEntrances = {
+  expo: { x: -11.43, z: -34.13 },
+  guo: hangzhouPoint(120.12743064, 30.24550922),
+  qian: hangzhouPoint(120.1542045, 30.24531006),
+}
+
 export function hangzhouDistance(s: number, reversed = false) {
   return wrap(reversed ? -s : s, hangzhouLength)
 }

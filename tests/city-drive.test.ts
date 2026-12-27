@@ -108,7 +108,7 @@ test('crossing the seam and turning around in free drive never ends the session 
   assert.equal(car.finish, null)
 })
 
-test('six scenic departures preserve both trip meters, skip traffic and never change the other driver', () => {
+test('nine scenic departures preserve both trip meters, skip traffic and never change the other driver', () => {
   for (const reversed of [false, true]) {
     const course = circuitFor(city.index, reversed)
     const r = makeRace(course, 1, {
@@ -124,7 +124,7 @@ test('six scenic departures preserve both trip meters, skip traffic and never ch
     a.street.travel = 423
     b.street.travel = 129
     const before = driverPose(course, a)
-    for (const [i, d] of [610, 2540, 5280, 5850, 8900, 10890].entries()) {
+    for (const [i, d] of [610, 2540, 5280, 5850, 8900, 10917, 24, 4103, 9606].entries()) {
       assert.ok(jumpToStop(r, 1, i))
       assert.deepEqual(driverPose(course, a), before)
       assert.equal(a.street.travel, 423)
@@ -133,7 +133,7 @@ test('six scenic departures preserve both trip meters, skip traffic and never ch
       assert.ok(b.street.edge < 0)
       assert.equal(!!b.street.lookout, ![1, 4].includes(i))
     }
-    assert.equal(jumpToStop(r, 1, 6), false)
+    assert.equal(jumpToStop(r, 1, 9), false)
     assert.equal(jumpToStop(r, 2, 0), false)
     for (let n = 0; n < 6; n++) stepRace(r, [idle[0], { ...idle[1], gas: true }])
     assert.equal(b.street.lookout, undefined)

@@ -8,6 +8,7 @@ import {
   hangzhouPlaces,
   hangzhouRoadAt,
   hangzhouWater,
+  lakeEntrances,
 } from '../game/hangzhou.ts'
 import type { Car, Race } from '../game/race.ts'
 import { type Rules, teams } from '../game/vehicles.ts'
@@ -154,12 +155,15 @@ export function cityCard(c: Circuit, selected: Circuit) {
 // Forward metre marks are intentionally independent of the chosen direction.
 // These are road viewpoints, never the actual footprints of heritage sites.
 const stops = [
-  { s: 610, label: pick('断桥残雪', 'Broken Bridge'), site: '断桥残雪', height: 4 },
+  { s: 610, label: pick('断桥残雪', 'Broken Bridge'), site: '断桥残雪', height: 11 },
   { s: 2540, label: pick('延安路', 'Yan’an Road'), site: '', height: 0 },
-  { s: 5280, label: pick('长桥公园', 'Long Bridge Park'), site: '夕影亭', height: 3 },
-  { s: 5850, label: pick('雷峰夕照', 'Leifeng Pagoda'), site: '雷峰塔', height: 38 },
+  { s: 5280, label: pick('长桥公园', 'Long Bridge Park'), site: '夕影亭', height: 11 },
+  { s: 5850, label: pick('雷峰夕照', 'Leifeng Pagoda'), site: '雷峰塔', height: 98 },
   { s: 8900, label: pick('杨公堤', 'Yanggong Causeway'), site: '', height: 0 },
-  { s: 10890, label: pick('岳王庙', 'Yue Fei Temple'), site: '岳王庙', height: 5 },
+  { s: 10917, label: pick('岳王庙', 'Yue Fei Temple'), site: '岳王庙', height: 18 },
+  { s: 24, label: pick('西博会博物馆', 'Expo Museum'), site: lakeEntrances.expo, height: 9 },
+  { s: 4103, label: pick('钱王祠', 'Qianwang Temple'), site: lakeEntrances.qian, height: 10 },
+  { s: 9606, label: pick('郭庄', 'Guo Villa'), site: lakeEntrances.guo, height: 6 },
 ]
 
 export function jumpToStop(race: Race, id: number, stop: number) {
@@ -169,7 +173,8 @@ export function jumpToStop(race: Race, id: number, stop: number) {
   const reversed = race.circuit.reversed
   const origin = hangzhouDistance(target.s, reversed)
   if (!returnToRing(race, car, origin)) return false
-  const site = hangzhouPlaces.find((p) => p.name === target.site)
+  const site =
+    typeof target.site === 'string' ? hangzhouPlaces.find((p) => p.name === target.site) : target.site
   if (site) {
     const sign = reversed ? -1 : 1
     car.street.lookout = { x: sign * site.x, z: sign * site.z, height: target.height }

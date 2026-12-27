@@ -2,6 +2,8 @@
 
 # Beishan Street waterfront
 
+These notes and screenshots document the initial 560 m stretch. See the [West Lake scenery guide](WEST-LAKE-ART.md) for the current version.
+
 ![In-game chase camera on Beishan Street](../beishan.jpg)
 
 Open [Hangzhou free drive](https://maizhibin.github.io/ApexDuel/?lang=en#city/hangzhou) and press Start. The museum is on the left, the lotus beds are on the right and the brick arcade is just beyond the Geling Road crossing. The lake is on the left in reverse. Try dusk for sunlight through the canopy and rain to see headlights and buildings reflected in the road.

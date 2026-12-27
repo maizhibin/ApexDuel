@@ -1,6 +1,8 @@
-import { MathUtils, type PerspectiveCamera } from 'three'
+import { MathUtils, type PerspectiveCamera, Vector3 } from 'three'
 import { clamp } from '../game/circuit.ts'
 import type { driverPose, StreetState } from '../game/city-drive.ts'
+
+const projected = new Vector3()
 
 // A scenic stop frames the parked car and the selected lakeside landmark.
 // Orbit only the camera, leaving the driver's heading ready for departure.
@@ -26,14 +28,31 @@ export function lookoutCamera(
   const z = point.tz * back + point.tx * lateral
   cam.position.set(point.x - x, point.height + 4.2, point.z - z)
   cam.aspect = aspect
-  const halfWidth = 0.43 + Math.abs(side - lateral / pull) * 0.45
-  cam.fov = MathUtils.radToDeg(2 * Math.atan(Math.max(0.6, halfWidth / aspect)))
-  cam.updateProjectionMatrix()
   // Frame both subjects, allowing for the angle between them.
-  const rise = Math.min(0.09, sight.height / range)
+  const rise = Math.min(0.09, (0.36 * sight.height) / range)
   cam.lookAt(
     point.x + 0.4 * ((dx / range) * pull - x),
     point.height + 2.02 + 4.1 * rise,
     point.z + 0.4 * ((dz / range) * pull - z),
   )
+  // Fit the roof and both bumpers in camera space. Even at the same
+  // viewpoint, the oblique angle differs between the two parking lanes.
+  cam.updateMatrixWorld()
+  let tangent = Math.max(0.57, 0.4 / aspect)
+  function fit(x: number, y: number, z: number) {
+    const p = projected.set(x, y, z).applyMatrix4(cam.matrixWorldInverse)
+    tangent = Math.max(tangent, Math.max(Math.abs(p.x) / aspect, Math.abs(p.y)) / (-p.z * 0.86))
+  }
+  fit(sight.x, 0, sight.z)
+  fit(sight.x, sight.height, sight.z)
+  for (const front of [-2.68, 2.68]) {
+    for (const side of [-1.16, 1.16]) {
+      const cx = point.x + point.tx * front - point.tz * side
+      const cz = point.z + point.tz * front + point.tx * side
+      fit(cx, point.height - 0.06, cz)
+      fit(cx, point.height + 1.55, cz)
+    }
+  }
+  cam.fov = MathUtils.radToDeg(2 * Math.atan(tangent))
+  cam.updateProjectionMatrix()
 }

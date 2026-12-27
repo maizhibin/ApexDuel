@@ -3,7 +3,8 @@ import { pathToFileURL } from 'node:url'
 import { expect, type Page, type Route, test } from '@playwright/test'
 import { openGrid } from './navigation.ts'
 
-const atlas = /\/(canopy|estate|lotus|materials|spray|willow)(?:-[\w-]+)?\.webp$/
+const atlas =
+  /\/(canopy|estate|lotus|materials|spray|willow|bays|expo|garden|shopfronts|weeping-willow|ground)(?:-[\w-]+)?\.webp$/
 function watch(page: Page) {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -34,9 +35,14 @@ test('only Hangzhou requests the Beishan textures and missing foliage never bloc
   expect(held).toHaveLength(0)
   await page.goto('/?lang=en#city/hangzhou', { waitUntil: 'domcontentloaded' })
   await drive(page)
-  await expect.poll(() => held.length).toBe(6)
+  await expect.poll(() => held.length).toBe(12)
+  // Four facade styles and two ground materials share their source sheets.
+  for (const name of ['bays', 'ground'])
+    expect(held.filter((r) => r.request().url().includes(`/${name}-`))).toHaveLength(1)
   await Promise.all(
-    held.map((route) => (route.request().url().includes('/spray-') ? route.abort() : route.continue())),
+    held.map((route) =>
+      /\/(?:spray|garden)-/.test(route.request().url()) ? route.abort() : route.continue(),
+    ),
   )
   await page.keyboard.down('w')
   try {

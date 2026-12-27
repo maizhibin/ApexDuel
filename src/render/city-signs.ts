@@ -15,12 +15,13 @@ import { type Batch, paintTexture, solid, type XYZ } from './graphics.ts'
 import { place } from './road.ts'
 import type { Surfaces } from './surfaces.ts'
 
-type Sign = [name: string, en: string, kind: 'road' | 'tour' | 'bus' | 'bridge']
+type Sign = [name: string, en: string, kind: 'road' | 'tour' | 'bus' | 'bridge' | 'metro']
 const sites: [number, number, string, string][] = [
   [8, 1, '西湖风景名胜区', 'West Lake Scenic Area'],
   [562, 1, '断桥残雪', 'Broken Bridge'],
   [990, -1, '宝石流霞', 'Baoshi Hill'],
   [3006, 1, '湖滨', 'Lakeside'],
+  [4075, 1, '钱王祠', 'Qianwang Temple'],
   [4340, 1, '柳浪闻莺', 'Orioles in the Willows'],
   [5100, 1, '长桥公园', 'Long Bridge Park'],
   [5850, 1, '雷峰夕照', 'Leifeng Pagoda'],
@@ -48,13 +49,15 @@ function signAtlas(labels: Sign[]) {
         const x = (i % cols) * width,
           y = Math.floor(i / cols) * height
         ctx.fillStyle =
-          kind === 'tour'
-            ? '#754327'
-            : kind === 'road'
-              ? '#1260a1'
-              : kind === 'bus'
-                ? '#176959'
-                : '#464e53'
+          kind === 'metro'
+            ? '#b42439'
+            : kind === 'tour'
+              ? '#754327'
+              : kind === 'road'
+                ? '#1260a1'
+                : kind === 'bus'
+                  ? '#176959'
+                  : '#464e53'
         ctx.fillRect(x, y, width, height)
         ctx.lineWidth = 3
         ctx.strokeStyle = '#f2f5f7'
@@ -92,7 +95,38 @@ function signAtlas(labels: Sign[]) {
 function frame(b: Batch, p: Sample, x: number, y: number, w: number, h: number, sign: number) {
   const a = (dx: number, dy: number, f: number) => place(p, x + dx * sign, y + dy, f * sign)
   b.box(a(0, 0, 0.066), w + 0.072, h + 0.072, 0.117, '#586574', Math.atan2(p.tx, -p.tz))
+  // Aluminium stiffening rails and clamps on the rear face.
+  for (const row of [-0.3, 0.3]) {
+    b.box(a(0, h * row, 0.15), w * 0.96, 0.062, 0.076, '#95a09c', Math.atan2(p.tx, -p.tz))
+    for (const end of [-1, 1])
+      b.box(a(w * 0.33 * end, h * row, 0.189), 0.089, 0.124, 0.064, '#79837e', Math.atan2(p.tx, -p.tz))
+  }
   return [a(-w / 2, -h / 2, 0), a(w / 2, -h / 2, 0), a(w / 2, h / 2, 0), a(-w / 2, h / 2, 0)] as const
+}
+
+// Two-sided line marker on the west walk, on the approach to Pinghai Rd.
+// The street geometry is simplified, so don't assign a particular exit.
+function metro(b: Batch, p: Sample, plates: ReturnType<typeof signAtlas>) {
+  const angle = Math.atan2(p.tx, -p.tz)
+  const at = (x: number, y: number, z = 0) => place(p, 9.76 + x, y, z)
+  b.box(at(0, 0.26), 0.96, 0.5, 0.53, '#6b6a66', angle)
+  b.box(at(0, 1.87), 0.68, 3.35, 0.29, '#474d53', angle)
+  b.box(at(0, 3.73), 2.4, 0.91, 0.26, '#383b3c', angle)
+  for (const i of [-1, 1]) {
+    b.box(at(i * 0.37, 1.83), 0.07, 3.51, 0.32, '#b4b4ae', angle)
+    plates(
+      b,
+      '龙翔桥站',
+      'metro',
+      at(-i * 1.16, 3.34, -i * 0.14),
+      at(i * 1.16, 3.34, -i * 0.14),
+      at(i * 1.16, 4.12, -i * 0.14),
+      at(-i * 1.16, 4.12, -i * 0.14),
+    )
+    b.box(at(0, 2.87, 0.15 * i), 0.61, 0.61, 0.04, '#c32740', angle)
+    b.box(at(0, 2.87, 0.18 * i), 0.072, 0.37, 0.04, '#fff7ec', angle)
+    b.box(at(-0.044 * i, 3.03, -0.18 * i), 0.12, 0.06, 0.04, '#fff7ec', angle)
+  }
 }
 
 function shelter(
@@ -160,7 +194,10 @@ export function citySigns(root: Group, c: Circuit, mat: Surfaces, lamp: Material
   for (const [i, bridge] of hangzhouBridges.entries())
     labels.push([bridge.name, `${bridges[i]} Bridge`, 'bridge'])
   for (const name of new Set(busStops.map(([k]) => k))) labels.push([name, 'HANGZHOU   •   BUS', 'bus'])
+  labels.push(['龙翔桥站', 'Longxiangqiao', 'metro'])
   const plates = signAtlas(labels)
+  const station = c.at(2598.5)
+  metro(cells.at(station.x, station.z), station, plates)
   const clear = (s: number, side: number, limit = 3) => {
     const p = c.at(s, side * 9.63)
     return net.nearest(p.x, p.z).edge > limit && p.height < 0.12

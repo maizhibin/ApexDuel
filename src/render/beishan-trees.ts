@@ -10,8 +10,17 @@ import { place } from './road.ts'
 const tau = 2 * Math.PI
 // A transported frame keeps the bark continuous where a limb bends. The
 // base flares at pavement level, while small boughs taper into fine twigs.
-function limb(b: Batch, mat: Avenue, points: Vector3[], radii: number[], sides: number) {
+export function limb(
+  b: Batch,
+  mat: Avenue,
+  points: Vector3[],
+  radii: number[],
+  sides: number,
+  bark?: Avenue['timber'],
+) {
+  if (mat.compact && !bark) sides = Math.max(4, Math.round(sides * 0.7))
   let right = new Vector3(1, 0, 0)
+  let v = 0
   let prev: XYZ[] = []
   for (let j = 0; j < points.length; j++) {
     const axis = points[Math.min(points.length - 1, j + 1)]
@@ -33,23 +42,26 @@ function limb(b: Batch, mat: Avenue, points: Vector3[], radii: number[], sides: 
       )
     }
     if (j) {
-      const scale = 0.483 / sides
-      const v0 = j % 2 ? 0.507 : 0.993
-      const v1 = 1.5 - v0
+      const scale = (bark ? 1 : 0.483) / sides
+      const u = bark ? 0 : 0.508
+      const v0 = bark ? v : j % 2 ? 0.507 : 0.993
+      // Keep the mottled bark at a consistent scale on long bent limbs.
+      if (bark) v += points[j - 1].distanceTo(points[j]) * 0.68
+      const v1 = bark ? v : 1.5 - v0
       for (let k = 0; k < sides; k++) {
         const n = (k + 1) % sides
-        const light = 0.44 + 0.33 * Math.sin(((k + 0.5) * tau) / sides + 1)
-        const tint = lit('#fff6e4', light)
+        const light = 0.71 + 0.31 * Math.sin(((k + 0.5) * tau) / sides + 1)
+        const tint = lit(bark ? '#dddac7' : '#fff6e4', light)
         b.quad(
           prev[k],
           prev[n],
           ring[n],
           ring[k],
-          j === 1 && sides >= 10 ? lit(tint, 0.42) : tint,
-          mat.timber,
-          0.508 + k * scale,
+          j === 1 && sides >= 7 ? lit(tint, 0.42) : tint,
+          bark ?? mat.timber,
+          u + k * scale,
           v0,
-          0.508 + (k + 1) * scale,
+          u + (k + 1) * scale,
           v1,
           tint,
         )
@@ -61,7 +73,7 @@ function limb(b: Batch, mat: Avenue, points: Vector3[], radii: number[], sides: 
 
 // The larger boughs have their stem in the centre of the bottom edge, the
 // outer sprays grow out of the left edge. Anchor each at a real branch joint.
-function foliage(
+export function foliage(
   b: Batch,
   mat: Avenue,
   o: Vector3,
@@ -112,8 +124,17 @@ function foliage(
   }
 }
 
+// Relax only the interior joints. This rounds the bends without extra
+// rings, and leaves each tip precisely where its leaf cluster starts.
+export function roundBough(fork: Vector3, knee: Vector3, mid: Vector3, crook: Vector3, end: Vector3) {
+  const chord = new Vector3()
+  knee.lerp(chord.lerpVectors(fork, mid, 0.45), 0.48)
+  crook.lerp(chord.lerpVectors(mid, end, 0.52), 0.58)
+  mid.lerp(chord.lerpVectors(knee, crook, 0.5), 0.36)
+}
+
 export function planeAvenue(root: Group, c: Circuit, mat: Avenue) {
-  const groves = sectors(root, mat.iron, 94, 282)
+  const groves = sectors(root, mat.iron, 94, mat.compact ? 174 : 282)
   const random = seeded(7123)
   const jitter = () => random() * 2 - 1
   for (const { s, offset } of avenueTrees(c)) {
@@ -123,7 +144,7 @@ export function planeAvenue(root: Group, c: Circuit, mat: Avenue) {
     const at = (x: number, y: number, z: number) => new Vector3(...place(p, offset + toward * x, y, z))
     const size = 0.83 + random() * 0.34
     const r = (0.32 + random() * 0.145) * size
-    const h = 3.02 + random() * 2.15
+    const h = 2.61 + random() * 2.45
     const lean = 0.12 + jitter() * 0.72,
       shift = jitter() * 0.87
     const fork = at(lean, h, shift)
@@ -140,7 +161,7 @@ export function planeAvenue(root: Group, c: Circuit, mat: Avenue) {
       [r * 1.41, r, r * 0.89, r * 0.99, r * 0.56],
       11,
     )
-    const main = (4.05 + random() * 4.14) * size
+    const main = (4.94 + random() * 3.79) * size
     const twist = jitter() * 3.28
     if (Math.sin(s * 1.6) > 0.18) {
       // Old pruning joints and re-growth break up the regular fork line.
@@ -165,7 +186,7 @@ export function planeAvenue(root: Group, c: Circuit, mat: Avenue) {
       const span =
         i === 0 ? main : i === 1 ? 1.4 + jitter() * 1.6 : i === 2 ? -2.9 + random() * 2 : random() * 2
       const dz = i < 2 ? twist * (i ? -1 : 1) : (i === 2 ? -1 : 1) * (2.8 + random() * 1.7)
-      const top = (i === 1 ? 11 : 8.2) + jitter() * 1.4
+      const top = (i === 1 ? 11 : 8.04) + jitter() * 1.48
       const knee = at(lean + 0.11 * span + jitter() * 0.48, h + 0.72 + random() * 1.3, shift + dz * 0.21)
       const mid = at(
         lean + 0.48 * span,
@@ -176,10 +197,15 @@ export function planeAvenue(root: Group, c: Circuit, mat: Avenue) {
       const crook = mid.clone().lerp(end, 0.53)
       crook.y += 0.51 * Math.sin(s + i)
       crook.z += 0.44 * Math.cos(s * 0.27 + i)
+      roundBough(fork, knee, mid, crook, end)
       limb(b, mat, [fork, knee, mid, crook, end], [r * 0.78, r * 0.64, r * 0.45, r * 0.32, r * 0.18], 7)
       const theta = Math.atan2(end.z - mid.z, end.x - mid.x)
       const gain = 0.75 + random() * 0.63
       const width = (5.5 + random() * 2.8) * size
+      if (!mat.compact && i === 0 && Math.sin(s * 5.47) > 0.02) {
+        const low = knee.clone().lerp(mid, 0.66)
+        foliage(b, mat, low, theta + 1.16, 0.74 * width, 2.38, 1.96, gain * 0.75, true)
+      }
       if (i === 0 || i === 3)
         foliage(b, mat, mid, theta + 0.83, 3.7 + Math.sin(s), 3.12, 1.6, gain, true)
       foliage(

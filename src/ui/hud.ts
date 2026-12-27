@@ -332,7 +332,9 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
     else if (car.cruising && !keys.gas && car.speed < car.kit.cruise + 0.4)
       notice = `${tr('巡航')}  ${Math.round(car.kit.cruise * 3.6)} km/h`
   }
-  if (racing && car.street?.lookout && !notice) notice = pick('踩油门继续巡游', 'Accelerate to drive')
+  const parked = !!(racing && car.street?.lookout && !notice)
+  if (parked) notice = pick('踩油门继续巡游', 'Accelerate to drive')
+  panel.feedback.classList.toggle('parked', parked)
   const assist = !!notice && notice === panel.assist
   const advice = change && notice === change ? cue : ''
   if (panel.feedback.dataset.advice !== advice) panel.feedback.dataset.advice = advice

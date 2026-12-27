@@ -1,6 +1,7 @@
 import type { Batch, XYZ } from './graphics.ts'
 import {
   along,
+  atlas,
   band,
   corner,
   dark,
@@ -29,11 +30,56 @@ export function pavilion(site: Work, name: Pavilion) {
   const posts: XYZ[] = []
   if (octagon) {
     for (let i = 0; i < 8; i++) posts.push(corner(i, 0.18, x))
-    band(b, -0.39, 0.59, x + 1.2, x + 1.2, stone)
-    band(b, 0.2, 0, x + 1.2, 0, '#bcb7a6')
+    band(b, -0.39, 0.59, x + 1.2, x + 1.2, stone, 8, 0, 0, site.loop?.temple, atlas.bl)
+    band(b, 0.2, 0, x + 1.2, 0, '#bcb7a6', 8, 0, 0, site.loop?.temple, atlas.bl)
   } else {
     b.box([0, -0.14, 0], 2 * x + 2.1, 0.61, 2 * z + 2.14, stone)
     b.box([0, 0.16, 0], 2 * x + 2.29, 0.09, 2 * z + 2.32, '#ddd8c4')
+    // Photo carved stone on the pavilion plinth sides, keeping the original massing.
+    if (site.loop) {
+      const px = x + 1.06,
+        pz = z + 1.08
+      for (const side of [-1, 1]) {
+        b.quad(
+          [-px, -0.42, side * pz],
+          [px, -0.42, side * pz],
+          [px, 0.16, side * pz],
+          [-px, 0.16, side * pz],
+          '#e4ddd0',
+          site.loop.temple,
+          atlas.bl[0],
+          atlas.bl[1],
+          atlas.bl[2],
+          atlas.bl[3],
+        )
+        b.quad(
+          [side * px, -0.42, -pz],
+          [side * px, -0.42, pz],
+          [side * px, 0.16, pz],
+          [side * px, 0.16, -pz],
+          '#e4ddd0',
+          site.loop.temple,
+          atlas.bl[0],
+          atlas.bl[1],
+          atlas.bl[2],
+          atlas.bl[3],
+        )
+      }
+    }
+    // Photo carved stone on the pavilion plinth, keeping the original massing.
+    if (site.loop)
+      b.quad(
+        [-x - 1.05, 0.22, -z - 1.07],
+        [x + 1.05, 0.22, -z - 1.07],
+        [x + 1.05, 0.22, z + 1.07],
+        [-x - 1.05, 0.22, z + 1.07],
+        '#e4ddd0',
+        site.loop.temple,
+        atlas.bl[0],
+        atlas.bl[1],
+        atlas.bl[2],
+        atlas.bl[3],
+      )
     for (const side of [-1, 1]) {
       posts.push([x * side, 0.18, -z * side])
       if (hall) posts.push([x * side, 0.18, 0])
@@ -44,8 +90,8 @@ export function pavilion(site: Work, name: Pavilion) {
     const [px, , pz] = p
     const end = posts[(i + 1) % posts.length]
     b.box([px, -1.09, pz], 0.51, 1.94, 0.51, '#6a695f')
-    band(b, 0.21, 0.33, 0.31, 0.24, stone, 8, px, pz)
-    band(b, 0.54, h - 0.55, 0.198, 0.18, red, 8, px, pz)
+    band(b, 0.21, 0.33, 0.31, 0.24, stone, 8, px, pz, site.loop?.temple, atlas.bl)
+    band(b, 0.54, h - 0.55, 0.198, 0.18, red, 8, px, pz, site.loop?.temple, atlas.tl)
     b.box(raised(p, h - 0.71), 0.53, 0.16, 0.53, gold)
     b.box(raised(p, h - 0.49), 0.74, 0.26, 0.74, dark)
     for (const dy of [-0.54, -0.26]) {
@@ -70,6 +116,21 @@ export function pavilion(site: Work, name: Pavilion) {
   const high = hall ? z * 0.7 : x * 0.71
   const neck = hall ? x * 0.74 : high
   b.box([0, h - 0.06, 0], 2 * x, 0.15, 2 * z, dark)
+  // Photo vermilion boards on the pavilion fascia, keeping the original massing.
+  if (site.loop && hall)
+    for (const side of [-1, 1])
+      b.quad(
+        [-x, h - 0.02, side * (z + 0.02)],
+        [x, h - 0.02, side * (z + 0.02)],
+        [x, h + 0.42, side * (z + 0.02)],
+        [-x, h + 0.42, side * (z + 0.02)],
+        '#c45a3a',
+        site.loop.temple,
+        atlas.tl[0],
+        atlas.tl[1],
+        atlas.tl[2],
+        atlas.tl[3],
+      )
   eaves(site, { y: h, radius: w, depth: d, neck, high, rise: 1.58, lift: 0.92, octagon })
   const y = h + 2.37
   if (octagon) {
@@ -77,6 +138,21 @@ export function pavilion(site: Work, name: Pavilion) {
     band(b, h + 1.67, 0.22, neck + 0.01, neck + 0.01, '#fcdf85', 8, 0, 0, lamp)
   } else {
     b.box([0, y - 0.55, 0], neck * 2, 1.2, high * 2, red)
+    // Photo vermilion boards on the upper pavilion hall, keeping the original massing.
+    if (site.loop)
+      for (const side of [-1, 1])
+        b.quad(
+          [-neck, y - 1.12, side * (high + 0.02)],
+          [neck, y - 1.12, side * (high + 0.02)],
+          [neck, y + 0.02, side * (high + 0.02)],
+          [-neck, y + 0.02, side * (high + 0.02)],
+          '#c45a3a',
+          site.loop.temple,
+          atlas.tl[0],
+          atlas.tl[1],
+          atlas.tl[2],
+          atlas.tl[3],
+        )
     b.box([0, y - 0.55, 0], neck * 2 + 0.03, 0.46, high * 2 + 0.03, '#3b685d')
     for (const side of [-1, 1]) {
       for (let k = -4; k <= 4; k++) b.box([(k * neck) / 4, y - 0.55, high * side], 0.1, 0.62, 0.1, gold)
@@ -114,8 +190,48 @@ export function lotusGate(site: Work) {
   for (const side of [-1, 1]) {
     const x = side * 6.08
     b.box([x, 1.99, 0], 5.4, 4.16, 0.75, '#eae6d7')
+    // Photo plaster and glazed tiles on the lotus-garden gate, keeping the original massing.
+    if (site.loop) {
+      b.quad(
+        [x - 2.7, 0.0, 0.39],
+        [x + 2.7, 0.0, 0.39],
+        [x + 2.7, 4.07, 0.39],
+        [x - 2.7, 4.07, 0.39],
+        '#f3efe4',
+        site.loop.plaster,
+        0,
+        0,
+        2.2,
+        1.6,
+      )
+      b.quad(
+        [x - 2.7, 0.0, -0.39],
+        [x - 2.7, 4.07, -0.39],
+        [x + 2.7, 4.07, -0.39],
+        [x + 2.7, 0.0, -0.39],
+        '#f3efe4',
+        site.loop.plaster,
+        0,
+        0,
+        2.2,
+        1.6,
+      )
+    }
     b.box([x, 0.33, 0], 5.5, 0.75, 0.94, '#88897f')
     b.box([x, 4.24, 0], 5.8, 0.43, 1.54, tile)
+    if (site.loop)
+      b.quad(
+        [x - 2.9, 4.46, 0.78],
+        [x + 2.9, 4.46, 0.78],
+        [x + 2.9, 4.46, -0.78],
+        [x - 2.9, 4.46, -0.78],
+        '#d7dde4',
+        site.loop.temple,
+        atlas.tr[0],
+        atlas.tr[1],
+        atlas.tr[2],
+        atlas.tr[3],
+      )
     b.box([x, 4.58, 0], 5.85, 0.32, 0.68, '#657381')
     b.box([x, 2.38, 0], 2.25, 1.84, 0.86, dark)
     for (let k = -3; k <= 3; k++) b.box([x + k * 0.3, 2.38, 0], 0.084, 1.84, 0.96, red)
@@ -135,7 +251,14 @@ export function lotusGate(site: Work) {
 
 // The central arch of Duanqiao spans 6.1 m. The longer mapped crossing
 // includes both gently sloping approaches. Give the soffit a real open arch.
-export function stoneBridge(b: Batch, length: number, width: number, span: number, drivable = false) {
+export function stoneBridge(
+  b: Batch,
+  length: number,
+  width: number,
+  span: number,
+  drivable = false,
+  loop?: { deck: import('three').Material; masonry?: import('three').Material },
+) {
   const r = span / 2
   const half = length / 2
   const w = width / 2
@@ -149,12 +272,23 @@ export function stoneBridge(b: Batch, length: number, width: number, span: numbe
       q = ((j + 1) / n - 0.5) * length
     const a = deck(x),
       h = deck(q)
-    b.quad([x, a, -w], [x, a, w], [q, h, w], [q, h, -w], j % 2 ? '#aaa99d' : '#a6a497')
+    b.quad(
+      [x, a, -w],
+      [x, a, w],
+      [q, h, w],
+      [q, h, -w],
+      j % 2 ? '#aaa99d' : '#a6a497',
+      loop?.deck,
+      0,
+      0,
+      1,
+      1,
+    )
     for (const side of [-1, 1]) {
       const z = (w + 0.065) * side
       const p: XYZ = [x, a, z],
         v: XYZ = [q, h, z]
-      b.quad(p, v, raised(v, -0.32), raised(p, -0.32), '#d8d5c8')
+      b.quad(p, v, raised(v, -0.32), raised(p, -0.32), '#d8d5c8', loop?.masonry, ...atlas.tl)
       b.box(raised(p, 0.57), 0.27, 1.26, 0.27, '#dedacd')
       if (j % 2 === 0) b.box(raised(p, 1.24), 0.32, 0.17, 0.32, stone)
       // Leave room for the bend towards Gushan at the east end.
@@ -173,7 +307,7 @@ export function stoneBridge(b: Batch, length: number, width: number, span: numbe
       const z = side * w
       const p = edge(i, z, 0.43),
         q = edge(i + 1, z, 0.43)
-      b.quad(edge(i, z), edge(i + 1, z), q, p, i % 2 ? '#c5c1b4' : '#e0dccc')
+      b.quad(edge(i, z), edge(i + 1, z), q, p, i % 2 ? '#c5c1b4' : '#e0dccc', loop?.masonry, ...atlas.tl)
       b.quad(p, q, [q[0], deck(q[0]) - 0.2, z], [p[0], deck(p[0]) - 0.2, z], '#8f8f83')
     }
   }

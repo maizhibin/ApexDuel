@@ -38,22 +38,25 @@ export function lakeHorizon() {
 export const lakeArea = `
   uniform float lakeSide;
   float lakeVisit(){
-    vec2 p=cameraPosition.xz*lakeSide;
-    return abs(lakeSide)*(1.-smoothstep(54.,136.,abs(p.x+p.y*.11)))*
-      smoothstep(-348.,-278.,p.y)*(1.-smoothstep(198.,268.,p.y));
+    return abs(lakeSide);
   }
 `
 export const lakeAir =
   lakeArea +
   `
-  uniform sampler2D ridge;
+  uniform sampler2D ridge, lakePhoto;
   vec3 hills(vec3 color,vec3 ray,float dusk,float grain,float diffusion){
     vec2 bearing=ray.xz*lakeSide+cameraPosition.xz*lakeSide/3400.;
     float angle=atan(bearing.x,-bearing.y);
     vec2 heights=texture2D(ridge,vec2(angle*.15915494,.5)).rg*(255./3600.);
     float contour=ray.y+.0012*grain;
-    vec3 farColor=mix(vec3(.27,.378,.405),vec3(.35,.244,.203),dusk);
-    vec3 slope=mix(vec3(.15,.248,.252),vec3(.177,.134,.12),dusk);
+    // Keep the SRTM outline. Extract forest variation from below the
+    // photographed skyline, avoiding a second horizon or duplicate tower.
+    float v=clamp(.092+contour*2.8,.01,.275);
+    float u=1.-abs(mod(angle*.95492966+.51,2.)-1.);
+    vec3 forest=texture2D(lakePhoto,vec2(u,v)).rgb;
+    vec3 farColor=mix(vec3(.209,.312,.264)+forest*.45,vec3(.35,.244,.203),dusk);
+    vec3 slope=mix(vec3(.079,.172,.11)+forest*.69,vec3(.177,.134,.12),dusk);
     color=mix(color,farColor,1.-smoothstep(heights.y+.002-diffusion,heights.y+.005+diffusion,contour));
     color=mix(color,slope,1.-smoothstep(heights.x+.001-diffusion,heights.x+.003+diffusion,contour));
     return color;

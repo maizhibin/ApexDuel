@@ -49,7 +49,7 @@ The game reconnects the shared OpenStreetMap nodes at rounded corners, including
 
 Private cars, taxis, SUVs and buses follow both directions of the main road. Free drive adds traffic on six neighborhood circuits. Nine intersections have a shortened 36-second signal cycle with different offsets. Civilian vehicles slow down for queues and red lights. Lake races keep signals green. Time trials have no civilian traffic. No traffic service, map tile server or location permission is needed during play.
 
-[The photo gallery](ART.md#west-lake-photography) contains real photographs of the lake. The view from the car is a 3D reconstruction. Tree placement, storefronts, facades and roadway furniture are illustrative.
+[The photo gallery](ART.md#west-lake-photography) contains real photographs of the lake. The view from the car is a 3D reconstruction. Tree placement, storefronts, facades and roadway furniture are illustrative. See the [scenery guide](WEST-LAKE-ART.md) for buildings, tree species and location references.
 
 ## Sources and licensing
 

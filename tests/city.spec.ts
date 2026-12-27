@@ -1,4 +1,5 @@
-import { expect, type Page, test } from '@playwright/test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { expect, type Page, type Response, test } from '@playwright/test'
 import { openGrid } from './navigation.ts'
 
 const ready = async (page: Page) => {
@@ -41,7 +42,31 @@ test('Hangzhou link leaves the saved grid intact, jump and rejoin in solo free d
   await expect(page.locator('#panel-0 .position')).toContainText('Beishan')
   await page.keyboard.press('b')
   await expect(page.locator('[data-cmd=go-stop]')).toBeDisabled()
-  await expect(page.locator('.atlas-map [data-stop]')).toHaveCount(6)
+  await expect(page.locator('.atlas-map [data-stop]')).toHaveCount(9)
+  for (const name of ['Expo Museum', 'Qianwang Temple', 'Guo Villa']) {
+    await expect(page.locator('.atlas-map').getByRole('button', { name })).toBeVisible()
+  }
+  const original = page.viewportSize()
+  for (const [width, height] of [
+    [375, 667],
+    [320, 568],
+    [844, 280],
+    [667, 300],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await dialogFits(page)
+    await expect(page.locator('[data-cmd=go-stop]')).toBeInViewport({ ratio: 0.99 })
+    expect(
+      await page
+        .locator('.atlas-stops button')
+        .evaluateAll((nodes) =>
+          nodes
+            .filter((n) => n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1)
+            .map((n) => n.textContent),
+        ),
+    ).toEqual([])
+  }
+  if (original) await page.setViewportSize(original)
   await page.click('[data-cmd=map-zoom]')
   await expect(page.locator('.street-detail')).toContainText('P1')
   await page.click('.atlas-stops [data-stop="1"]')
@@ -123,6 +148,47 @@ test('selecting the lake saves weather, direction, race and free-drive options w
   await expect(page.locator('#city-go')).toBeVisible()
 })
 
+test('free drive prepares the first exterior lookout even without idle callbacks', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('apex.view.0', 'cockpit')
+    Object.defineProperty(window, 'requestIdleCallback', { value: undefined })
+    const proto = WebGL2RenderingContext.prototype
+    const link = proto.linkProgram
+    const create = proto.createBuffer
+    const stats = { links: 0, buffers: 0 }
+    Object.assign(window, { streetActivity: stats })
+    proto.linkProgram = function (p) {
+      if ((this.canvas as HTMLCanvasElement).id === 'track') stats.links++
+      return link.call(this, p)
+    }
+    proto.createBuffer = function () {
+      if ((this.canvas as HTMLCanvasElement).id === 'track') stats.buffers++
+      return create.call(this)
+    }
+  })
+  const count = () =>
+    page.evaluate(
+      () =>
+        (window as typeof window & { streetActivity: { links: number; buffers: number } })
+          .streetActivity,
+    )
+  await page.goto('/?lang=en#city/hangzhou')
+  await ready(page)
+  await start(page)
+  await expect(page.locator('#panel-0')).toHaveAttribute('data-view', 'cockpit')
+  await page.keyboard.press('b')
+  await page.click('.atlas-stops [data-stop="6"]')
+  const before = await count()
+  expect(before.links).toBeGreaterThan(0)
+  await page.click('[data-cmd=go-stop]')
+  await expect(page.locator('#panel-0 .feedback.parked')).toBeVisible()
+  const after = await count()
+  // Looking to the side reveals street furniture that was out of view.
+  // Allow for that, but not the 260+ buffers needed for a cold car body.
+  expect(after.links - before.links).toBeLessThanOrEqual(2)
+  expect(after.buffers - before.buffers).toBeLessThan(64)
+})
+
 test('touch drivers can visit different streets using the portrait and landscape maps', async ({
   browser,
   baseURL,
@@ -130,6 +196,8 @@ test('touch drivers can visit different streets using the portrait and landscape
   const page = await browser.newPage({
     baseURL,
     hasTouch: true,
+    deviceScaleFactor: 3,
+    isMobile: true,
     viewport: { width: 844, height: 390 },
     locale: 'zh-CN',
   })
@@ -138,8 +206,30 @@ test('touch drivers can visit different streets using the portrait and landscape
     await page.goto('/')
     await ready(page)
     await page.tap('#city-go')
+    const folder = 'src/art/lake-touch'
+    const sheets = readdirSync(folder)
+      .filter((file) => file.endsWith('.webp'))
+      .sort()
+    const received: { file: string; image: Response }[] = []
+    page.on('response', (image) => {
+      const name = new URL(image.url()).pathname.split('/').pop() ?? ''
+      const file = sheets.find((f) => name.startsWith(`${f.slice(0, -5)}-`) && name.endsWith('.webp'))
+      if (file) received.push({ file, image })
+    })
     await page.tap('#options .action')
     await start(page)
+    await expect.poll(() => received.map(({ file }) => file).sort()).toEqual(sheets)
+    for (const { file, image } of received) {
+      expect(image.ok()).toBe(true)
+      expect((await image.body()).equals(readFileSync(`${folder}/${file}`)), file).toBe(true)
+    }
+    const frame = await page.locator('#track').evaluate((canvas: HTMLCanvasElement) => {
+      const box = canvas.getBoundingClientRect()
+      return { scale: canvas.width / box.width, area: canvas.width * canvas.height }
+    })
+    expect(frame.scale).toBeGreaterThan(1)
+    expect(frame.scale).toBeLessThan(1.6)
+    expect(frame.area).toBeLessThan(1_125_000)
     await page.tap('#open-atlas')
     await dialogFits(page)
     await page.tap('.atlas-drivers [data-driver="1"]')
@@ -163,6 +253,19 @@ test('touch drivers can visit different streets using the portrait and landscape
     await expect(page.locator('#panel-0 .position')).toContainText('延安路')
     await expect(page.locator('#panel-1 .position')).toContainText('南山路')
     await expect(page.locator('#map .circuit circle')).toHaveCount(2)
+    for (const [index, street] of [
+      [6, '北山街'],
+      [7, '南山路'],
+      [8, '杨公堤'],
+    ] as const) {
+      await page.tap('#open-atlas')
+      await page.tap('.atlas-drivers [data-driver="0"]')
+      await page.tap(`.atlas-stops [data-stop="${index}"]`)
+      await dialogFits(page)
+      await page.tap('[data-cmd=go-stop]')
+      await expect(page.locator('#panel-0 .position')).toContainText(street)
+      await expect(page.locator('#panel-1 .position')).toContainText('南山路')
+    }
   } finally {
     await page.close()
   }

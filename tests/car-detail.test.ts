@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
-import { compactIndex, distanceWheel, farCar, raceDetail } from '../src/render/car-detail.ts'
+import {
+  casterLayer,
+  compactIndex,
+  distanceWheel,
+  farCar,
+  raceDetail,
+} from '../src/render/car-detail.ts'
 
 test('distance switches have hysteresis and track the size of each viewport', () => {
   assert.equal(farCar(31 ** 2, 1620, false), false)
@@ -76,6 +82,7 @@ test('switching from a reflection to the grid restores paint, wheels and hidden 
     new THREE.MeshStandardMaterial({ transparent: true }),
   )
   frame.add(paint, decal, light, trim, glass, moved)
+  paint.castShadow = trim.castShadow = tyre.castShadow = true
   const show = raceDetail({ frame, wheels: [wheel] })
   const count = frame.children.length
   assert.ok(tyre.visible && trim.visible)
@@ -88,6 +95,31 @@ test('switching from a reflection to the grid restores paint, wheels and hidden 
   assert.ok(!trim.visible && !tyre.visible && wheel.children.at(-1)?.visible)
   assert.ok(moved.visible && decal.visible && light.visible && glass.visible)
   assert.equal(wheel.rotation.y, 0.2)
+  // The mobile depth pass borrows the reduced index, never the visible
+  // wheel or paint. Reflections must be able to switch back every frame.
+  const camera = new THREE.PerspectiveCamera()
+  const shadow = new THREE.DirectionalLight().shadow.camera
+  shadow.layers.enable(casterLayer)
+  for (let i = 0; i < 3; i++) {
+    show(false, true)
+    assert.ok(tyre.visible && trim.visible && paint.visible)
+    assert.ok(!paint.castShadow && !trim.castShadow && !tyre.castShadow)
+    assert.equal(paint.geometry, geometry)
+    assert.equal(paint.children.length, 1)
+    const caster = paint.children[0]
+    assert.ok(caster instanceof THREE.Mesh && caster.geometry === compact)
+    for (const part of [caster, frame.children.at(-1), wheel.children.at(-1)]) {
+      assert.ok(part?.visible && part.castShadow)
+      assert.ok(part.layers.test(shadow.layers) && !part.layers.test(camera.layers))
+    }
+    show(true)
+    assert.ok(!caster.visible && !tyre.visible && paint.castShadow)
+    assert.ok(wheel.children.at(-1)?.layers.test(camera.layers))
+    show(false, true)
+  }
+  show(false)
+  assert.ok(paint.castShadow && trim.castShadow && tyre.castShadow)
+  assert.ok(!paint.children[0].visible && !wheel.children.at(-1)?.visible)
   paint.material.color.set(0x003355)
   show(true)
   show(false)

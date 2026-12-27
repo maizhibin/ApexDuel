@@ -2,10 +2,18 @@
 // © OpenStreetMap contributors, ODbL 1.0. See docs/HANGZHOU-DATA.md.
 import { Group, LOD, type Material, type Texture } from 'three'
 import { type Circuit, circuitFor, circuits, type Point } from '../game/circuit.ts'
-import { hangzhouInWater, hangzhouNearest, hangzhouPlaces, hangzhouPoint } from '../game/hangzhou.ts'
+import {
+  hangzhouInWater,
+  hangzhouNearest,
+  hangzhouPlaces,
+  hangzhouPoint,
+  lakeEntrances,
+} from '../game/hangzhou.ts'
 import { batch, seeded, solid } from './graphics.ts'
 import { signAtlas, type Work } from './west-lake-architecture.ts'
 import { lotusPond, moonLantern, rowboat } from './west-lake-boats.ts'
+import { guoEntrance, leifengGate, qianArch } from './west-lake-entrances.ts'
+import type { Loop } from './west-lake-loop.ts'
 import { baochu, leifeng } from './west-lake-pagodas.ts'
 import { lotusGate, pavilion, stoneBridge, walkway } from './west-lake-shore.ts'
 import { bellTower, mainHall, templeGate } from './west-lake-temples.ts'
@@ -63,6 +71,7 @@ const moons = path([
   [120.139549, 30.2397615],
   [120.1395984, 30.2391693],
 ])
+const { guo, qian } = lakeEntrances
 const jingci = point(120.144267, 30.2316039)
 const daxiong = point(120.1443933, 30.2309294)
 const zhonglie = point(120.1297966, 30.2551339)
@@ -74,6 +83,8 @@ const span = (p: Point, q: Point) => Math.hypot(q.x - p.x, q.z - p.z)
 // All placement and reservation tests use the forward world, including when
 // the entire scene will be rotated about the grid for reverse play.
 const reserves: [Point, number][] = [
+  [guo, 13],
+  [qian, 16],
   [site('雷峰塔'), 159],
   [site('保俶塔'), 145],
   [site('断桥残雪'), 23],
@@ -172,8 +183,8 @@ function causeway(place: Place, chain: Point[], isBai: boolean) {
         bridges[(i - 1) / 2],
         p,
         q,
-        ({ b }, length) => {
-          stoneBridge(b, length, isBai ? 8.6 : 7.4, i === 1 && isBai ? 6.1 : 7.25)
+        ({ b, loop }, length) => {
+          stoneBridge(b, length, isBai ? 8.6 : 7.4, i === 1 && isBai ? 6.1 : 7.25, false, loop)
         },
         760,
       )
@@ -199,9 +210,39 @@ function causeway(place: Place, chain: Point[], isBai: boolean) {
         a,
         z,
         (site, length) => {
-          const { b, leaves } = site
+          const { b, leaves, loop } = site
           const w = isBai ? 8.62 : 7.41
           b.box([0, -0.88, 0], length + 0.29, 1.84, w, '#c4baa1')
+          // Photo embankment stone on the causeway sides, keeping the original massing.
+          if (loop) {
+            for (const side of [-1, 1])
+              b.quad(
+                [-length / 2, -1.72, side * (w * 0.5 + 0.02)],
+                [length / 2, -1.72, side * (w * 0.5 + 0.02)],
+                [length / 2, 0.02, side * (w * 0.5 + 0.02)],
+                [-length / 2, 0.02, side * (w * 0.5 + 0.02)],
+                '#d4cbb8',
+                loop.bank,
+                0,
+                0,
+                length / 3.4,
+                0.7,
+              )
+          }
+          // Photo bridge stone on the causeway deck, keeping the original massing.
+          if (loop)
+            b.quad(
+              [-length / 2, 0.05, -w * 0.5],
+              [length / 2, 0.05, -w * 0.5],
+              [length / 2, 0.05, w * 0.5],
+              [-length / 2, 0.05, w * 0.5],
+              '#e8e2d4',
+              loop.deck,
+              0,
+              0,
+              length / 4.2,
+              w / 2.1,
+            )
           for (const side of [-1, 1]) {
             b.box([0, 0.055, side * (w * 0.5 - 0.15)], length, 0.075, 0.3, '#ded9c3')
             const count = Math.floor(length / (near ? 11 : 16))
@@ -225,6 +266,7 @@ function causeway(place: Place, chain: Point[], isBai: boolean) {
                 !!(j % 2),
                 near,
                 leaves,
+                loop,
               )
             }
           }
@@ -274,7 +316,7 @@ function boats(place: Place, c: Circuit) {
   }
 }
 
-export function westLakeLandmarks(c: Circuit, lamp: Material, trees?: Texture) {
+export function westLakeLandmarks(c: Circuit, lamp: Material, trees?: Texture, loop?: Loop) {
   const root = new Group()
   root.name = 'west-lake-landmarks'
   if (c.series !== 'city') return root
@@ -282,7 +324,7 @@ export function westLakeLandmarks(c: Circuit, lamp: Material, trees?: Texture) {
   const forward = circuitFor(c.index)
   const signs = signAtlas()
   const base = solid()
-  const leaves = trees ? solid(trees, { alphaTest: 0.45 }) : undefined
+  const leaves = loop ? loop.trees : trees ? solid(trees, { alphaTest: 0.45 }) : undefined
   if (leaves) leaves.name = 'canopy'
   // Merge by material within each site, not across several kilometres. LOD
   // selection is per render camera, so a split-screen player keeps full detail.
@@ -294,12 +336,12 @@ export function westLakeLandmarks(c: Circuit, lamp: Material, trees?: Texture) {
     const level = (fn: Draw, distance: number) => {
       const mesh = new Group()
       const b = batch(base)
-      fn({ b, lamp, signs, leaves })
+      fn({ b, lamp, signs, leaves, loop })
       b.addTo(mesh)
       lod.addLevel(mesh, distance)
     }
     level(draw, 0)
-    if (far) level(far, 410)
+    if (far) level(far, loop?.compact ? 291 : 410)
     lod.addLevel(new Group(), limit)
     root.add(lod)
   }
@@ -313,12 +355,19 @@ export function westLakeLandmarks(c: Circuit, lamp: Material, trees?: Texture) {
     place(
       name === '保俶塔' ? '宝石山' : '夕照山',
       p,
-      ({ b }) => hill(b, r, h, top, Math.floor(r), leaves),
+      ({ b, loop }) => hill(b, r, h, top, Math.floor(r), leaves, loop),
       {
         limit: 1450,
       },
     )
   }
+  place('郭庄', guo, guoEntrance, { angle: facing(guo) + Math.PI, limit: 368 })
+  place('钱王祠', qian, qianArch, { angle: facing(qian) + Math.PI, limit: 465 })
+  const entrance = forward.at(6193, 44)
+  place('雷峰塔山门', entrance, leifengGate, {
+    angle: Math.atan2(entrance.tz, entrance.tx) + Math.PI,
+    limit: 452,
+  })
   tower('雷峰塔', leifeng, 149, 28, 32)
   tower('保俶塔', baochu, 135, 68, 8)
   for (const [name, p] of [
@@ -363,7 +412,8 @@ export function westLakeLandmarks(c: Circuit, lamp: Material, trees?: Texture) {
     [10512, 69],
   ]) {
     const p = forward.at(s, d)
-    if (hangzhouInWater(p.x, p.z)) place('荷塘', p, ({ b }) => lotusPond(b, s), { limit: 208 })
+    if (hangzhouInWater(p.x, p.z))
+      place('荷塘', p, ({ b, loop }) => lotusPond(b, s, loop), { limit: 208 })
   }
   const tip = site('集贤亭')
   // A low border follows the dry side of the actual water's edge. Leave
@@ -401,6 +451,20 @@ export function westLakeLandmarks(c: Circuit, lamp: Material, trees?: Texture) {
     jixian[0],
     (site, length) => {
       site.b.box([0, -0.051, 0], length, 0.138, 5.43, '#c0b8a7')
+      // Photo flagstones on the Jixian pavilion walk, keeping the original massing.
+      if (site.loop)
+        site.b.quad(
+          [-length / 2, 0.03, -2.7],
+          [length / 2, 0.03, -2.7],
+          [length / 2, 0.03, 2.7],
+          [-length / 2, 0.03, 2.7],
+          '#e4ddd0',
+          site.loop.deck,
+          0,
+          0,
+          length / 3.6,
+          1.6,
+        )
       for (const side of [-1, 1]) {
         site.b.box([0, 0.077, 2.72 * side], length, 0.23, 0.21, '#9e9486')
         for (let x = 4; x < length - 5; x += 2.73) {
@@ -443,7 +507,7 @@ export function westLakeLandmarks(c: Circuit, lamp: Material, trees?: Texture) {
     '西泠桥',
     point(120.1337813, 30.2542056),
     point(120.1341163, 30.2538915),
-    ({ b }, length) => stoneBridge(b, length, 8.5, 7.4, true),
+    ({ b, loop }, length) => stoneBridge(b, length, 8.5, 7.4, true, loop),
     636,
   )
   causeway(place, bai, true)

@@ -5,8 +5,10 @@ import { hangzhouBridges, hangzhouInWater, hangzhouJunctions, hangzhouRoadAt } f
 import { onBeishan } from './beishan.ts'
 import { sectors } from './city-sectors.ts'
 import { type Batch, lit, paintTexture, seeded, solid, tile, type XYZ } from './graphics.ts'
+import { manholes } from './lake-asphalt.ts'
 import { place } from './road.ts'
 import type { Surfaces } from './surfaces.ts'
+import type { Loop } from './west-lake-loop.ts'
 
 function paving(avenue = false) {
   const pavement = solid(
@@ -92,10 +94,11 @@ function crosswalk(b: Batch, c: Circuit, s: number, mat: Surfaces) {
   }
 }
 
-export function cityRoads(root: Group, c: Circuit, mat: Surfaces) {
+export function cityRoads(root: Group, c: Circuit, mat: Surfaces, loop: Loop) {
   const roads = sectors(root, mat.base, 355, 592)
   const sidewalk = paving()
   const promenade = paving(true)
+  const addCover = manholes(c)
   const net = streetNetwork()
   const count = Math.ceil(c.length / 3.1)
   const step = c.length / count
@@ -119,10 +122,29 @@ export function cityRoads(root: Group, c: Circuit, mat: Surfaces) {
       1,
       (s + step) / 31.2,
     )
+    addCover(b, s)
     const bridge = hangzhouBridges.some((j) => Math.abs(s - j.s) < 31)
     for (const sign of [-1, 1]) {
       const a = sign * half,
         outer = sign * 11.45
+      const retail = s > 1642 && s < 3136
+      if (retail) {
+        // The shopfronts of Qingchun and Yan'an open onto stone squares,
+        // not strips of grass. Keep this inset below connecting streets.
+        const apron = sign * 38
+        b.quad(
+          place(p, outer, -0.039),
+          place(p, apron, -0.039),
+          place(q, apron, -0.039),
+          place(q, outer, -0.039),
+          '#e0dcd1',
+          loop.walk,
+          0,
+          s / 4.25,
+          6,
+          (s + step) / 4.25,
+        )
+      }
       const mid = place(p, sign * 9.9, 0, step / 2)
       const open = net.nearest(mid[0], mid[2]).edge < 1.9
       if (open) {
@@ -147,7 +169,7 @@ export function cityRoads(root: Group, c: Circuit, mat: Surfaces) {
         place(q, outer, 0.125),
         place(q, a, 0.125),
         '#fcfcf9',
-        onBeishan(s, c.length) ? promenade : sidewalk,
+        onBeishan(s, c.length) ? promenade : loop.walk,
         0,
         s / 3.65,
         1,
@@ -160,6 +182,16 @@ export function cityRoads(root: Group, c: Circuit, mat: Surfaces) {
         place(q, outer, 0.125),
         '#787773',
       )
+      if (retail) {
+        // Follow the pedestrian route round the tree pits. Stop the tactile
+        // strip where a side street interrupts the raised pavement.
+        const d = sign * 10.57
+        const panel = (u: number, v: number, y: number, tint: string) => {
+          b.quad(place(p, d + u, y), place(p, d + v, y), place(q, d + v, y), place(q, d + u, y), tint)
+        }
+        panel(-0.187, 0.187, 0.132, '#ac9359')
+        for (const j of [-0.122, 0, 0.122]) panel(j - 0.023, j + 0.023, 0.137, '#d8bb7b')
+      }
       if (bridge) {
         const angle = Math.atan2(p.tx, -p.tz)
         b.box(place(p, sign * 10.87, 0.67), 0.36, 1.1, 0.36, '#aaa49a', angle)

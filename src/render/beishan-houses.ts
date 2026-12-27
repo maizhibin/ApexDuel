@@ -1,42 +1,22 @@
 import type { Point } from '../game/circuit.ts'
 import { hangzhouLength, hangzhouNearest } from '../game/hangzhou.ts'
 import { type Avenue, onBeishan } from './beishan.ts'
-import { type Batch, lit, paintTexture, solid, type XYZ } from './graphics.ts'
+import { expoWall, historicSigns, hotelFront } from './beishan-expo.ts'
+import { type Batch, lit, type XYZ } from './graphics.ts'
 
 // Work from the mapped footprints. Reserve the long elevations on either
 // side of Geling Road for the exhibition hall and the red brick arcade.
 export function heritagePlot(x: number, z: number) {
-  if (x < -85 || x > 60 || z < -337 || z > 260) return
+  if (x < -85 || x > 60 || z < -337 || z > 325) return
   const { s, distance } = hangzhouNearest(x, z)
+  if (s > hangzhouLength - 323 && s < hangzhouLength - 294 && distance < 24) return 'hotel'
   if (!onBeishan(s, hangzhouLength) || distance > 50) return
   if (s > 10 && s < 57) return 'hall'
   if (s > 219 && s < 262 && distance < 31) return 'arcade'
   return 'villa'
 }
 
-export function hallPlaque() {
-  const m = solid(
-    paintTexture(896, 128, (ctx) => {
-      const bronze = ctx.createLinearGradient(0, 0, 0, 128)
-      bronze.addColorStop(0, '#504431')
-      bronze.addColorStop(0.52, '#2a241d')
-      bronze.addColorStop(1, '#493624')
-      ctx.fillStyle = bronze
-      ctx.fillRect(0, 0, 896, 128)
-      ctx.strokeStyle = '#d7b068'
-      ctx.lineWidth = 3
-      ctx.strokeRect(7, 7, 882, 114)
-      ctx.font = 'bold 62px "Songti SC", "SimSun", serif'
-      ctx.fillStyle = '#ffe3a6'
-      ctx.textBaseline = 'middle'
-      ctx.textAlign = 'center'
-      ctx.fillText('西 湖 博 览 会 博 物 馆', 448, 53, 828)
-      ctx.font = '600 21px Georgia,serif'
-      ctx.fillText('W E S T   L A K E   E X P O   M U S E U M', 448, 101)
-    }),
-  )
-  return m
-}
+export { historicSigns as hallPlaque }
 
 type Plot = NonNullable<ReturnType<typeof heritagePlot>>
 
@@ -45,7 +25,7 @@ type Plot = NonNullable<ReturnType<typeof heritagePlot>>
 export function heritageWall(
   b: Batch,
   mat: Avenue,
-  plaque: ReturnType<typeof hallPlaque>,
+  plaque: ReturnType<typeof historicSigns>,
   plot: Plot,
   a: Point,
   q: Point,
@@ -63,16 +43,15 @@ export function heritageWall(
   ]
   const front = dz * winding > 0.63
   const red = plot === 'arcade'
-  const hall = plot === 'hall'
+  const hotel = plot === 'hotel' && front && len > 33
   const gallery = red && front && len > 28
-  const portico = hall && front && len > 44
-  const render = hall ? '#dfb574' : red ? '#a85337' : '#ece0cb'
-  const stone = hall ? '#f4d79d' : '#dbc8ac'
-  const eave = hall ? '#b48b51' : '#3e3b37'
-  const levels = hall ? 2 : Math.max(1, Math.round(h / 3.5))
+  const render = red ? '#e7b465' : '#ece0cb'
+  const stone = red ? '#e5bf97' : '#dbc8ac'
+  const eave = red ? '#775245' : '#3e3b37'
+  const levels = hotel || plot === 'hotel' ? 3 : Math.max(1, Math.round(h / 3.65))
   const base = red ? 0.58 : 0.42
   const rise = (h - base - 0.32) / levels
-  const count = gallery ? 7 : portico ? 19 : Math.max(1, Math.round(len / 3.26))
+  const count = gallery ? 8 : hotel ? 12 : Math.max(1, Math.round(len / 3.26))
   const span = len / count
   const shelf = (
     x: number,
@@ -85,20 +64,21 @@ export function heritageWall(
   ) => {
     b.box(loc(x, y, d), w, height, depth, color, angle)
   }
+  if (plot === 'hall') return expoWall(b, mat, plaque, loc, shelf, len, h, front && len > 44)
   const tile = (x: number, w: number, y: number, top: number, d: number, brick = false) => {
-    const u = brick ? 0.006 : 0.506
+    const u = 0.506
     b.quad(
       loc(x, y, d),
       loc(x + w, y, d),
       loc(x + w, top, d),
       loc(x, top, d),
-      lit('#f3ebdc', brick ? 0.68 : 0.38),
-      mat.timber,
+      lit(brick ? '#efc5b1' : '#f3ebdc', brick ? 0.89 : 0.38),
+      brick ? mat.expo : mat.timber,
       u,
       0.008,
       u + 0.486,
       0.492,
-      '#e5e1d7',
+      brick ? '#ffe6d2' : '#e5e1d7',
     )
   }
   const entrance = (x: number, w: number, top: number) => {
@@ -131,52 +111,46 @@ export function heritageWall(
     shelf(x, top + 0.098, 0.163, w + 0.66, 0.225, 0.42, stone)
   }
   for (let i = 0; i < count; i++) tile(i * span, span, -0.18, base, 0)
-  if (red) {
-    for (let j = 0; j < levels * 3; j++)
-      for (let i = 0; i < count * 2; i++)
-        tile((i * span) / 2, span / 2, base + (j * rise) / 3, base + ((j + 1) * rise) / 3, 0.001, true)
-  } else
-    b.quad(
-      loc(0, base),
-      loc(len, base),
-      loc(len, h),
-      loc(0, h),
-      lit(render, 0.64),
-      mat.iron,
-      0,
-      0,
-      1,
-      1,
-      render,
-    )
+  for (let k = 0; k < count; k++) {
+    const x = k * span
+    if (gallery) {
+      for (let j = 0; j < 4; j++)
+        tile(x, span, base + (j * rise) / 2, base + ((j + 1) * rise) / 2, 0, true)
+    } else {
+      b.quad(
+        loc(x, base),
+        loc(x + span, base),
+        loc(x + span, h),
+        loc(x, h),
+        lit(render, 0.75),
+        mat.expo,
+        0.006,
+        0.51,
+        0.492,
+        0.99,
+        red ? '#ffe294' : '#fff8ef',
+      )
+    }
+  }
   shelf(len * 0.5, base, 0.026, len + 0.05, 0.13, 0.16, stone)
   for (let j = 0; j < levels; j++) {
     const y = base + j * rise
-    const arcade = gallery && j < 2
+    const arcade = gallery
     const reach = arcade ? 1.05 : 0.18
     shelf(len / 2, y + rise - 0.025, reach * 0.46, len + 0.13, 0.18, reach + 0.23, stone)
     shelf(len / 2, y + rise - 0.185, reach * 0.54, len + 0.06, 0.12, reach + 0.08, eave)
     if (len < 1.9) continue
     for (let i = 0; i < count; i++) {
       const mid = (i + 0.5) * span
-      const principal = portico && Math.abs(i - 9) <= 1
-      const width = Math.min(span * 0.86, hall ? 2.32 : 2.58)
-      const bottom = y + (principal && !j ? 0.03 : 0.37)
-      const top = y + rise - (hall ? 0.72 : 0.39)
-      if (
-        j === 0 &&
-        (principal ||
-          (gallery && i === 3) ||
-          (plot === 'villa' && front && len > 11 && i === Math.floor(count / 2)))
-      ) {
-        entrance(mid, principal ? 2.08 : 1.74, Math.min(top, 3.78))
+      const width = Math.min(span * 0.86, red && !gallery ? 1.34 : 2.58)
+      const bottom = y + 0.37
+      const top = y + rise - 0.39
+      if (!j && (gallery || (!red && front && len > 11)) && i === Math.floor(count / 2)) {
+        entrance(mid, 1.74, Math.min(top, 3.78))
       } else {
         const u = red ? 0.505 : 0.005
         const frame = red ? width * 0.41 : width * 0.304
-        const tint = lit(
-          hall ? '#ffe1ac' : '#efeee8',
-          (arcade ? 0.52 : 0.93) + 0.086 * Math.sin(i * 7.23 + 5.4 * j + a.x),
-        )
+        const tint = lit('#efeee8', (arcade ? 0.52 : 0.93) + 0.086 * Math.sin(i * 7.23 + 5.4 * j + a.x))
         b.quad(
           loc(mid - width / 2, bottom, 0.013),
           loc(mid + width / 2, bottom, 0.013),
@@ -191,7 +165,7 @@ export function heritageWall(
           tint,
         )
         shelf(mid, bottom + 0.034, 0.108, frame * 2 + 0.24, 0.115, 0.255, stone)
-        if (hall || front) {
+        if (front) {
           for (const sign of [-1, 1])
             shelf(mid + frame * sign, (bottom + top) * 0.5, 0.038, 0.11, top - bottom, 0.09, stone)
           shelf(mid, top + 0.036, 0.083, frame * 2 + 0.3, 0.147, 0.21, stone)
@@ -207,7 +181,7 @@ export function heritageWall(
           '#827366',
         )
         const r = span / 2 - 0.29
-        const spring = y + rise * 0.55
+        const spring = y + rise * 0.584
         for (let k = 0; k < 14; k++) {
           const curve = (t: number, d: number): XYZ =>
             loc(
@@ -222,83 +196,55 @@ export function heritageWall(
             hi,
             [hi[0], y + rise, hi[2]],
             [lo[0], y + rise, lo[2]],
-            '#ebc6a2',
-            mat.timber,
-            0.01,
-            0.01,
-            0.21,
-            0.42,
+            '#f3ddc3',
+            mat.expo,
+            0.51 + (0.48 * k) / 14,
+            0.021,
+            0.51 + (0.48 * (k + 1)) / 14,
+            0.43,
           )
           b.quad(lo, curve(k, 0.67), curve(k + 1, 0.67), hi, '#6f4432')
           b.beam(lo, hi, 0.113, '#bc805c')
         }
-        if (j) {
-          shelf(mid, y + 0.99, 1, span, 0.11, 0.13, '#42372c')
-          for (let k = 1; k < 16; k++)
-            shelf((i + k / 16) * span, y + 0.49, 1, 0.044, 0.99, 0.044, '#292924')
+        if (j || i !== 4) {
+          for (const level of [0.13, 0.91, 1.02]) shelf(mid, y + level, 1, span, 0.066, 0.093, '#261f1d')
+          for (let k = 1; k < 16; k++) {
+            const x = (i + k / 16) * span
+            b.quad(
+              loc(x - 0.023, y, 1),
+              loc(x + 0.023, y, 1),
+              loc(x + 0.023, y + 1, 1),
+              loc(x - 0.023, y + 1, 1),
+              '#211c18',
+            )
+            for (const sign of [-1, 1]) {
+              const m = x + sign * 0.076
+              b.quad(
+                loc(x, y + 0.29, 1),
+                loc(m, y + 0.51, 1),
+                loc(m, y + 0.61, 1),
+                loc(x, y + 0.83, 1),
+                '#382b23',
+              )
+            }
+          }
         }
       }
     }
-    if (arcade || portico) {
+    if (arcade) {
       for (let k = 0; k <= count; k++) {
         const x = k * span
-        const strong = arcade || [0, 3, 8, 11, 16, 19].includes(k)
-        const w = strong ? 0.56 : 0.31
-        const d = arcade ? 0.9 : strong ? 0.24 : 0.1
-        const height = arcade ? rise * 0.58 : rise
-        if (arcade) {
-          shelf(x, y + height * 0.5, d - 0.055, w, height, 0.34, '#884434')
-          tile(x - w / 2, w, y, y + rise, 1.107, true)
-        } else shelf(x, y + height * 0.5, d * 0.5, w, height, d + 0.16, stone)
-        for (const edge of [0.15, height - 0.15]) shelf(x, y + edge, d, w + 0.17, 0.22, 0.49, stone)
+        const height = rise * 0.585
+        shelf(x, y + height / 2, 0.86, 0.56, height, 0.46, '#894c3a')
+        tile(x - 0.28, 0.56, y, y + height, 1.106, true)
+        for (const edge of [0.12, height - 0.12]) {
+          shelf(x, y + edge, 0.873, 0.72, 0.145, 0.598, stone)
+          shelf(x, y + edge + 0.088, 0.873, 0.81, 0.06, 0.67, '#bc8560')
+        }
       }
     }
   }
   shelf(len / 2, h - 0.15, 0.14, len + 0.54, 0.36, 0.62, eave)
   shelf(len / 2, h + 0.04, 0.17, len + 0.74, 0.12, 0.81, stone)
-  if (portico) {
-    const centre = len * 0.5
-    const width = span * 3
-    shelf(centre, h + 0.59, 0.1, width + 1, 1.18, 0.78, stone)
-    shelf(centre, h + 1.16, 0.14, width + 1.24, 0.21, 0.96, eave)
-    // Three paired doors below a projecting entablature with stone steps.
-    for (let step = 0; step < 3; step++)
-      shelf(
-        centre,
-        0.15 + 0.105 * step,
-        0.45 - step * 0.12,
-        width + 0.39 - step * 0.14,
-        0.135,
-        1.15 - step * 0.23,
-        '#beb299',
-      )
-    const y = base + rise
-    shelf(centre, y - 0.47, 0.385, width + 0.9, 1.12, 0.78, eave)
-    shelf(centre, y + 0.15, 0.495, width + 1.03, 0.17, 1.1, stone)
-    shelf(centre, y - 1.02, 0.414, width + 0.93, 0.085, 0.95, stone)
-    const l = (len + winding * 6.64) / 2,
-      r = len - l
-    b.quad(
-      loc(l, y - 0.94, 0.8),
-      loc(r, y - 0.94, 0.8),
-      loc(r, y + 0.013, 0.8),
-      loc(l, y + 0.013, 0.8),
-      '#ffffff',
-      plaque,
-    )
-    for (const side of [-1, 1]) {
-      const x = centre + (side * width) / 2
-      shelf(x, 2.58, 0.495, 0.054, 0.28, 0.37, '#513a1b')
-      shelf(x, 2.42, 0.74, 0.228, 0.49, 0.228, '#f6d79c')
-      for (const height of [2.16, 2.68]) shelf(x, height, 0.74, 0.315, 0.087, 0.315, '#634c30')
-      for (const sign of [-1, 1]) shelf(x + 0.112 * sign, 2.42, 0.852, 0.028, 0.52, 0.028, '#463522')
-    }
-  }
-  if (gallery) {
-    const left = len * 0.5 - span * 0.55,
-      right = len - left
-    const tip = loc(len / 2, h + 2.6, 0.42)
-    b.quad(loc(left, h, 0.42), loc(right, h, 0.42), tip, tip, '#ecd6b4')
-    for (const x of [left, right]) b.beam(loc(x, h, 0.42), tip, 0.23, '#725849')
-  }
+  if (hotel) hotelFront(b, loc, shelf, plaque, len, h)
 }

@@ -23,6 +23,9 @@ test('landmarks and full car silhouettes fit both parking lanes and narrow split
       [2, 11],
       [3, 98],
       [5, 18],
+      [6, 9],
+      [7, 10],
+      [8, 6],
     ]) {
       for (const car of race.cars) {
         assert.ok(jumpToStop(race, car.id, stop))

@@ -258,8 +258,8 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
   const progress =
     car.finish === null ? clamp(car.distance / race.circuit.length - car.lapTimes.length, 0, 1) : 1
   if (racing) panel.progress.style.transform = `scaleX(${progress.toFixed(3)})`
-  text(panel.total, car.street ? 'km' : String(race.laps))
-  text(panel.time, formatTime(car.finish ?? race.elapsed))
+  text(panel.total, car.street ? 'km' : race.trial ? '∞' : String(race.laps))
+  text(panel.time, formatTime(car.finish ?? race.elapsed - (race.trial?.lapStart ?? 0)))
   const n = Math.round(2 + car.rpm * 18)
   for (const [i, bar] of panel.bars.entries()) bar.classList.toggle('lit', i < n)
   panel.position.hidden = !racing || !!race.trial
@@ -316,7 +316,10 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
     else if (car.speed < -0.45) notice = tr('正在倒车')
     else if (cue === 'blocked' || cue === 'cut') notice = change
     else if (car.lastCrossing > 0 && race.elapsed - car.lastCrossing < 2.7) {
-      notice = `${english ? `Lap ${car.lapTimes.length}` : `第 ${car.lapTimes.length} 圈`}  ${formatTime(car.lapTimes.at(-1) ?? 0)}`
+      const label = english ? `Lap ${car.lapTimes.length}` : `第 ${car.lapTimes.length} 圈`
+      const best =
+        race.trial?.bestLap === car.lapTimes.length ? pick(' · 本次最佳', ' · Session best') : ''
+      notice = `${label}  ${formatTime(car.lapTimes.at(-1) ?? 0)}${best}`
     } else if (change && !(panel.warning && race.elapsed < panel.assistUntil)) notice = change
     else if (race.elapsed < panel.assistUntil) notice = panel.assist
     else if (car.cruising && !keys.gas && car.speed < car.kit.cruise + 0.4)
@@ -411,7 +414,9 @@ export function makeHUD() {
           : `第 ${cup.rounds.length + 1}/${calendar[cup.id].stages.length} 站`
         : race.tour
           ? tourTitle
-          : lapCount(race.laps)
+          : timingRun
+            ? pick('不限圈数', 'Unlimited')
+            : lapCount(race.laps)
       setup.title = `${trackText(c.name)} · ${direction} · ${conditions} · ${race.tour ? pick('设置车流、天气和时段', 'Set traffic, weather and time of day') : timingRun ? tr('设置赛道、天气和影子车') : tr('设置赛道、天气、圈数和 AI 对手')}`
       setup.dataset.direction = c.reversed ? 'reverse' : 'forward'
       setup.setAttribute(
@@ -512,11 +517,12 @@ export function makeHUD() {
       for (const marker of headings) marker.removeAttribute('visibility')
       dots = [...map.querySelectorAll<SVGCircleElement>('.circuit circle')].reverse()
       ghostDot = undefined
-      if (timingRun?.reference) {
+      if (timingRun) {
         ghostDot = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
         ghostDot.id = 'ghost-dot'
+        ghostDot.style.display = 'none'
         ghostDot.setAttribute('r', '6')
-        dots[0].before(ghostDot)
+        if (timingRun.reference || timingRun.traces.some(Boolean)) dots[0].before(ghostDot)
       }
       if (!single) dots[1].setAttribute('r', '7')
       last = race
@@ -545,6 +551,7 @@ export function makeHUD() {
     if (racing) {
       if (ghostDot && race.trial) {
         const pose = race.trial.visible && ghostPose(race.trial, race.elapsed)
+        if (pose && !ghostDot.isConnected) dots[0].before(ghostDot)
         ghostDot.style.display = pose ? '' : 'none'
         if (pose) {
           const [x, y] = outline.pos(pose.distance, pose.offset)

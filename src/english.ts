@@ -510,26 +510,18 @@ export const messages = {
   切换横版: 'Landscape',
   切换竖版: 'Portrait',
   影子车: 'Ghost',
-  '静止发车，独享赛道。完赛后，再来一圈挑战自己的最快纪录。':
-    'One lap from a standing start. Finish to race your best time.',
-  本圈未获牌: 'No medal this lap',
   尚未获牌: 'No medals yet',
   首圈目标: 'First lap target',
   奖牌目标用时: 'Medal times',
   首次完赛: 'First finish',
   刷新个人纪录: 'New personal best',
   计时完成: 'Trial complete',
-  上次最佳: 'Previous best',
-  分段用时: 'Sector times',
   干净单圈: 'Clean lap',
-  '这里会记下你的最快一圈和三个计时段。完赛一次就能解锁自己的影子车。':
-    'Set your first time to unlock a ghost. Your best lap and three sector times will appear here.',
   '纪录按赛道、方向、车型、天气、时段、换挡方式和 ABS / TCS 组合区分。':
     'Records are separate for each track, direction, car, weather, time of day, transmission and ABS/TCS setting.',
   '当前纪录没有影子车，刷新纪录后可生成。': 'No ghost for this record. Beat it to create one.',
   '浏览器未能写入纪录，本次打开游戏期间仍可挑战。':
     'Couldn’t save this record. It’s available until you leave.',
-  '再跑一圈，试试能否超越自己的影子车。': 'Race again to beat your ghost.',
   再次挑战: 'Try again',
   首圈建档: 'First lap',
   计时中: 'Timing',

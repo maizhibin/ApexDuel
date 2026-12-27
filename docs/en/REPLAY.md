@@ -4,7 +4,7 @@
 
 After the start, open **Replay** from the pause menu or the results screen. The replay keeps up to the last 20 seconds. Early in the race it starts at the green light. It fills the screen so both players in a duel can watch the same corner together.
 
-- Select P1, P2 or any AI car in the driver menu. Time trials show only your car.
+- Select P1, P2 or any AI car in the driver menu. Time trials show only your car. Pause for the latest 20 seconds, or end the session to replay the final 20 seconds of your fastest lap.
 - Choose **Auto Director** from the camera menu or press **LB** once on a controller from the default view. The upper left shows the current shot. Select another camera to stop automatic cuts.
 - The trackside camera pans from beside the barrier. Use low chase to study corner exits, high chase to see the whole field, or a head-on tracking shot to see the nose of the car and its pursuers.
 - Drag the timeline to seek and choose 0.25×, 0.5×, 1× or 2× playback. The lower left shows the selected car's speed. If a driver's finish falls within the clip, a checkered flag appears. Tap it to start about three seconds before that driver crosses the line.

@@ -154,7 +154,8 @@ test('solo reference drivers complete both street directions in each weather wit
       const car = race.cars[0]
       race.brains[0] = makeAI(track, car.spec, 'hard', 0, car.offset)
       race.phase = 'racing'
-      while (car.finish === null && race.elapsed < track.length / 14) stepRace(race, inputs)
+      while (!race.trial?.completed && race.elapsed < track.length / 14) stepRace(race, inputs)
       assert.ok(race.trial?.result?.clean, `${weather}, reversed=${track.reversed}`)
+      assert.equal(race.trial.result.time, car.lastCrossing)
     }
 })

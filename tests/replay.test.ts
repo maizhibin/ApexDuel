@@ -130,11 +130,19 @@ test('repeated finish review leaves the actual lap, record and garage intact', (
   const recorder = raceRecorder(race)
   race.phase = 'racing'
   recorder.capture()
-  for (let i = 0; i < 120 * 100 && race.cars[0].finish === null; i++) {
+  for (let i = 0; i < 120 * 100 && !race.trial?.completed; i++) {
     stepRace(race, [go, go])
     recorder.capture()
   }
   assert.ok(race.trial?.result)
+  // The driver may keep going until the best finish is outside the live buffer.
+  const first = race.trial.result.time
+  for (let i = 0; i < 120 * 24; i++) {
+    stepRace(race, [idleControls(), idleControls()])
+    recorder.capture()
+  }
+  assert.ok((recorder.clip()?.start ?? 0) > first)
+  race.phase = 'finished'
   const state = () =>
     JSON.stringify([race.cars, race.sky, race.trial, race.elapsed, race.rules, race.phase])
   const before = state()

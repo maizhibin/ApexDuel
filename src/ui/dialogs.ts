@@ -198,7 +198,7 @@ function guide(race: Race) {
        ? ''
        : race.trial
          ? `<p><b>${tr('单圈计时')}</b>　${tr('全程分为三段。与个人最快圈相比，绿色负数代表领先，红色正数代表落后。全程不冲出赛道，可获得「干净单圈」。')}</p>
-   <p>${pick('跑完第一圈后，影子车会在下次挑战时重现你最快的一圈。', 'After your first finish you can race a ghost of your best lap. ')}${touch ? tr('进入暂停菜单') : tr('按 G 或进入暂停菜单')}${pick('可以开关影子车。', ' to toggle the ghost.')}</p>`
+   <p>${pick('冲线后继续刷圈，暂停可结束计时。影子车可按最快圈或各段最佳回放。', 'Keep lapping or end the session from Pause. Race your best lap or restart the ghost at each sector. ')}${touch ? tr('进入暂停菜单') : tr('按 G 或进入暂停菜单')}${pick('可以开关影子车。', ' to toggle the ghost.')}</p>`
          : `<p>${tr('直道跟在前车后方可借尾流提速。入弯前先减速，松开刹车再转向，回正后加速出弯。')}</p>
    <p>${solo ? tr('在发车区选择赛车，点右上角调整 AI 人数与难度。跑完全部圈数后按冲线顺序结算。') : `${pick('点车型名称分别换车，点赛道名称可加入 AI 对手。首位玩家冲线后，另一位还有', 'Pick each car separately. Select the track to add AI. When one player finishes, the other has')} ${grace} ${pick('秒完赛。AI 先冲线不会触发倒计时。', 'seconds to finish. AI drivers do not start the countdown.')}`}</p>`
    }
@@ -239,7 +239,7 @@ function paused(enabled: boolean, race: Race) {
         <button class="secondary" type="button" data-cmd="inputs">${icon('pad')}${tr('操控设置')}</button>
         <button class="secondary" type="button" data-cmd="help">${icon('question')}${tr('操作说明')}</button>
       </div>
-      ${menuBtn}
+      ${race.trial ? `<button class="secondary end-trial" type="button" data-cmd="${race.trial.sectors.length ? 'end-trial' : 'grid'}">${icon('race')}${race.trial.sectors.length ? pick('结束计时并结算', 'End session') : pick('结束计时', 'End session')}</button>` : menuBtn}
     </div>`
 }
 

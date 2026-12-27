@@ -9,6 +9,7 @@ import {
   isRecord,
   type RecordLap,
   timeDelta,
+  timeGap,
   trialKey,
 } from '../src/game/trial.ts'
 import { defaults, type Rules } from '../src/game/vehicles.ts'
@@ -27,8 +28,8 @@ function lap(record?: RecordLap) {
   const race = makeRace(course, 5, settings, record)
   race.phase = 'racing'
   const controls = [{ ...idleControls(), gas: true }, idleControls()] as const
-  for (let i = 0; i < 95 / timeStep && !race.cars[0].finish; i++) stepRace(race, controls)
-  assert.equal(race.phase, 'finished')
+  for (let i = 0; i < 95 / timeStep && !race.trial?.completed; i++) stepRace(race, controls)
+  assert.equal(race.phase, 'racing')
   assert.ok(race.trial?.result)
   return race
 }
@@ -38,15 +39,16 @@ test('a standing lap uses its own grid and session, no opponent contact or slips
   const data = race.trial
   assert.ok(data?.result)
   assert.ok(isRecord(data))
-  assert.deepEqual([race.laps, race.raceLaps, race.humans, race.cars.length], [1, 5, 1, 1])
-  assert.equal(race.cars[0].finish, data.result.time)
+  assert.deepEqual([race.laps, race.raceLaps, race.humans, race.cars.length], [Infinity, 5, 1, 1])
+  assert.equal(race.cars[0].finish, null)
+  assert.equal(race.cars[0].lastCrossing, data.result.time)
   assert.ok(data.result.trace)
   assert.equal(data.result.splits.length, 3)
   assert.equal(data.result.splits[2], data.result.time)
   assert.ok(data.result.speed > 100)
   const rematch = lap(data.result)
   assert.ok(rematch.trial?.reference)
-  assert.equal(rematch.cars[0].finish, race.cars[0].finish)
+  assert.equal(rematch.cars[0].lastCrossing, race.cars[0].lastCrossing)
   assert.deepEqual(rematch.trial.recording, data.recording)
   assert.equal(rematch.cars[0].draft, 0)
   assert.ok(!isRecord(rematch.trial))
@@ -61,7 +63,8 @@ test('a packed lap restores the actual path, steering and braking and same-dista
   assert.equal(ghostPose(restored, 0)?.distance, grid)
   assert.equal(ghostPose(restored, trial.result.time), undefined)
   assert.equal(ghostPose(restored, -1), undefined)
-  for (const [i, s] of trial.recording.slice(1, -1).entries()) {
+  assert.ok(trial.reference)
+  for (const [i, s] of trial.reference.slice(1, -1).entries()) {
     const t = (i + 1) / 12
     const p = ghostPose(restored, t)
     assert.ok(p)
@@ -93,7 +96,7 @@ test('sector timing interpolates first forward crossings and preserves the path 
     car.yaw = -0.32
     car.braking = i === 2
     if (i === 2) car.dirt = 0.6
-    if (i === 5) car.finish = 5.75 * dt
+    if (i === 5) car.distance = 7 + 2 / 0.75
     advanceTrial(timing, car, before, i * dt, dt)
   }
   const lap = timing.result
@@ -107,6 +110,8 @@ test('sector timing interpolates first forward crossings and preserves the path 
   assert.equal(ghostPose(next, dt * 3)?.braking, true)
   approx(ghostPose(next, dt * 3.5)?.distance ?? 0, 3)
   approx(ghostPose(next, dt * 5.375)?.distance ?? 0, 8)
+  approx(timing.lapStart, 5.75 * dt)
+  assert.equal(timing.recording[0].distance, 0)
   approx(timeDelta(next, 3, dt * 3.5) ?? 0, 2 * dt)
 })
 
@@ -175,4 +180,229 @@ test('a full store saves just times if possible and denied storage keeps session
   assert.equal(denied.visible, false)
   assert.equal(denied.save('a', row), false)
   assert.equal(denied.find('a')?.time, row.time)
+})
+
+test('a flying start carries speed, timing and the new personal ghost into each lap', () => {
+  const race = lap()
+  const trial = race.trial
+  assert.ok(trial)
+  const car = race.cars[0]
+  const initial = trial.result
+  assert.ok(initial)
+  const keys = [{ ...idleControls(), gas: true }, idleControls()] as const
+  assert.ok(car.speed > 35)
+  assert.ok(Math.abs(trial.lapStart - initial.time) < 1e-6)
+  assert.equal(trial.recording[0].distance, 0)
+  approx(trial.reference?.[0].distance ?? 0, grid)
+  assert.equal(ghostPose(trial, trial.lapStart)?.distance, course.length + grid)
+  const marks: number[][] = []
+  for (let i = 0; i < 400 / timeStep && trial.completed < 8; i++) {
+    const prev = car.speed
+    const before = trial.completed
+    stepRace(race, keys)
+    if (before === trial.completed) continue
+    const lap: RecordLap | undefined = trial.last
+    assert.ok(lap)
+    assert.equal(race.phase, 'racing')
+    assert.equal(car.finish, null)
+    assert.ok(Math.abs(prev - car.speed) < 1)
+    assert.ok(race.elapsed >= trial.lapStart && race.elapsed - trial.lapStart < timeStep)
+    assert.equal(car.lastCrossing, trial.lapStart)
+    assert.equal(lap.time, car.lapTimes.at(-1))
+    assert.equal(trial.splits.length, 0)
+    assert.ok(lap.time < initial.time)
+    assert.ok(trial.reference && trial.reference[0].distance === 0)
+    approx(ghostPose(trial, trial.lapStart)?.distance ?? 0, trial.completed * course.length)
+    approx(timeDelta(trial, trial.completed * course.length, trial.lapStart) ?? 1, 0)
+    marks.push(lap.splits.map((e, i) => e - (lap.splits[i - 1] ?? 0)))
+  }
+  assert.equal(trial.completed, 8)
+  assert.ok(new Set(trial.sectorLaps).size > 1)
+  assert.equal(trial.result?.time, Math.min(...car.lapTimes))
+  approx(
+    car.lapTimes.reduce((sum, d) => sum + d, 0),
+    trial.lapStart,
+  )
+  for (const i of [0, 1, 2]) {
+    approx(
+      trial.sectors[i].time,
+      Math.min(initial.splits[i] - (initial.splits[i - 1] ?? 0), ...marks.map((s) => s[i])),
+    )
+    assert.ok(trial.sectors[i].trace)
+  }
+  assert.ok(trial.result?.trace)
+  const restored = createTrial(car, course.length, trial.result, trial.sectors)
+  restored.bySector = true
+  for (let i = 0; i < 3; i++) {
+    const t = i * 80
+    restored.splits = Array.from({ length: i }, (_, k) => (k + 1) * 80)
+    const marker = (i * course.length) / 3
+    approx(ghostPose(restored, t)?.distance ?? -100, marker, 0.011)
+    approx(timeDelta(restored, marker, t + 0.1) ?? -1, 0.1, 0.003)
+    assert.equal(ghostPose(restored, t + trial.sectors[i].time + 0.001), undefined)
+  }
+})
+
+test('a slow lap can win one sector, incomplete laps never replace the full ghost', () => {
+  const car = makeRace(course, 1, settings).cars[0]
+  car.distance = 0
+  const trial = createTrial(car, 90)
+  let tick = 0
+  function pass(d: number, seconds: number, offset: number) {
+    const origin = car.distance
+    const steps = seconds * 120
+    for (let n = 1; n <= steps; n++) {
+      const prev = car.distance
+      car.distance = origin + ((d - origin) * n) / steps
+      car.offset = offset
+      advanceTrial(trial, car, prev, tick++ / 120, 1 / 120)
+    }
+  }
+  pass(30, 2, 1)
+  pass(60, 2, 1)
+  pass(90, 2, 1)
+  const first = trial.result
+  assert.ok(first?.trace)
+  pass(120, 3, 2)
+  pass(150, 1, 2)
+  pass(180, 4, 2)
+  assert.equal(trial.result, first)
+  assert.equal(trial.best, first)
+  assert.deepEqual(trial.sectorLaps, [1, 2, 1])
+  assert.deepEqual(
+    trial.sectors.map((s) => s.time),
+    [2, 1, 2],
+  )
+  assert.equal(ghostPose(trial, trial.lapStart + 2.5)?.offset, 1)
+  pass(210, 1, 3)
+  assert.equal(trial.result, first)
+  assert.equal(trial.completed, 2)
+  assert.deepEqual(trial.sectorLaps, [3, 2, 1])
+  trial.bySector = true
+  assert.equal(ghostPose(trial, trial.lapStart + 1.5)?.offset, 2)
+  pass(204, 1, 3)
+  pass(210, 1, 3)
+  assert.deepEqual(trial.splits, [1])
+  pass(240, 1, 3)
+  assert.equal(ghostPose(trial, trial.lapStart + 4.5)?.offset, 1)
+  const db = storage()
+  const book = recordBook(db)
+  assert.equal(book.save('q', first, trial.targets), true)
+  const restored = recordBook(db)
+  const future = createTrial(car, 90, restored.find('q'), restored.sectors('q'))
+  assert.deepEqual(future.best?.splits, [2, 4, 6])
+  assert.deepEqual(
+    future.targets.map((m) => m.time),
+    [1, 1, 2],
+  )
+  assert.equal(ghostPose(future, 0.5)?.offset, 1)
+  future.bySector = true
+  assert.equal(ghostPose(future, 0.5)?.offset, 3)
+  assert.equal(future.result, undefined)
+  assert.deepEqual(future.sectors, [])
+})
+
+test('completed sectors save before a first lap and merge across tabs with an older lap', () => {
+  const db = storage()
+  const a = recordBook(db),
+    b = recordBook(db)
+  a.show(true, true)
+  assert.ok(b.save('p', undefined, [{ time: 22 }]))
+  assert.equal(a.find('p'), undefined)
+  assert.equal(a.sectors('p')?.[0].time, 22)
+  assert.equal(recordBook(db).bySector, true)
+  assert.ok(b.save('p', fixed(72), [{ time: 22 }, { time: 24 }, { time: 24 }]))
+  assert.ok(a.save('p', fixed(90), [{ time: 21 }, { time: 25 }, { time: 27 }]))
+  assert.ok(b.save('p', fixed(70), [{ time: 22 }, { time: 23 }, { time: 25 }]))
+  const latest = recordBook(db)
+  assert.equal(latest.find('p')?.time, 70)
+  assert.deepEqual(
+    latest.sectors('p')?.map((s) => s.time),
+    [21, 23, 24],
+  )
+  assert.equal(latest.save('p', fixed(70.0001), [{ time: 20.9999 }]), false)
+})
+
+test('session results and historic targets remain separate after a slower run', () => {
+  const existing = fixed(20)
+  const run = lap(existing)
+  const trial = run.trial
+  assert.ok(trial)
+  assert.equal(trial.prior, existing)
+  assert.equal(trial.best, existing)
+  assert.ok(trial.result && trial.result.time > existing.time)
+  assert.equal(trial.bestLap, 1)
+  assert.equal(trial.sectors.length, 3)
+  assert.equal(isRecord(trial), false)
+  assert.equal(trial.revision, 0)
+})
+
+test('the clock, ties and deltas use the same two displayed milliseconds', () => {
+  assert.equal(timeGap(26.99949, 26.99951), -0.001)
+  assert.equal(timeGap(26.99951, 27.00049), 0)
+  assert.equal(timeGap(30.00099, 29.99949), 0.002)
+})
+
+test('an old single-lap save keeps its best sector ghost after a faster lap in a new tab', () => {
+  const db = storage()
+  const car = makeRace(course, 1, settings).cars[0]
+  car.distance = 0
+  const simulate = (times: number[], offset: number, best?: RecordLap) => {
+    car.distance = 0
+    const trial = createTrial(car, 900, best)
+    let tick = 0
+    for (const seconds of times) {
+      const base = car.distance
+      for (let i = 1; i <= seconds * 120; i++) {
+        const before = car.distance
+        car.distance = base + (300 * i) / (seconds * 120)
+        car.offset = offset
+        advanceTrial(trial, car, before, tick++ / 120, 1 / 120)
+      }
+    }
+    return trial
+  }
+  const old = simulate([9, 9, 9], 1.1)
+  db.setItem('apex.trials.v1', JSON.stringify([{ key: 'legacy', ...old.best }]))
+  const first = recordBook(db)
+  const second = recordBook(db)
+  const improved = simulate([8, 10, 8], -2.2, first.open('legacy')?.lap)
+  first.saveTrial('legacy', improved)
+  const stored = second.open('legacy')
+  assert.equal(stored?.lap?.time, 26)
+  const restored = createTrial(car, 900, stored?.lap, stored?.sectors)
+  restored.bySector = true
+  restored.splits = [8]
+  assert.equal(restored.targets[1].time, 9)
+  assert.equal(ghostPose(restored, 8.5)?.offset, 1.1)
+  const slower = simulate([7, 8, 8], 0.2, improved.best)
+  second.saveTrial('legacy', simulate([6, 8, 7], 0.5, improved.best))
+  first.saveTrial('legacy', slower)
+  assert.equal(first.open('legacy')?.lap?.time, 21)
+  assert.equal(slower.best?.time, 21)
+  assert.equal(slower.result?.time, 23)
+  assert.equal(slower.persisted, true)
+  assert.equal(isRecord(slower), false)
+})
+
+test('a trip through a wide Nordschleife runoff keeps both ghosts after reload', () => {
+  const track = circuits[7]
+  const race = makeRace(track, 1, settings)
+  race.phase = 'racing'
+  const keys = [{ ...idleControls(), gas: true }, idleControls()] as const
+  const trial = race.trial
+  assert.ok(trial)
+  let offset = 0
+  for (let i = 0; i < 750 / timeStep && !trial.completed; i++) {
+    stepRace(race, keys)
+    offset = Math.max(offset, Math.abs(race.cars[0].offset))
+  }
+  assert.ok(offset > 12)
+  assert.equal(trial.completed, 1)
+  const db = storage()
+  recordBook(db).saveTrial('ring', trial)
+  const saved = recordBook(db).open('ring')
+  const next = makeRace(track, 1, settings, saved?.lap, undefined, saved?.sectors)
+  assert.ok(next.trial?.reference)
+  assert.deepEqual(next.trial.traces.map(Boolean), [true, true, true])
 })

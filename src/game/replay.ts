@@ -55,14 +55,24 @@ export function raceRecorder(source: Race) {
       buffer[i++] = Number(vehicle.braking)
     }
   }
+  // Keep one bounded clip of the session best, even if the driver
+  // spends another hour practising. Pause still offers the live buffer.
+  let bestLap = 0
+  let bestClip: ReturnType<typeof playback> | undefined
   function capture() {
-    if (source.phase !== 'racing' || source.elapsed + 1e-8 < next) return
+    if (source.phase !== 'racing') return
+    if (source.trial && source.trial.bestLap > bestLap) {
+      bestLap = source.trial.bestLap
+      bestClip = clip(source.cars[0].lastCrossing)
+    }
+    if (source.elapsed + 1e-8 < next) return
     write(ring, ((first + count) % capacity) * stride)
     if (count === capacity) first = (first + 1) % capacity
     else count++
     next = source.elapsed + replayStep
   }
-  function clip() {
+  function clip(crossing?: number) {
+    if (source.phase === 'finished' && bestClip) return bestClip
     if (!count) return
     // Freeze a chronological copy once, only on opening the player. Replace
     // or append the exact paused/finish tick, often between two 30 Hz samples.
@@ -73,7 +83,7 @@ export function raceRecorder(source: Race) {
     frames.set(ring.subarray(first * stride, (first + head) * stride))
     frames.set(ring.subarray(0, (count - head) * stride), head * stride)
     write(frames, (size - 1) * stride)
-    return playback(source, frames, stride)
+    return playback(source, frames, stride, crossing)
   }
   return {
     capture,
@@ -85,11 +95,11 @@ export function raceRecorder(source: Race) {
 }
 export type Recording = ReturnType<typeof raceRecorder>
 
-function playback(source: Race, frames: Float64Array, stride: number) {
+function playback(source: Race, frames: Float64Array, stride: number, crossing?: number) {
   const end = frames[frames.length - stride]
   const start = Math.max(frames[0], end - replaySeconds)
   const duration = end - start
-  const finish: readonly (number | null)[] = source.cars.map((car) => car.finish)
+  const finish: readonly (number | null)[] = source.cars.map((car) => crossing ?? car.finish)
   // Only the rendering copy moves. No access to trial samples, lap awards or
   // AI state. Circuit and vehicle assets are shared as in a live view.
   const race: Race = {

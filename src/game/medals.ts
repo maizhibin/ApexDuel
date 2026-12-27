@@ -23,7 +23,19 @@ export function trialMedals(circuit: Circuit, rules: Rules, seconds?: number) {
   const elapsed = seconds === undefined ? undefined : Math.round(seconds * 1000)
   const rank = elapsed === undefined ? -1 : targets.findIndex((target) => elapsed <= target.ms)
   const earned = rank < 0 ? undefined : targets[rank]
-  const next = rank === 0 ? undefined : targets[rank < 0 ? targets.length - 1 : rank - 1]
+  const next =
+    elapsed === undefined
+      ? targets[0]
+      : rank === 0
+        ? undefined
+        : targets[rank < 0 ? targets.length - 1 : rank - 1]
   const gap = next && elapsed !== undefined ? elapsed - next.ms : undefined
   return { targets, earned, next, gap }
+}
+
+// Live targets follow the current lap only. A tie at the displayed
+// millisecond still earns the medal, just like the end-of-session report.
+export function liveMedal(targets: ReturnType<typeof trialMedals>['targets'], seconds: number) {
+  const now = Math.round(seconds * 1000)
+  return targets.find((target) => now <= target.ms)
 }

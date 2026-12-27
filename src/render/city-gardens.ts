@@ -3,6 +3,7 @@ import { SRGBColorSpace } from 'three'
 import type { Circuit, Point } from '../game/circuit.ts'
 import { streetNetwork } from '../game/city-streets.ts'
 import { hangzhouInWater, hangzhouNearest, hangzhouPlaces } from '../game/hangzhou.ts'
+import { onBeishan } from './beishan.ts'
 import { sectors } from './city-sectors.ts'
 import { type Batch, lit, seeded, solid, type XYZ } from './graphics.ts'
 import type { Surfaces } from './surfaces.ts'
@@ -35,7 +36,14 @@ export function cityGardens(root: Group, c: Circuit, mat: Surfaces, map: Texture
   const random = seeded(51431)
   const shades = ['#d2e49c', '#a6d4a1', '#f0e5ad', '#b5cc9c', '#aace84', '#bdd99d']
   const bark = ['#6e5740', '#726355', '#665d53', '#766954']
-  const plant = (b: Batch, p: Point, h: number, angle: number, type: number, close: boolean) => {
+  const plant = (
+    b: Batch | undefined,
+    p: Point,
+    h: number,
+    angle: number,
+    type: number,
+    close: boolean,
+  ) => {
     const [left, right] = [
       [427, 830],
       [840, 1432],
@@ -43,6 +51,8 @@ export function cityGardens(root: Group, c: Circuit, mat: Surfaces, map: Texture
     ][type]
     const r = (h * (right - left)) / 1774
     const shade = lit(shades[Math.floor(random() * shades.length)], 0.83 + random() * 0.36)
+    const trunk = close ? bark[Math.floor(random() * bark.length)] : undefined
+    if (!b) return
     const tint = lit(shade, 0.54)
     const y = -0.16
     for (let i = 0; i < 2; i++) {
@@ -63,10 +73,9 @@ export function cityGardens(root: Group, c: Circuit, mat: Surfaces, map: Texture
         shade,
       )
     }
-    if (close) {
+    if (trunk) {
       const a: XYZ = [p.x, 0, p.z]
       const crown: XYZ = [p.x + 0.12, h * 0.275, p.z + 0.08]
-      const trunk = bark[Math.floor(random() * bark.length)]
       // A solid fork and cast canopy shadow give the avenue depth from either seat.
       for (let i = 0; i < 3; i++) {
         const start = i === 0 ? a : crown
@@ -115,7 +124,9 @@ export function cityGardens(root: Group, c: Circuit, mat: Surfaces, map: Texture
       const city = s > 1300 && s < 3380
       const type = city && random() < 0.28 ? 2 : 1
       const h = (city ? 10.4 : 13.6) + random() * 4.8
-      plant(trees.at(p.x, p.z), p, h, Math.atan2(p.tx, -p.tz) + random() * 0.63, type, true)
+      // Preserve the sequence for the other streets and the distant hills.
+      const angle = Math.atan2(p.tx, -p.tz) + random() * 0.63
+      plant(onBeishan(s, c.length) ? undefined : trees.at(p.x, p.z), p, h, angle, type, true)
     }
   }
   // Layers of trees across the lake give the islands a separate silhouette.

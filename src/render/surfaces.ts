@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { auroraShader } from './aurora.ts'
+import { lakeAir } from './beishan-sky.ts'
 import { paintTexture, seeded, solid, tile } from './graphics.ts'
 
 function noiseTexture(ground = false, polar = false) {
@@ -254,6 +255,8 @@ export function makeSky(panorama: THREE.Texture) {
       uniforms: {
         panorama: { value: panorama },
         lowland: { value: 0 },
+        lakeSide: { value: 0 },
+        ridge: { value: null as THREE.Texture | null },
         canyon: { value: 0 },
         fjord: { value: 0 },
         polarNoise: { value: null as THREE.Texture | null },
@@ -283,6 +286,7 @@ export function makeSky(panorama: THREE.Texture) {
         p3+=dot(p3,p3.yzx+33.33);
         return fract((p3.x+p3.y)*p3.z);
       }
+      ${lakeAir}
       // Reuse the panorama's ridge detail and cloud shapes. Distance to the
       // world-space sun controls the warm horizon, with cool hills in shade.
       vec3 evening(vec3 d, vec3 texel, float u, float v, float luminance){
@@ -361,6 +365,14 @@ export function makeSky(panorama: THREE.Texture) {
         }
         if(fjord>0. && night>0. && altitude>.045){
           c+=aurora(yaw,altitude,clouds);
+        }
+        if(lakeSide!=0.&&night==0.){
+          float amount=lakeVisit()*(1.-clouds);
+          float humidity=exp(-max(0.,d.y)*3.7);
+          vec3 haze=mix(vec3(.8,.86,.86),vec3(.326,.532,.722),smoothstep(.015,.58,d.y));
+          vec3 air=mix(c,haze,(.34+.47*humidity)*(1.-dusk));
+          if(d.y<.09)air=hills(air,d,dusk,hash(floor(vec2(yaw*950.,0.))),0.);
+          c=mix(c,air,amount);
         }
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>

@@ -2,6 +2,9 @@ import { Group, type Texture } from 'three'
 import { type Circuit, circuitFor } from '../game/circuit.ts'
 import { driverPose } from '../game/city-drive.ts'
 import type { Race } from '../game/race.ts'
+import { avenueMaterials } from './beishan.ts'
+import { promenade } from './beishan-shore.ts'
+import { planeAvenue } from './beishan-trees.ts'
 import { cityBlocks } from './city-blocks.ts'
 import { cityGardens } from './city-gardens.ts'
 import { cityRoads } from './city-roads.ts'
@@ -14,16 +17,25 @@ import { solid } from './graphics.ts'
 import type { Surfaces } from './surfaces.ts'
 import { westLakeLandmarks } from './west-lake-landmarks.ts'
 
-export function cityWorld(root: Group, circuit: Circuit, mat: Surfaces, trees: Texture) {
+export function cityWorld(
+  root: Group,
+  circuit: Circuit,
+  mat: Surfaces,
+  trees: Texture,
+  changed: () => void,
+) {
   const map = new Group()
   map.rotation.y = circuit.reversed ? Math.PI : 0
   root.add(map)
   const forward = circuitFor(circuit.index)
   const terrain = cityTerrain(map, mat)
+  const avenue = avenueMaterials(changed)
   const sectors = [
     ...cityRoads(map, forward, mat),
     ...cityGardens(map, forward, mat, trees),
-    ...cityBlocks(map, mat),
+    ...cityBlocks(map, mat, avenue),
+    planeAvenue(map, forward, avenue),
+    ...promenade(map, forward, avenue),
   ]
   const lamps = solid()
   lamps.name = 'city-glow'
@@ -40,6 +52,7 @@ export function cityWorld(root: Group, circuit: Circuit, mat: Surfaces, trees: T
       return { x: p.x * sign, z: p.z * sign }
     })
     for (const update of sectors) update(focus)
+    avenue.lotus.visible = !race.sky.snow
     lamps.color.setScalar(race.sky.night ? 2.1 : race.sky.dusk ? 1.36 : 0.62)
     terrain(race, motion)
     signals(race)

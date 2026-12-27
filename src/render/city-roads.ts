@@ -2,38 +2,58 @@ import type { Group } from 'three'
 import { asphaltEdge, type Circuit, type Point } from '../game/circuit.ts'
 import { streetNetwork } from '../game/city-streets.ts'
 import { hangzhouBridges, hangzhouInWater, hangzhouJunctions, hangzhouRoadAt } from '../game/hangzhou.ts'
+import { onBeishan } from './beishan.ts'
 import { sectors } from './city-sectors.ts'
-import { type Batch, lit, paintTexture, solid, tile, type XYZ } from './graphics.ts'
+import { type Batch, lit, paintTexture, seeded, solid, tile, type XYZ } from './graphics.ts'
 import { place } from './road.ts'
 import type { Surfaces } from './surfaces.ts'
 
-function paving() {
-  return solid(
+function paving(avenue = false) {
+  const pavement = solid(
     tile(
       paintTexture(256, 256, (ctx) => {
-        ctx.fillStyle = '#969598'
+        const rand = seeded(441)
+        ctx.fillStyle = avenue ? '#757369' : '#969598'
         ctx.fillRect(0, 0, 256, 256)
         for (let j = 0; j < 8; j++)
           for (let i = -1; i < 4; i++) {
-            const value = 172 + ((i * 11 + j * 23 + 17) % 17)
+            const value = avenue ? 148 + Math.floor(rand() * 34) : 172 + ((i * 11 + j * 23 + 17) % 17)
             ctx.fillStyle = `rgb(${value + 1} ${value} ${value - 3})`
             ctx.fillRect(i * 64 + (j % 2) * 32 + 1, j * 32 + 1, 62, 30)
             ctx.fillStyle = '#ffffff42'
             ctx.fillRect(i * 64 + (j % 2) * 32, j * 32 + 1, 62, 1)
           }
-        ctx.fillStyle = '#c9ac68'
-        ctx.fillRect(68, 0, 26, 256)
-        ctx.fillStyle = '#ecd599'
-        for (let k = 72; k < 93; k += 6) ctx.fillRect(k, 0, 2, 256)
-        ctx.fillStyle = '#e4e1db'
+        const band = avenue ? 156 : 68
+        ctx.fillStyle = avenue ? '#b29862' : '#c9ac68'
+        ctx.fillRect(band, 0, avenue ? 19 : 26, 256)
+        ctx.fillStyle = avenue ? '#e1c68e' : '#ecd599'
+        for (let k = band + 4; k < band + (avenue ? 18 : 25); k += 6) ctx.fillRect(k, 0, 2, 256)
+        ctx.fillStyle = avenue ? '#b8b7ad' : '#e4e1db'
         ctx.fillRect(0, 0, 14, 256)
         for (let i = 0; i < 256; i += 64) {
           ctx.fillStyle = '#85858a'
           ctx.fillRect(0, i, 15, 2)
         }
+        if (avenue) {
+          const grain = ctx.getImageData(0, 0, 256, 256)
+          for (let i = 0; i < grain.data.length; i += 4) {
+            const shift = (rand() - 0.5) * 38 - ((i / 4) % 256 < 4 ? 24 : 0)
+            for (let k = 0; k < 3; k++) grain.data[i + k] += shift
+          }
+          ctx.putImageData(grain, 0, 0)
+          const shade = ctx.createLinearGradient(0, 0, 256, 0)
+          shade.addColorStop(0, '#251a0b3d')
+          shade.addColorStop(0.3, '#38281300')
+          shade.addColorStop(0.85, '#37231100')
+          shade.addColorStop(1, '#2019087a')
+          ctx.fillStyle = shade
+          ctx.fillRect(0, 0, 256, 256)
+        }
       }),
     ),
   )
+  if (avenue) pavement.name = 'pavement-detail'
+  return pavement
 }
 
 function crosswalk(b: Batch, c: Circuit, s: number, mat: Surfaces) {
@@ -75,6 +95,7 @@ function crosswalk(b: Batch, c: Circuit, s: number, mat: Surfaces) {
 export function cityRoads(root: Group, c: Circuit, mat: Surfaces) {
   const roads = sectors(root, mat.base, 355, 592)
   const sidewalk = paving()
+  const promenade = paving(true)
   const net = streetNetwork()
   const count = Math.ceil(c.length / 3.1)
   const step = c.length / count
@@ -126,7 +147,7 @@ export function cityRoads(root: Group, c: Circuit, mat: Surfaces) {
         place(q, outer, 0.125),
         place(q, a, 0.125),
         '#fcfcf9',
-        sidewalk,
+        onBeishan(s, c.length) ? promenade : sidewalk,
         0,
         s / 3.65,
         1,

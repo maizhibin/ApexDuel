@@ -367,7 +367,7 @@ test('two slots with matching liveries and different tunes highlight only the ch
 })
 
 test.describe('touch garage', () => {
-  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
   test('the three schemes and global switch stay tappable on wide and narrow phones in English', async ({
     page,
   }) => {
@@ -376,6 +376,7 @@ test.describe('touch garage', () => {
     await page.tap('#car-paint')
     const toggle = page.getByRole('switch', { name: 'Global livery' })
     await expect(toggle).toBeVisible()
+    const offset = () => page.locator('.exhibition').evaluate((el) => [el.scrollLeft, el.scrollTop])
     for (const [width, height] of [
       [320, 480],
       [390, 844],
@@ -411,7 +412,10 @@ test.describe('touch garage', () => {
       })
       expect(outside, `${width}×${height}`).toEqual([])
       await toggle.tap()
+      expect(await offset(), `preview after toggle at ${width}×${height}`).toEqual([0, 0])
       await page.tap('[data-scheme="2"]')
+      expect(await offset(), `preview after scheme at ${width}×${height}`).toEqual([0, 0])
+      await expect(page.locator('#studio canvas')).toBeInViewport({ ratio: 0.98 })
       await expect(page.locator('[data-scheme="2"]')).toHaveAttribute('aria-pressed', 'true')
     }
     await toggle.tap()

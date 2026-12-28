@@ -61,6 +61,13 @@ export function padNavigation(dialog: HTMLDialogElement, start: HTMLElement) {
     if (action !== 'left' && action !== 'right' && action !== 'up' && action !== 'down') return
     const [dx, dy] = directions[action]
     if (dx && adjust(current, dx)) return
+    // The preview separates the Livery tab and the swatches. Keep Down
+    // predictable when the color palette moves below the car on a phone.
+    if (action === 'down' && current.id === 'paint') {
+      const swatches = nodes.filter((node) => node.hasAttribute('data-scheme'))
+      const active = swatches.find((node) => node.getAttribute('aria-pressed') === 'true')
+      if (swatches.length) return (active ?? swatches[0]).focus({ preventScroll: true })
+    }
     // A scrolled strip can put a neighbouring card behind a clipped edge.
     // Follow its DOM order even when the next item is entirely out of view.
     const onStrip = primary && current.matches(cards)

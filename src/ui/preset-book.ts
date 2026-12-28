@@ -6,9 +6,16 @@ import { readSetup } from './tuning.ts'
 export type Preset = { vehicle: Model; setup: Setup }
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-function key(player: Player, slot: number) {
-  if ((player === 0 || player === 1) && Number.isInteger(slot) && slot >= 0 && slot < 3)
-    return `apex.preset.v1.${player}.${slot}`
+function key(player: Player, vehicle: Model, slot: number) {
+  if (
+    (player === 0 || player === 1) &&
+    typeof vehicle === 'string' &&
+    Object.hasOwn(vehicles, vehicle) &&
+    Number.isInteger(slot) &&
+    slot >= 0 &&
+    slot < 3
+  )
+    return `apex.preset.v2.${player}.${vehicle}.${slot}`
 }
 
 function normalize(player: Player, value: Preset | undefined): Preset | undefined {
@@ -29,11 +36,17 @@ function decode(player: Player, raw: string | null) {
 
 export function presetBook(store?: Store) {
   const storage = () => store ?? localStorage
-  // One key per seat and slot. Read through to other tabs, except when a
+  // One key per seat, model and slot. Read through to other tabs, except when a
   // failed write or deletion must shadow the older copy on disk in this tab.
   const cache = new Map<string, Preset | undefined>()
   const pending = new Set<string>()
-  function write(id: string, value?: Preset) {
+  function legacy(player: Player, vehicle: Model, slot: number) {
+    const item = decode(player, storage().getItem(`apex.preset.v1.${player}.${slot}`))
+    if (item?.vehicle === vehicle) return item
+  }
+  function write(player: Player, vehicle: Model, slot: number, value?: Preset) {
+    const id = key(player, vehicle, slot)
+    if (!id) return false
     cache.set(id, value)
     try {
       const target = storage()
@@ -41,6 +54,8 @@ export function presetBook(store?: Store) {
       // In that case do not overwrite the unreadable copy.
       target.getItem(id)
       if (value) target.setItem(id, JSON.stringify(value))
+      // A tombstone prevents an old preset reappearing after deletion.
+      else if (legacy(player, vehicle, slot)) target.setItem(id, 'null')
       else target.removeItem(id)
       pending.delete(id)
       return true
@@ -50,12 +65,14 @@ export function presetBook(store?: Store) {
     }
   }
   return {
-    get(player: Player, slot: number): Preset | undefined {
-      const id = key(player, slot)
+    get(player: Player, vehicle: Model, slot: number): Preset | undefined {
+      const id = key(player, vehicle, slot)
       if (!id) return
       if (!pending.has(id)) {
         try {
-          cache.set(id, decode(player, storage().getItem(id)))
+          const raw = storage().getItem(id)
+          const item = raw === null ? legacy(player, vehicle, slot) : decode(player, raw)
+          cache.set(id, item?.vehicle === vehicle ? item : undefined)
         } catch {
           // If read access was revoked, retain the last known copy.
         }
@@ -64,17 +81,14 @@ export function presetBook(store?: Store) {
       if (value) return { vehicle: value.vehicle, setup: { ...value.setup } }
     },
     save(player: Player, slot: number, preset: Preset) {
-      const id = key(player, slot)
-      if (!id) return false
       const value = normalize(player, preset)
-      return value ? write(id, value) : false
+      return value ? write(player, value.vehicle, slot, value) : false
     },
-    remove(player: Player, slot: number) {
-      const id = key(player, slot)
-      return id ? write(id) : false
+    remove(player: Player, vehicle: Model, slot: number) {
+      return write(player, vehicle, slot)
     },
-    transient(player: Player, slot: number) {
-      const id = key(player, slot)
+    transient(player: Player, vehicle: Model, slot: number) {
+      const id = key(player, vehicle, slot)
       return id ? pending.has(id) : false
     },
   }

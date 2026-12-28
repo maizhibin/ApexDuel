@@ -1,9 +1,11 @@
 import { type Circuit, circuits } from '../game/circuit.ts'
 import { measureSetup } from '../game/garage.ts'
+import { copyLivery, type Livery, liveryFor, numberText, patterns, sameLivery } from '../game/livery.ts'
 import type { Player, Race } from '../game/race.ts'
 import { timeNames, weatherNames } from '../game/setup.ts'
 import { editions, garage, isPrototype, type Model, marques, vehicles } from '../game/vehicles.ts'
 import { english, lapCount, pick, tr, trackLabels, trackText } from '../i18n.ts'
+import { type CarLiveries, modelScheme } from './car-liveries.ts'
 import { osm, tourTitle } from './city.ts'
 import { vehicleInfo } from './dialogs.ts'
 import { el, mapPath } from './hud.ts'
@@ -14,6 +16,7 @@ type Page = Exclude<Screen, 'grid'>
 type Hooks = {
   chooseTrack: (index: number, reverse: boolean) => void
   chooseCar: (id: Player, model: Model) => void
+  liveries: (id: Player) => CarLiveries
   display: (id: Player, host: HTMLElement) => void
   garage: (id: Player, tab: 'appearance' | 'tuning') => void
   options: () => void
@@ -26,6 +29,7 @@ const thumbnails = import.meta.glob<string>('../art/garage/*.webp', {
   import: 'default',
   query: '?url',
 })
+const stockPhoto = (model: Model) => thumbnails[`../art/garage/${model}.webp`]
 const all = pick('全部', 'All')
 const groups = {
   original: tr('原创赛道'),
@@ -93,7 +97,8 @@ function carCards() {
       (
         m,
       ) => `<button type="button" class="choice-card" data-car="${m}" data-class="${series(m)}" aria-label="${vehicles[m].name}">
-    <img draggable="false" src="${thumbnails[`../art/garage/${m}.webp`]}" alt="">
+    <img draggable="false" src="${stockPhoto(m)}" alt="">
+    <i class="tile-paint" aria-hidden="true"></i>
     <span class="tile-name">${vehicles[m].short}</span>
     <span class="tile-tick">${icon('check')}</span>
   </button>`,
@@ -125,7 +130,7 @@ function pageMarkup(screen: Page) {
           <div id="driver-choice"></div>
           <div id="spec-sheet" aria-live="polite"></div>
           <div class="workshop-tools">
-            <button id="car-paint" type="button" aria-haspopup="dialog">${icon('paint')}${tr('涂装')}</button>
+            <button id="car-paint" type="button" aria-haspopup="dialog">${icon('paint')}<span></span></button>
             <button id="car-tune" type="button" aria-haspopup="dialog">${icon('tune')}${pick('调校', 'Tune')}</button>
           </div>
          </div>
@@ -162,6 +167,8 @@ export function selection(hooks: Hooks) {
   let filter = 'all'
   let items: HTMLButtonElement[] = []
   let current = 0
+  type Photo = { look: Livery; url?: string }
+  const photos = [new Map<Model, Photo>(), new Map<Model, Photo>()]
   const swatch = document.createElement('canvas')
   swatch.width = 384
   swatch.height = 192
@@ -231,8 +238,55 @@ export function selection(hooks: Hooks) {
     el('event-options').innerHTML =
       `${icon('tune')}<b>${tr('比赛设置')}</b><span>${laps}</span><span>${icon(weather)}${weatherNames[weather]}</span><span>${icon(time === 'day' ? 'clear' : time)}${timeNames[time]}</span>${icon('more')}`
   }
+  // Keep a small snapshot of each car seen on this page. A repaint, a
+  // driver change or a late blob callback must not show another car's look.
+  function rememberPhoto(id: Player, model: Model, look: Livery) {
+    const cache = photos[id]
+    const prior = cache.get(model)
+    if (prior && sameLivery(prior.look, look)) return
+    if (prior?.url) URL.revokeObjectURL(prior.url)
+    const photo: Photo = { look: copyLivery(look) }
+    cache.set(model, photo)
+    swatch.toBlob(
+      (blob) => {
+        if (!blob || cache.get(model) !== photo) return
+        photo.url = URL.createObjectURL(blob)
+        if (driver === id) showPhotos()
+      },
+      'image/webp',
+      0.9,
+    )
+  }
+  function showPhotos() {
+    const { global, cars } = hooks.liveries(driver)
+    for (const node of root.querySelectorAll<HTMLButtonElement>('[data-car]')) {
+      const model = node.dataset.car as Model
+      const photo = photos[driver].get(model)
+      const style = global ? race.rules.setup[driver] : (cars[model] ?? modelScheme(model, driver))
+      const look = liveryFor(driver, style)
+      const image = node.querySelector('img')
+      if (!image) continue
+      const url = photo && sameLivery(photo.look, look) ? photo.url : undefined
+      if (image.dataset.photo !== url) {
+        image.src = url ?? stockPhoto(model)
+        if (url) image.dataset.photo = url
+        else delete image.dataset.photo
+      }
+      node.setAttribute(
+        'aria-description',
+        `${look.palette.name} · ${patterns[look.pattern].name} · #${numberText(look.raceNumber)}`,
+      )
+      node.style.setProperty('--body-paint', look.palette.color)
+      node.style.setProperty('--accent-paint', look.palette.accent)
+    }
+  }
   function drawCar() {
     const { model, spec } = race.cars[driver]
+    const { global } = hooks.liveries(driver)
+    const paint = el('car-paint')
+    paint.toggleAttribute('data-global', global)
+    const label = paint.querySelector('span')
+    if (label) label.textContent = global ? pick('全局涂装', 'Global livery') : tr('涂装')
     const tabs = el('driver-choice')
     tabs.hidden = race.humans === 1
     const prior = (document.activeElement as HTMLElement)?.dataset.driver
@@ -275,10 +329,18 @@ export function selection(hooks: Hooks) {
       ctx.clearRect(0, 0, swatch.width, swatch.height)
       ctx.drawImage(frame, (swatch.width - w) / 2, (swatch.height - h) / 2, w, h)
       root.querySelector(`[data-car="${model}"]`)?.append(swatch)
+      rememberPhoto(driver, model, race.cars[driver])
     }
+    showPhotos()
   }
   function update(screen: Screen, next: Race) {
     race = next
+    if (page === 'cars' && screen !== 'cars') {
+      for (const cache of photos) {
+        for (const { url } of cache.values()) if (url) URL.revokeObjectURL(url)
+        cache.clear()
+      }
+    }
     root.hidden = screen === 'grid'
     if (screen === 'grid') {
       if (page) root.replaceChildren()

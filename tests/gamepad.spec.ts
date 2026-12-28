@@ -492,6 +492,32 @@ test('a controller can save, reload and confirm a garage preset without a pointe
   }
 })
 
+test('the D-pad can preview all three car schemes and toggle global livery from car selection', async ({
+  page,
+}) => {
+  await load(page)
+  await page.evaluate(() => window.connectPad(0))
+  await page.click('#selection-home')
+  await page.click('#track-next')
+  await page.click('#car-paint')
+  const scope = page.locator('#global-livery')
+  await expect(page.locator('#paint')).toBeFocused()
+  await press(page, 0, 13)
+  for (const index of [0, 1, 2]) {
+    if (index) await press(page, 0, 15)
+    const tile = page.locator(`[data-scheme="${index}"]`)
+    await expect(tile).toBeFocused()
+    await press(page, 0, 0)
+    await expect(tile).toHaveAttribute('aria-pressed', 'true')
+  }
+  await press(page, 0, 15)
+  await expect(scope).toBeFocused()
+  await press(page, 0, 0)
+  await expect(scope).toBeChecked()
+  await press(page, 0, 9)
+  await expect(page.locator('#car-paint')).toHaveText('全局涂装')
+})
+
 test('the D-pad reaches the daily draft and B cancels without applying it', async ({ page }) => {
   await load(page)
   await page.evaluate(() => window.connectPad(0))

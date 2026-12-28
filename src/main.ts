@@ -46,7 +46,8 @@ import { trialKey } from './game/trial.ts'
 import { type Model, type Rules, vehicles } from './game/vehicles.ts'
 import { makeStudio } from './render/showroom.ts'
 import { makeView } from './render/view.ts'
-import { changeSection, updateFinish } from './ui/appearance.ts'
+import { bindSchemes, changeSection, updateFinish } from './ui/appearance.ts'
+import { forModel, liveryDraft, modelScheme, rememberLivery, withLivery } from './ui/car-liveries.ts'
 import { dismissPhoto, mapAction } from './ui/city.ts'
 import { controls } from './ui/controls.ts'
 import { cupBook } from './ui/cup-book.ts'
@@ -72,7 +73,7 @@ import {
   forecast,
   type GridEdit,
   loadSettings,
-  readSetup,
+  selectModel,
   settingsWriter,
   updateTuning,
 } from './ui/tuning.ts'
@@ -110,6 +111,9 @@ async function run() {
   let race = lineup(initial.circuit, initial.laps, initial.rules)
   languageControls(() => (visiting && !cup ? cityLinks[race.rules.mode] : undefined))
   let draft = factory()
+  let finishes: ReturnType<typeof liveryDraft>
+  let syncSchemes: ReturnType<typeof bindSchemes>
+  let syncColors: ReturnType<typeof bindFinish>
   let slot: Player = 0
   let studio: ReturnType<typeof makeStudio> | undefined
   let modal: Modal | 'cup' | null = null
@@ -209,11 +213,11 @@ async function run() {
         vehicles: [...race.rules.vehicles],
         setup: [...race.rules.setup],
       }
-      rules.vehicles[id] = model
-      rules.setup[id] = readSetup(id, model, rules.setup[id]) ?? factory()
-      remember({ kind: 'garage', id, vehicle: model, setup: rules.setup[id] })
+      selectModel(rules, local.liveries[id], id, model)
+      remember({ kind: 'vehicle', id, vehicle: model })
       prepare('grid', race.circuit, race.raceLaps, rules)
     },
+    liveries: (id) => local.liveries[id],
     display(id, host) {
       const car = race.cars[id]
       studio ??= makeStudio()
@@ -299,6 +303,7 @@ async function run() {
     updateTuning(model, race.rules.weather, draft, slot)
     const livery = liveryFor(slot, draft)
     updateFinish(livery)
+    syncSchemes(model, livery, finishes.global)
     const kit = equipment(vehicles[model], draft, race.rules.weather)
     if (measure) {
       const result = measureSetup(model, race.rules.weather, draft)
@@ -375,11 +380,18 @@ async function run() {
     if (!dialog.open) dialog.showModal()
     if (name === 'garage') {
       draft = { ...race.rules.setup[slot] }
-      bindFinish(
+      finishes = liveryDraft(local.liveries[slot], slot, race.rules.vehicles[slot])
+      syncColors = bindFinish(
         slot,
         () => draft,
         () => preview(false),
+        () => modelScheme(el<HTMLFormElement>('garage-options').vehicle.value as Model, slot),
       )
+      syncSchemes = bindSchemes(presets, slot, (look, saved) => {
+        draft = withLivery(slot, draft, saved ? look : { ...look, raceNumber: draft.raceNumber })
+        syncColors()
+        preview(false)
+      })
       changeSection(tab)
       preview()
     }
@@ -484,6 +496,12 @@ async function run() {
     cup = !reset && prior && !finished(prior) ? prior : enterCup(cups.choice, regularGrid.rules, prior)
     cups.save(cup)
     const { circuit, laps, rules } = stageSetup(cup, regularGrid.rules)
+    // A resumed cup may be locked to a different model from today's garage.
+    rules.setup = [...rules.setup]
+    for (const id of [0, 1] as const) {
+      if (rules.vehicles[id] !== regularGrid.rules.vehicles[id])
+        rules.setup[id] = forModel(local.liveries[id], id, rules.vehicles[id], rules.setup[id])
+    }
     prepare('countdown', circuit, laps, rules)
   }
   function advance() {
@@ -743,8 +761,8 @@ async function run() {
         slot,
         () => ({ vehicle: form.vehicle.value as Model, setup: { ...draft } }),
         (saved) => {
-          form.vehicle.value = saved.vehicle
           draft = { ...saved.setup }
+          syncColors()
           preview()
         },
       )
@@ -769,6 +787,14 @@ async function run() {
     const target = event.target
     if (modal !== 'garage' || !(target instanceof HTMLInputElement)) return
     switch (target.name) {
+      case 'vehicle':
+        draft = finishes.switchCar(target.value as Model, draft)
+        syncColors()
+        break
+      case 'global':
+        draft = finishes.toggle(draft)
+        syncColors()
+        break
       case 'tyre':
         draft.tyre = target.value as typeof draft.tyre
         break
@@ -828,10 +854,12 @@ async function run() {
       setup: [...race.rules.setup],
     }
     if (modal === 'garage') {
-      rules.vehicles[slot] = data.get('vehicle') as Model
+      const vehicle = data.get('vehicle') as Model
+      rules.vehicles[slot] = vehicle
       studio?.release()
       rules.setup[slot] = { ...draft }
-      remember({ kind: 'garage', id: slot, vehicle: rules.vehicles[slot], setup: rules.setup[slot] })
+      rememberLivery(local.liveries[slot], slot, vehicle, draft, finishes.global)
+      remember({ kind: 'garage', id: slot, vehicle, setup: rules.setup[slot], global: finishes.global })
       prepare('grid', race.circuit, race.raceLaps, rules)
     } else if (modal === 'setup') {
       setGuide(data.has('guide'))

@@ -95,7 +95,12 @@ export function syncEditor({ raceNumber, palette }: Livery) {
 
 // Rebind only when the dialog gets new markup. The mechanical reset may replace
 // the draft object; never keep a reference to an obsolete draft or to grid rules.
-export function bindFinish(id: number, current: () => LiveryOptions, preview: () => void) {
+export function bindFinish(
+  id: number,
+  current: () => LiveryOptions,
+  preview: () => void,
+  stock: () => LiveryOptions,
+) {
   const root = el('appearance')
   const presets = el('paint-presets')
   const editor = el('paint-editor')
@@ -154,7 +159,7 @@ export function bindFinish(id: number, current: () => LiveryOptions, preview: ()
   }
   el('back-to-paints').onclick = back
   el('restore-paint').onclick = () => {
-    const defaults = liveryFor(id)
+    const defaults = liveryFor(id, stock())
     preset(defaults.paint)
     const draft = current()
     draft.pattern = defaults.pattern
@@ -207,4 +212,7 @@ export function bindFinish(id: number, current: () => LiveryOptions, preview: ()
     else draft[part] = readChannels()
     update()
   })
+  return () => {
+    if (!editor.hidden) select(part)
+  }
 }

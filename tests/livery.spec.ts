@@ -187,6 +187,8 @@ test.describe('standalone touch paint editor', () => {
     for (const [width, height] of [
       [320, 480],
       [390, 844],
+      [568, 260],
+      [568, 284],
       [568, 320],
       [844, 390],
       [874, 292],
@@ -195,7 +197,12 @@ test.describe('standalone touch paint editor', () => {
       await page.setViewportSize({ width, height })
       const outside = await page.locator('dialog').evaluate((d) => {
         const box = d.getBoundingClientRect()
-        return [...d.querySelectorAll('#paint-editor button,#paint-editor input,.action,#studio')]
+        if (d.scrollHeight > d.clientHeight + 1) return ['dialog scroll']
+        return [
+          ...d.querySelectorAll(
+            '#paint-editor button,#paint-editor input,.action,#studio,#global-livery,[data-scheme]',
+          ),
+        ]
           .filter((n) => {
             const r = n.getBoundingClientRect()
             return (

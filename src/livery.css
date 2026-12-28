@@ -4,6 +4,8 @@
 }
 .painting .exhibition {
   container-type: inline-size;
+  /* Keep taps from scrolling the preview into the oversize floor grid in WebKit. */
+  overflow: clip;
 }
 .painting #studio {
   bottom: 48px;

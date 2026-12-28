@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { circuitFor, circuits } from '../src/game/circuit.ts'
+import { liveryFor, paints, patterns, readLivery } from '../src/game/livery.ts'
 import { factory, type TimeOfDay, timeNames } from '../src/game/setup.ts'
-import { defaults, type Rules } from '../src/game/vehicles.ts'
+import { defaults, garage, type Rules } from '../src/game/vehicles.ts'
+import { forModel, liveryDraft, modelScheme } from '../src/ui/car-liveries.ts'
 import { loadSettings, saveSettings, settingsWriter } from '../src/ui/tuning.ts'
 
 function withStorage(run: (store: Map<string, string>) => void) {
@@ -19,6 +21,115 @@ function withStorage(run: (store: Map<string, string>) => void) {
     else Reflect.deleteProperty(globalThis, 'localStorage')
   }
 }
+
+test('each model has three distinct stock schemes, independent of player and mechanical setup', () => {
+  const all = new Set<string>()
+  for (const model of garage) {
+    const stock = [0, 1, 2].map((index) => modelScheme(model, index))
+    assert.equal(new Set(stock.map((item) => item.paint)).size, 3, model)
+    for (const item of stock) {
+      assert.ok(paints[item.paint])
+      assert.ok(patterns[item.pattern])
+    }
+    all.add(JSON.stringify(stock))
+    for (const id of [0, 1] as const) {
+      const setup = { ...factory(), tyre: 'wet' as const, manual: true }
+      const active = forModel({ global: false, cars: {} }, id, model, {
+        ...setup,
+        primaryColor: '#c043ad',
+        raceNumber: 77,
+      })
+      assert.deepEqual(active, { ...setup, ...stock[id] })
+      assert.equal(liveryFor(id, active).raceNumber, id + 1)
+    }
+  }
+  assert.equal(all.size, garage.length)
+})
+
+test('legacy livery stays with its model through switching, global mode, reload and restoration', () => {
+  withStorage((store) => {
+    const key = 'apex.garage.v1'
+    const active = {
+      ...factory(),
+      paint: 9,
+      pattern: 3,
+      primaryColor: '#defede',
+      accentColor: '#cba000',
+      raceNumber: 68,
+      manual: true,
+    }
+    const raw = JSON.stringify({ ...defaults, setup: [active, factory()] })
+    store.set(key, raw)
+    const restored = loadSettings()
+    assert.deepEqual(restored.liveries[0], { global: false, cars: { m4: readLivery(0, active) } })
+    assert.equal(store.get(key), raw)
+    const write = settingsWriter()
+    const switchTo = (vehicle: 'm4' | 'amg') => {
+      assert.ok(write({ kind: 'vehicle', id: 0, vehicle }))
+      return loadSettings().rules.setup[0]
+    }
+    assert.deepEqual(switchTo('amg'), { ...factory(), manual: true, ...modelScheme('amg', 0) })
+    const amg = { ...factory(), paint: 6, pattern: 1, raceNumber: 39 }
+    assert.ok(write({ kind: 'garage', id: 0, vehicle: 'amg', setup: amg }))
+    assert.deepEqual(readLivery(0, switchTo('m4')), readLivery(0, active))
+    const common = { ...factory(), paint: 3, pattern: 4, accentColor: '#aafa55', raceNumber: 99 }
+    assert.ok(write({ kind: 'garage', id: 0, vehicle: 'm4', setup: common, global: true }))
+    assert.deepEqual(switchTo('amg'), common)
+    assert.ok(write({ kind: 'vehicle', id: 1, vehicle: 'amg' }))
+    const shared = loadSettings()
+    assert.deepEqual(shared.rules.setup[1], { ...factory(), ...modelScheme('amg', 1) })
+    assert.deepEqual(shared.liveries[0].cars, { m4: readLivery(0, active), amg: readLivery(0, amg) })
+    const draft = liveryDraft(shared.liveries[0], 0, 'amg')
+    assert.equal(draft.global, true)
+    const back = draft.toggle(shared.rules.setup[0])
+    assert.deepEqual(back, amg)
+    assert.ok(write({ kind: 'garage', id: 0, vehicle: 'amg', setup: back, global: draft.global }))
+    assert.deepEqual(readLivery(0, switchTo('m4')), readLivery(0, active))
+    assert.deepEqual(switchTo('amg'), amg)
+    assert.equal(loadSettings().liveries[0].global, false)
+  })
+})
+
+test('temporary storage failure preserves both model changes and retries in order over another tab', () => {
+  withStorage(() => {
+    const writer = settingsWriter()
+    const save = localStorage.setItem
+    localStorage.setItem = () => {
+      throw new Error('full')
+    }
+    const red = { ...factory(), paint: 0, pattern: 4, raceNumber: 45 }
+    const blue = { ...factory(), paint: 1, pattern: 2, raceNumber: 72 }
+    assert.equal(writer({ kind: 'garage', id: 0, vehicle: 'amg', setup: red }), false)
+    assert.equal(writer({ kind: 'garage', id: 0, vehicle: 'm4', setup: blue }), false)
+    assert.equal(writer({ kind: 'vehicle', id: 0, vehicle: 'amg' }), false)
+    localStorage.setItem = save
+    const other = settingsWriter()
+    assert.ok(other({ kind: 'garage', id: 0, vehicle: 'r8', setup: { ...factory(), raceNumber: 24 } }))
+    assert.ok(writer({ kind: 'lights', id: 0, lamps: 'on' }))
+    const state = loadSettings()
+    assert.equal(state.liveries[0].cars.r8?.raceNumber, 24)
+    assert.deepEqual(state.liveries[0].cars.m4, readLivery(0, blue))
+    assert.deepEqual(state.rules.setup[0], { ...red, lamps: 'on' })
+  })
+})
+
+test('draft paints, switching and global previews cannot mutate saved cars before confirmation', () => {
+  withStorage(() => {
+    const write = settingsWriter()
+    const local = { ...factory(), paint: 1, pattern: 3, primaryColor: '#1222ff', raceNumber: 35 }
+    write({ kind: 'garage', id: 0, vehicle: 'amg', setup: local })
+    const book = loadSettings().liveries[0]
+    const draft = liveryDraft(book, 0, 'amg')
+    const edited = { ...local, raceNumber: 61 }
+    const stock = draft.switchCar('r8', edited)
+    assert.deepEqual(readLivery(0, stock), modelScheme('r8', 0))
+    const global = draft.toggle(stock)
+    assert.deepEqual(draft.switchCar('amg', global), stock)
+    assert.deepEqual(draft.toggle(global), edited)
+    assert.deepEqual(book, loadSettings().liveries[0])
+    assert.deepEqual(loadSettings().rules.setup[0], local)
+  })
+})
 
 test('writers update separate cars, lights and modes without rolling back another tab', () => {
   withStorage(() => {

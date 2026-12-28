@@ -1,10 +1,90 @@
-import { type Livery, paints, patterns } from '../game/livery.ts'
-import { tr } from '../i18n.ts'
+import {
+  type Livery,
+  type LiveryOptions,
+  liveryFor,
+  numberText,
+  paints,
+  patterns,
+  sameLivery,
+} from '../game/livery.ts'
+import type { Player } from '../game/race.ts'
+import type { Model } from '../game/vehicles.ts'
+import { pick, tr } from '../i18n.ts'
+import { modelScheme } from './car-liveries.ts'
 import { el } from './hud.ts'
 import { icon } from './icons.ts'
 import { customButtons, paintEditor, syncEditor } from './paint-editor.ts'
+import type { PresetBook } from './preset-book.ts'
 
 type Section = 'models' | 'appearance' | 'tuning' | 'presets'
+export function schemeBar(id: Player) {
+  const title = pick('配色方案', 'Color schemes')
+  const hint = pick(
+    `开启后 P${id + 1} 的所有车型共用当前涂装，关闭后恢复各车的配色。`,
+    `Use this livery on all P${id + 1} cars. Turn off to restore individual liveries.`,
+  )
+  return `<div class="scheme-bar">
+    <div role="group" class="schemes" aria-label="${title}">
+      <span>${title}</span>
+      ${[0, 1, 2].map((i) => `<button type="button" data-scheme="${i}"><i></i>${numberText(i + 1)}</button>`).join('')}
+    </div>
+    <label class="livery-scope" title="${hint}">${pick('全局涂装', 'Global livery')}
+      <input type="checkbox" role="switch" id="global-livery" name="global" aria-description="${hint}">
+    </label>
+  </div>`
+}
+
+// Only the full Presets tab restores tuning. These three shortcuts take
+// just the appearance from the same slots, or show the model's stock looks.
+export function bindSchemes(
+  book: PresetBook,
+  id: Player,
+  apply: (look: LiveryOptions, saved: boolean) => void,
+) {
+  const buttons = [...el('garage-options').querySelectorAll<HTMLButtonElement>('[data-scheme]')]
+  const toggle = el<HTMLInputElement>('global-livery')
+  let shown: Model | undefined
+  type Choice = { look: Livery; saved: boolean }
+  let choices: Choice[] = []
+  let picked = -1
+  return (model: Model, current: Livery, global: boolean) => {
+    toggle.checked = global
+    if (el('appearance').hidden) {
+      shown = undefined
+      return
+    }
+    if (shown !== model) {
+      shown = model
+      picked = -1
+      choices = buttons.map((button, index) => {
+        const saved = book.get(id, model, index)
+        const source = saved?.setup ?? modelScheme(model, index)
+        const look = liveryFor(id, source)
+        const { palette, pattern, raceNumber } = look
+        const label = saved ? pick('已存方案', 'Saved preset') : pick('原厂配色', 'Factory scheme')
+        const title = `${label} ${numberText(index + 1)} · ${palette.name} · ${patterns[pattern].name}${saved ? ` · #${numberText(raceNumber)}` : ''}`
+        button.title = title
+        button.setAttribute('aria-label', title)
+        button.toggleAttribute('data-saved', !!saved)
+        button.style.setProperty('--base', palette.color)
+        button.style.setProperty('--accent', palette.accent)
+        button.onclick = () => {
+          picked = index
+          apply(source, !!saved)
+        }
+        return { look, saved: !!saved }
+      })
+    }
+    // Two tunes can use the same colors. Keep only the chosen swatch active.
+    const matches = ({ look, saved }: Choice) =>
+      sameLivery(current, saved ? look : { ...look, raceNumber: current.raceNumber })
+    if (picked < 0 || !matches(choices[picked])) picked = choices.findIndex(matches)
+    buttons.forEach((button, index) => {
+      button.setAttribute('aria-pressed', String(index === picked))
+    })
+  }
+}
+
 export function finishPanel() {
   return `<div id="appearance" hidden>
     <div id="paint-presets">

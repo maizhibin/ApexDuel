@@ -699,6 +699,10 @@ main[inert] {
   background: #25304780;
   padding: 0 0.85em;
 }
+#car-paint[data-global] {
+  color: var(--yellow);
+  border-color: #ffd31b99;
+}
 .workshop-tools svg {
   width: 1.12em;
   height: 1.12em;
@@ -769,6 +773,20 @@ main[inert] {
   left: 0;
   transition: scale 0.25s;
   pointer-events: none;
+}
+.tile-paint {
+  position: absolute;
+  pointer-events: none;
+  top: 7%;
+  left: 6%;
+  height: clamp(4px, 5%, 9px);
+  width: 18%;
+  border-radius: 1px;
+  transform: skewX(-20deg);
+  background: linear-gradient(90deg, var(--body-paint) 67%, #101828 67% 74%, var(--accent-paint) 74%);
+  box-shadow:
+    0 0 0 1px #ffffff36,
+    0 1px 4px #0007;
 }
 [data-car] .tile-name {
   text-align: center;

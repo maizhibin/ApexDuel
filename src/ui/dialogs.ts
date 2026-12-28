@@ -12,7 +12,7 @@ import {
   vehicles,
 } from '../game/vehicles.ts'
 import { english, lapCount, pick, tr, trackText } from '../i18n.ts'
-import { finishPanel } from './appearance.ts'
+import { finishPanel, schemeBar } from './appearance.ts'
 import { cityChoices, mapTitle, tourMap, tourTitle } from './city.ts'
 import { keySet, mapPath } from './hud.ts'
 import { icon } from './icons.ts'
@@ -134,6 +134,7 @@ function garageMenu(race: Race, slot: Player) {
         <div class="exhibition">
           <div id="vehicle-info" aria-live="polite"></div>
           <div id="studio"></div>
+          ${schemeBar(slot)}
           <div class="drag-hint">${icon('rotate')} ${tr('拖动旋转')}</div>
         </div>
       </div>

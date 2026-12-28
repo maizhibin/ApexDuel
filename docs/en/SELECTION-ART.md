@@ -4,7 +4,7 @@
 
 The 13 track covers and the garage backdrop are concept illustrations made for Apex Duel with the built-in `image_gen` tool. Five WebP files ship with both editions of the game. The images convey each venue's atmosphere. Track outlines, distances and elevation ranges come from the game data. See the [circuit references](../../README.md#circuits) for sources.
 
-The [17 transparent car thumbnails](../../src/art/garage) are 384 × 192 renders of the game's Three.js models. The selected tile takes its image from the live 3D preview, including the driver's paint, pattern and number. Drag the model to inspect it from different angles. The map follows the sampled route, with its arrow and highlighted section following the selected direction.
+The [17 transparent car thumbnails](../../src/art/garage) are 384 × 192 renders of the game's Three.js models. The two-color strip on each tile shows the current driver’s base and accent colors. Selecting a model takes a snapshot from the 3D preview, including the driver’s paint, pattern and number. The tile keeps this snapshot while you browse. Changing drivers or switching global livery uses only matching snapshots, with the original thumbnail as a fallback. Leaving car selection releases the snapshots. Drag the model to inspect it from different angles. The map follows the sampled route, with its arrow and highlighted section following the selected direction.
 
 ## Assets
 

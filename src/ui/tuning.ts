@@ -16,17 +16,25 @@ import {
 } from '../game/setup.ts'
 import { defaults, difficulties, type Model, vehicles } from '../game/vehicles.ts'
 import { pick, tr } from '../i18n.ts'
+import { type CarLiveries, forModel, readCarLiveries, rememberLivery } from './car-liveries.ts'
 import { el } from './hud.ts'
 import { icon } from './icons.ts'
 
 const storage = 'apex.garage.v1'
 type Grid = Pick<Race, 'circuit' | 'laps' | 'rules'>
 
-export function saveSettings({ circuit, laps, rules }: Grid) {
+type Garage = Grid & { liveries: [CarLiveries, CarLiveries] }
+
+export function saveSettings({
+  circuit,
+  laps,
+  rules,
+  liveries,
+}: Grid & Partial<Pick<Garage, 'liveries'>>) {
   try {
     // Keep old garage fields in place. A circuit name survives changes to the
     // order of the track picker. Never serialize samples or live race state.
-    const saved = { ...rules, circuit: circuit.name, reversed: circuit.reversed, laps }
+    const saved = { ...rules, circuit: circuit.name, reversed: circuit.reversed, laps, liveries }
     localStorage.setItem(storage, JSON.stringify(saved))
     return true
   } catch {
@@ -38,12 +46,13 @@ export type GridEdit =
   | { kind: 'event'; grid: Grid }
   | { kind: 'layout'; circuit: Grid['circuit'] }
   | { kind: 'mode'; mode: Grid['rules']['mode'] }
-  | { kind: 'garage'; id: Player; vehicle: Model; setup: Setup }
+  | { kind: 'vehicle'; id: Player; vehicle: Model }
+  | { kind: 'garage'; id: Player; vehicle: Model; setup: Setup; global?: boolean }
   | { kind: 'lights'; id: Player; lamps: Setup['lamps'] }
 
 // A running race can outlive a newer selection in another tab. Apply only
 // the fields the player confirmed, without changing either live race.
-function applyEdit(grid: Grid, edit: GridEdit) {
+function applyEdit(grid: Garage, edit: GridEdit) {
   const { rules } = grid
   if (edit.kind === 'layout') {
     grid.circuit = edit.circuit
@@ -51,9 +60,13 @@ function applyEdit(grid: Grid, edit: GridEdit) {
     rules.mode = edit.mode
   } else if (edit.kind === 'lights') {
     rules.setup[edit.id] = { ...rules.setup[edit.id], lamps: edit.lamps }
+  } else if (edit.kind === 'vehicle') {
+    selectModel(rules, grid.liveries[edit.id], edit.id, edit.vehicle)
   } else if (edit.kind === 'garage') {
-    rules.vehicles[edit.id] = edit.vehicle
-    rules.setup[edit.id] = edit.setup
+    const { id, vehicle, setup } = edit
+    rules.vehicles[id] = vehicle
+    rules.setup[id] = setup
+    rememberLivery(grid.liveries[id], id, vehicle, setup, edit.global === true)
   } else {
     const source = edit.grid.rules
     grid.circuit = edit.grid.circuit
@@ -74,6 +87,7 @@ function applyEdit(grid: Grid, edit: GridEdit) {
 
 function editKey(edit: GridEdit) {
   if (edit.kind === 'mode' || edit.kind === 'layout') return edit.kind
+  if (edit.kind === 'garage' && !edit.global) return edit.kind + edit.id + edit.vehicle
   if (edit.kind !== 'event') return edit.kind + edit.id
   // Trial hides lap count and opponents. A duel without AI hides difficulty.
   // Keep each form's last submission until those fields have been written.
@@ -91,7 +105,7 @@ export function settingsWriter() {
     const key = editKey(edit)
     pending.delete(key)
     pending.set(key, edit)
-    let latest: Grid
+    let latest: Garage
     try {
       latest = decodeSettings(localStorage.getItem(storage))
     } catch {
@@ -105,7 +119,7 @@ export function settingsWriter() {
   }
 }
 
-export function loadSettings(): Grid {
+export function loadSettings(): Garage {
   try {
     return decodeSettings(localStorage.getItem(storage))
   } catch {
@@ -139,8 +153,18 @@ export function readSetup(id: Player, vehicle: Model, value: Setup | undefined):
   }
 }
 
-function decodeSettings(raw: string | null): Grid {
-  const initial: Grid = {
+export function selectModel(rules: Grid['rules'], book: CarLiveries, id: Player, model: Model) {
+  rules.vehicles[id] = model
+  const setup = forModel(book, id, model, rules.setup[id])
+  rules.setup[id] = readSetup(id, model, setup) ?? factory()
+}
+
+function decodeSettings(raw: string | null): Garage {
+  const initial: Garage = {
+    liveries: [
+      { global: false, cars: {} },
+      { global: false, cars: {} },
+    ],
     circuit: circuits[0],
     laps: 3,
     rules: { ...defaults, vehicles: [...defaults.vehicles], setup: [factory(), factory()] },
@@ -160,7 +184,10 @@ function decodeSettings(raw: string | null): Grid {
         : defaults.vehicles[id]
     }
     const setup = (id: Player) => readSetup(id, model(id), saved.setup?.[id]) ?? factory()
+    const active: Grid['rules']['setup'] = [setup(0), setup(1)]
+    const paints = (id: Player) => readCarLiveries(id, model(id), active[id], saved.liveries?.[id])
     return {
+      liveries: [paints(0), paints(1)],
       circuit: route ? circuitFor(route.index, saved.reversed === true) : initial.circuit,
       laps: saved.laps === 1 || saved.laps === 5 ? saved.laps : initial.laps,
       rules: {
@@ -184,7 +211,7 @@ function decodeSettings(raw: string | null): Grid {
           typeof saved.time === 'string' && Object.hasOwn(timeNames, saved.time)
             ? saved.time
             : defaults.time,
-        setup: [setup(0), setup(1)],
+        setup: active,
       },
     }
   } catch {

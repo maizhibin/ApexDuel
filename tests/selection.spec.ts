@@ -17,6 +17,24 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }))
 })
 
+test('Skywing separates bank angle from elevation in both directions', async ({ page }) => {
+  for (const [lang, angle] of [
+    ['zh-CN', '最大倾角 18°'],
+    ['en', 'Max banking 18°'],
+  ]) {
+    await page.goto(`/?lang=${lang}`)
+    await openTracks(page)
+    await page.click('[data-track="1"]')
+    for (const reverse of [false, true]) {
+      await page.click(`[data-reverse=${reverse}]`)
+      await expect(page.locator('.track-info .intro-line')).toContainText(angle)
+      await expect(page.locator('.track-facts b')).toHaveText(['1.391', '14'])
+    }
+    await page.click('[data-track="0"]')
+    await expect(page.locator('.track-info .intro-line')).not.toContainText(angle)
+  }
+})
+
 test('slow scenery does not block track selection, the garage or a race start', async ({ page }) => {
   test.slow()
   await page.setViewportSize({ width: 844, height: 390 })

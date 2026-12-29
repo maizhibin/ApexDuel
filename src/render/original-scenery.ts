@@ -49,7 +49,8 @@ export function originalScenery(parent: THREE.Group, circuit: Circuit, mat: Surf
     theme === 'canyon' ? 'scenery-rocks' : theme === 'lake' ? 'scenery-bridge' : 'scenery-port'
   root.add(fixed)
   if (theme === 'fjord') return fjord(root, fixed, circuit, mat.base, open, ripples())
-  if (theme === 'canyon') return canyon(root, fixed, mat.base, open)
+  const ground = reversed ? (x: number, z: number) => circuit.groundAt(-x, -z) : circuit.groundAt
+  if (theme === 'canyon') return canyon(root, fixed, mat.base, open, ground)
 
   const water = ripples()
   const b = batch(solid(water))
@@ -72,10 +73,9 @@ export function originalScenery(parent: THREE.Group, circuit: Circuit, mat: Surf
   if (theme === 'harbor') {
     surface(-1040, quay.x, quay.z, 1500, '#184b7b', '#129dba')
     surface(-1040, 1850, -1800, quay.z, '#184b7b', '#228aad')
-    harbor(fixed, mat.base, open, quay)
+    harbor(fixed, mat.base, open, quay, ground)
   } else {
     surface(-950, -26, -1590, 1450, '#165579', '#27aec1')
-    const ground = reversed ? (x: number, z: number) => circuit.groundAt(-x, -z) : circuit.groundAt
     lake(root, fixed, mat.base, open, ground)
   }
   b.addTo(root)

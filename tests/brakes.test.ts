@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as THREE from 'three'
 import { stepBrakeHeat } from '../src/game/brake-heat.ts'
-import { circuitFor, circuits } from '../src/game/circuit.ts'
+import { asphaltEdge, circuitFor, circuits } from '../src/game/circuit.ts'
 import { wheelAngle } from '../src/game/dynamics.ts'
 import { idleControls, makeRace, stepRace, timeStep } from '../src/game/race.ts'
 import { raceRecorder, replayStep } from '../src/game/replay.ts'
@@ -89,26 +89,28 @@ test('individual tyre patches match the front and rear widths, axle centres and 
   }
 })
 
-test('steered tyre marks follow both levels of the banked concrete in either direction', () => {
+test('steered tyre marks follow the banked concrete and speedway in either direction', () => {
   const ring = circuits.find((c) => c.series === 'ring')
   assert.ok(ring)
-  for (const reversed of [false, true]) {
-    const circuit = circuitFor(ring.index, reversed)
+  for (const circuit of [ring, circuitFor(ring.index, true), circuits[1], circuitFor(1, true)]) {
+    const slope = circuit.banking ? 'bank' : 'apron'
     const peak = circuit.samples.reduce(
-      (best, p, i, samples) => (Math.abs(p.apron ?? 0) > Math.abs(samples[best].apron ?? 0) ? i : best),
+      (best, p, i, samples) =>
+        Math.abs(p[slope] ?? 0) > Math.abs(samples[best][slope] ?? 0) ? i : best,
       0,
     )
     const distance = peak * circuit.step
     const p = circuit.at(distance)
-    assert.ok(p.apron && p.halfWidth)
-    const side = -Math.sign(p.apron)
+    const bank = p[slope]
+    assert.ok(bank && (circuit.banking || p.halfWidth))
+    const side = -Math.sign(bank)
     const race = makeRace(circuit, 1, { ...defaults, mode: 'trial' })
     race.phase = 'racing'
     const car = race.cars[0]
     car.speed = 26
     car.distance = distance
     car.offset = side * 2.2
-    car.roadEdge = p.halfWidth
+    car.roadEdge = p.halfWidth ?? asphaltEdge
     car.frontLock = 1
     car.rack = side * 0.16
     const fx = batch()

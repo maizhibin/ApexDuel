@@ -8,7 +8,7 @@ import { type Batch, batch, lit, paintTexture, seeded, solid, type XYZ } from '.
 import { type Stand, venueLayout } from './grounds.ts'
 import { district, originalScenery } from './original-scenery.ts'
 import { addRingVenue, t13Board } from './ring-venue.ts'
-import { place, trackPoint } from './road.ts'
+import { place, roadPanels, trackPoint } from './road.ts'
 import type { Surfaces } from './surfaces.ts'
 
 function board(title: string, accent: string, background: string, start = false, station?: string) {
@@ -95,11 +95,11 @@ function sideBanner(
 // A tangent eight metres wide cuts through the rail on a bend. Use the
 // road panel boundaries and carry the same texture across all its pieces.
 function railBanner(b: Batch, c: Circuit, s: number, side: number, map: THREE.Material) {
-  if (c.series !== 'f1') {
+  if (c.series !== 'f1' && !c.banking) {
     sideBanner(b, c.at(s), side * (c.wall - 0.04), side, 0.12, 8, 0.91, map)
     return
   }
-  const step = c.length / Math.round(c.length / 2)
+  const step = c.length / roadPanels(c)
   const start = s - 4,
     end = s + 4
   const point = (d: number) => trackPoint(c, d, side * (c.vergeAt(d, side).wall - 0.04), 0.12)
@@ -357,6 +357,12 @@ function flag(
 function gantryFrame(circuit: Circuit, distance: number) {
   const pt = circuit.at(distance)
   // The lenses and fascia share a rigid, level frame, even on a banked hill.
+  if (circuit.banking) {
+    // Keep the fascia horizontal and measure clearance from the high rail.
+    pt.height += circuit.wall * Math.abs(pt.bank ?? 0)
+    pt.grade = 0
+    pt.bank = 0
+  }
   if (circuit.series === 'f1') pt.bank = 0
   if (circuit.series === 'ring' || circuit.series === 'f1') pt.grade = 0
   return pt
@@ -432,14 +438,20 @@ function gantry(
     for (let i = 0; i < 3; i++) b.quad(near[i], near[i + 1], far[i + 1], far[i], '#152338', mat.shadow)
     return
   }
-  b.quad(
-    trackPoint(circuit, distance + 2.3, -edge, 0.034),
-    trackPoint(circuit, distance + 2.3, edge, 0.034),
-    trackPoint(circuit, distance + 5.08, edge, 0.034),
-    trackPoint(circuit, distance + 5.08, -edge, 0.034),
-    '#152338',
-    mat.shadow,
-  )
+  // Follow the twist of the road through a banking transition.
+  const strips = circuit.banking ? 8 : 1
+  for (let i = 0; i < strips; i++) {
+    const left = edge * ((2 * i) / strips - 1)
+    const right = edge * ((2 * (i + 1)) / strips - 1)
+    b.quad(
+      trackPoint(circuit, distance + 2.3, left, 0.034),
+      trackPoint(circuit, distance + 2.3, right, 0.034),
+      trackPoint(circuit, distance + 5.08, right, 0.034),
+      trackPoint(circuit, distance + 5.08, left, 0.034),
+      '#152338',
+      mat.shadow,
+    )
+  }
 }
 
 function startLights(parent: THREE.Group, pt: Sample) {

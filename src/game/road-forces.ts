@@ -8,7 +8,7 @@ const minimum = 0.58
 const maximum = 1.36
 
 export function roadForces(p: Sample) {
-  if (!p.halfWidth) return
+  if (p.bank === undefined && p.vertical === undefined) return
   const bank = p.bank ?? 0
   const up = 1 / Math.sqrt(1 + bank * bank)
   const side = -9.81 * bank * up

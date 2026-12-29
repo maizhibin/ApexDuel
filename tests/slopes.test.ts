@@ -47,7 +47,7 @@ test('the same hill works in both directions under power, braking and coasting',
 })
 
 test('racing arrows stay on the tarmac throughout both slopes and across the finish', () => {
-  for (const c of [ring, reverse]) {
+  for (const c of [ring, reverse, circuits[1], circuitFor(1, true)]) {
     const { mesh } = addGuide(new THREE.Group(), c)
     const pos = mesh.geometry.getAttribute('position')
     for (let v = 0; v < pos.count; v++) {

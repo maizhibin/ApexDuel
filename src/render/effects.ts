@@ -280,7 +280,7 @@ export function carEffects(scene: THREE.Scene, map: THREE.Texture = mistTexture(
           if (!paint && plume < 0.036) continue
           const x = p.x + co * lateral + si * forward
           const z = p.z + si * lateral - co * forward
-          const road = circuit.surveyed ? circuit.at(progress, offset) : undefined
+          const road = circuit.surveyed || circuit.banking ? circuit.at(progress, offset) : undefined
           const y = car.street
             ? p.height + p.grade * along
             : (road?.height ?? circuit.heightAt(progress))

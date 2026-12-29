@@ -56,16 +56,21 @@ const credit = (c: Circuit) => {
 
 function trackDetails(c: Circuit) {
   let low = Infinity,
-    high = -Infinity
-  for (const { height } of c.samples) {
+    high = -Infinity,
+    bank = 0
+  for (const { height, bank: slope } of c.samples) {
     low = Math.min(height, low)
     high = Math.max(height, high)
+    if (c.banking) bank = Math.max(bank, Math.abs(slope ?? 0))
   }
+  const camber = bank
+    ? `<i></i>${pick('最大倾角', 'Max banking')} ${Math.round((Math.atan(bank) * 180) / Math.PI)}°`
+    : ''
   const elevation = high - low
   const location = c.country ? trackText(c.country) : groups[c.series]
   const alt = english ? '' : `<p class="track-roman" lang="en">${trackLabels[c.name]}</p>`
   return `<div class="track-info">
-    <div class="intro-line"><span>${location}</span><i></i>${trackText(c.difficulty)}</div>
+    <div class="intro-line"><span>${location}</span><i></i>${trackText(c.difficulty)}${camber}</div>
     <h2 lang="${english ? 'en' : 'zh-CN'}">${trackText(c.name)}</h2>${alt}
     <div class="track-facts">
       <div><small>${pick('单圈长度', 'Lap length')}</small><b>${km(c)}</b> km</div>

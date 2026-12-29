@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import type { Point } from '../game/circuit.ts'
+import type { Circuit, Point } from '../game/circuit.ts'
 import { type Batch, batch, lit, paintTexture, seeded, solid, tile, type XYZ } from './graphics.ts'
 import type { OpenSite } from './original-scenery.ts'
 
@@ -130,7 +130,12 @@ function tower(b: Batch, x: number, z: number, glass: THREE.Material) {
   for (let j = 0; j < 6; j++) b.box([x, 78 + j * 4, z], 1.4, 4, 1.4, j % 2 ? orange : white)
 }
 
-function skyline(parent: THREE.Group, base: THREE.Material, open: OpenSite) {
+function skyline(
+  parent: THREE.Group,
+  base: THREE.Material,
+  open: OpenSite,
+  ground: Circuit['groundAt'],
+) {
   const glass = glassFacade()
   const b = batch(base)
   tower(b, 68, -393, glass)
@@ -141,7 +146,7 @@ function skyline(parent: THREE.Group, base: THREE.Material, open: OpenSite) {
       const w = 17 + rand() * 21,
         d = 22 + rand() * 19
       if (x < 135 && Math.abs(z + 393) < 57) continue
-      const h = (25 + rand() ** 2 * 122) * (x > 300 && x < 684 && z < 176 ? 0.46 : 1)
+      const h = ground(x, z) + (25 + rand() ** 2 * 122) * (x > 300 && x < 684 && z < 176 ? 0.46 : 1)
       const trim = rand() < 0.7 ? '#dde5ea' : '#39495a'
       const glassColor = rand() < 0.7 ? '#c5e5ff' : '#9ad1cf'
       // A spectator stand can occupy one lot in reverse. Preserve the
@@ -157,8 +162,8 @@ function skyline(parent: THREE.Group, base: THREE.Material, open: OpenSite) {
         const [x1, z1] = corners[(i + 1) % 4]
         const shade = [0.6, 0.7, 1, 0.93][i]
         b.quad(
-          [x0, 0, z0],
-          [x1, 0, z1],
+          [x0, -0.4, z0],
+          [x1, -0.4, z1],
           [x1, h, z1],
           [x0, h, z0],
           lit('#5f83a4', shade),
@@ -212,7 +217,13 @@ function palm(b: Batch, x: number, z: number, h: number) {
   }
 }
 
-export function harbor(parent: THREE.Group, base: THREE.Material, open: OpenSite, quay: Point) {
+export function harbor(
+  parent: THREE.Group,
+  base: THREE.Material,
+  open: OpenSite,
+  quay: Point,
+  ground: Circuit['groundAt'],
+) {
   const b = batch(base)
   const rand = seeded(591)
   b.box([quay.x, -0.73, 0], 1.4, 1.82, 2 * Math.abs(quay.z), '#a4aab0')
@@ -251,5 +262,5 @@ export function harbor(parent: THREE.Group, base: THREE.Material, open: OpenSite
         }
     b.addTo(parent)
   }
-  skyline(parent, base, open)
+  skyline(parent, base, open, ground)
 }

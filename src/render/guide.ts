@@ -41,10 +41,8 @@ export function addGuide(root: THREE.Group, circuit: Circuit) {
       const height =
         road.height +
         clearance +
-        (road.halfWidth
-          ? crossHeight(road, p.offset + z * road.tx - x * road.tz) +
-            (x * road.tx + z * road.tz) * road.grade
-          : 0)
+        crossHeight(road, p.offset + z * road.tx - x * road.tz) +
+        (x * road.tx + z * road.tz) * road.grade
       positions.push(p.x + x, height, p.z + z)
       uvs.push(side, i * circuit.step)
     }

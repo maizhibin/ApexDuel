@@ -1,6 +1,7 @@
 import type { CameraMode } from './camera.ts'
 import { clamp } from './circuit.ts'
-import { combustion, effects, sampleRate } from './engine-samples.ts'
+import { combustion, effects, finishEffects, sampleRate } from './engine-samples.ts'
+import type { Broadcast } from './finish-line.ts'
 import type { Car, Race } from './race.ts'
 import { enclosed, engineMix, impact, rival, roadMix } from './sound-mix.ts'
 import type { Model } from './vehicles.ts'
@@ -25,6 +26,7 @@ function soundBank(ctx: BaseAudioContext) {
     impact: buffer(fx.impact),
     lift: buffer(fx.lift),
     vent: buffer(fx.vent),
+    finale: buffer(finishEffects(-1), finishEffects(1)),
     motor(car: Car) {
       // Weather updates can replace car.spec. Cache by the immutable model.
       let cached = motors.get(car.model)
@@ -259,6 +261,7 @@ export function raceMixer(ctx: BaseAudioContext) {
   let cue = ''
   let signal: OscillatorNode | undefined
   let playing = false
+  let finale: AudioBufferSourceNode | undefined
 
   function beep(now: number, go: boolean) {
     const tone = ctx.createOscillator()
@@ -278,7 +281,13 @@ export function raceMixer(ctx: BaseAudioContext) {
     signal = tone
   }
 
-  return (race: Race, muted: boolean, views: readonly CameraMode[], now = ctx.currentTime) => {
+  return (
+    race: Race,
+    muted: boolean,
+    views: readonly CameraMode[],
+    now = ctx.currentTime,
+    feed?: Broadcast,
+  ) => {
     const active = !muted && (race.phase === 'countdown' || race.phase === 'racing')
     if (playing && (!active || race !== last)) {
       volume(0, now, 0.007)
@@ -288,12 +297,38 @@ export function raceMixer(ctx: BaseAudioContext) {
       nearby = undefined
     }
     playing = active
-    if (!active) return false
+    // The replay image can outlast a photo finish. Mute the engines in
+    // results and allow only the remaining cut, never a second start.
+    const film = feed?.film?.rate ? feed.film.time : undefined
+    const celebrating = !muted && film !== undefined && film < bank.finale.duration
+    if (finale && (!celebrating || race !== last)) {
+      finale.stop(now)
+      finale = undefined
+    }
+    if (celebrating && !finale) {
+      finale = ctx.createBufferSource()
+      finale.buffer = bank.finale
+      finale.connect(mix)
+      finale.start(now, film)
+    }
+    if (!active) {
+      volume(celebrating ? 0.85 : 0, now, 0.012)
+      if (celebrating) last = race
+      return celebrating
+    }
     const next =
       race.phase === 'countdown' ? String(Math.ceil(race.countdown)) : race.elapsed < 0.5 ? 'go' : ''
     if (next && (race !== last || next !== cue)) beep(now, next === 'go')
     cue = next
     last = race
+    // After the cut, follow the same on-track engine as the camera.
+    // Never pan away from a human still driving in the other half.
+    if (feed && !feed.film && feed.pane === undefined) {
+      volume(0.82, now, 0.025)
+      player.update(race, race.cars[feed.driver], now, 'chase', 0, 1)
+      second?.silence(now)
+      return true
+    }
     const split = race.humans === 2
     volume(split ? 0.71 : 1, now, 0.014)
     player.update(race, race.cars[0], now, views[0], split ? -0.64 : 0, 1)
@@ -335,7 +370,7 @@ export function makeSound() {
   }
   return {
     unlock,
-    update(race: Race, paused: boolean, views: readonly CameraMode[]) {
+    update(race: Race, paused: boolean, views: readonly CameraMode[], feed?: Broadcast) {
       if (!update || !context || context.state === 'closed') return
       // Avoid queuing countdown beeps and transients at a frozen clock
       // during a system interruption. Pause must still close the gates.
@@ -346,7 +381,11 @@ export function makeSound() {
         (race.phase === 'countdown' || race.phase === 'racing')
       )
         return
-      const playing = update(race, muted, views)
+      const playing = update(race, muted, views, context.currentTime, feed)
+      if (playing && sleep !== undefined) {
+        window.clearTimeout(sleep)
+        sleep = undefined
+      }
       if (!playing && sleep === undefined) {
         // Give the output envelope time to fade before idling the audio
         // thread. Resume only from unlock() in the next user gesture.

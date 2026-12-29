@@ -1,9 +1,9 @@
 import { clamp, mix } from './circuit.ts'
-import type { Race } from './race.ts'
+import { grace, type Race } from './race.ts'
 
 export const replaySeconds = 20
 export const replayStep = 1 / 30
-const capacity = Math.round(replaySeconds / replayStep) + 1
+const approach = 4 // Keep the lead-in for the winner's finish shortcut.
 const header = 4 // elapsed, rain, surface water, automatic lights
 const motion = [
   'distance',
@@ -33,8 +33,10 @@ export function raceRecorder(source: Race) {
     header +
     source.cars.length * (perCar + (source.tour ? freeMotion.length : 0)) +
     source.traffic.length * (trafficMotion.length + 1)
-  // Unwrapped wheel travel and distance need precision even after many laps
-  // of the Nordschleife. Six cars take 601 × (4 + 6 × 16) × 8 bytes, < 470 KiB.
+  // On a long wait keep every finish in the same timeline, including the
+  // winner's run-up. Six cars without traffic use at most 798 KiB.
+  const seconds = source.trial || source.tour ? replaySeconds : Math.max(replaySeconds, grace + approach)
+  const capacity = Math.round(seconds / replayStep) + 1
   const ring = new Float64Array(capacity * stride)
   let first = 0
   let count = 0
@@ -73,21 +75,37 @@ export function raceRecorder(source: Race) {
   }
   function clip(crossing?: number) {
     if (source.phase === 'finished' && bestClip) return bestClip
+    const span =
+      source.firstFinish === null
+        ? replaySeconds
+        : Math.max(replaySeconds, source.elapsed - source.firstFinish + approach)
+    return snapshot(span, source.elapsed, crossing)
+  }
+  function finishClip(line: number) {
+    // Only the 1.4 s approach and 1.25 s run-out enter the automatic shot.
+    // Bound the traffic copy even when the winner crossed 30 seconds ago.
+    return snapshot(3, Math.min(source.elapsed, line + 1.5))
+  }
+  function snapshot(span: number, until: number, crossing?: number) {
     if (!count) return
-    // Freeze a chronological copy once, only on opening the player. Replace
-    // or append the exact paused/finish tick, often between two 30 Hz samples.
-    const last = ((first + count - 1) % capacity) * stride
-    const size = count + Number(source.elapsed > ring[last])
+    let last = first + count - 1
+    while (last > first && ring[(last % capacity) * stride] > until) last--
+    const saved = Math.min(last - first + 1, Math.ceil(span / replayStep) + 1)
+    const from = (last + 1 - saved) % capacity
+    const current = until === source.elapsed
+    const size = saved + Number(current && source.elapsed > ring[(last % capacity) * stride])
     const frames = new Float64Array(size * stride)
-    const head = Math.min(capacity - first, count)
-    frames.set(ring.subarray(first * stride, (first + head) * stride))
-    frames.set(ring.subarray(0, (count - head) * stride), head * stride)
-    write(frames, (size - 1) * stride)
-    return playback(source, frames, stride, crossing)
+    const head = Math.min(capacity - from, saved)
+    frames.set(ring.subarray(from * stride, (from + head) * stride))
+    frames.set(ring.subarray(0, (saved - head) * stride), head * stride)
+    // Include the exact paused tick only if the clip reaches the live clock.
+    if (current) write(frames, (size - 1) * stride)
+    return playback(source, frames, stride, span, crossing)
   }
   return {
     capture,
     clip,
+    finishClip,
     get available() {
       return count > 1 && source.elapsed - ring[first * stride] >= 0.2
     },
@@ -95,9 +113,9 @@ export function raceRecorder(source: Race) {
 }
 export type Recording = ReturnType<typeof raceRecorder>
 
-function playback(source: Race, frames: Float64Array, stride: number, crossing?: number) {
+function playback(source: Race, frames: Float64Array, stride: number, span: number, crossing?: number) {
   const end = frames[frames.length - stride]
-  const start = Math.max(frames[0], end - replaySeconds)
+  const start = Math.max(frames[0], end - span)
   const duration = end - start
   const finish: readonly (number | null)[] = source.cars.map((car) => crossing ?? car.finish)
   // Only the rendering copy moves. No access to trial samples, lap awards or
@@ -120,6 +138,7 @@ function playback(source: Race, frames: Float64Array, stride: number, crossing?:
     brains: [],
     trial: undefined,
     firstFinish: null,
+    ending: null,
   }
   function sample(seconds: number) {
     const time = clamp(start + seconds, start, end)

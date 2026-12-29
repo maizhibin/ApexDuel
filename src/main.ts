@@ -20,6 +20,7 @@ import './language.css'
 import './city.css'
 import './atlas.css'
 import './selection.css'
+import './finish.css'
 import { type CameraMode, isCamera, nextCamera } from './game/camera.ts'
 import { type Circuit, circuitFor } from './game/circuit.ts'
 import { returnToRing } from './game/city-drive.ts'
@@ -34,10 +35,11 @@ import {
   stageSetup,
 } from './game/cup.ts'
 import { readDaily } from './game/daily.ts'
+import { allDriversIn, finishShow } from './game/finish-line.ts'
 import type { Command } from './game/gamepad.ts'
 import { measureSetup } from './game/garage.ts'
 import { liveryFor, readLivery } from './game/livery.ts'
-import { makeRace, type Player, stepRace, timeStep } from './game/race.ts'
+import { makeRace, type Player, skipFinish, stepRace, timeStep } from './game/race.ts'
 import { type Recording, raceRecorder } from './game/replay.ts'
 import { equipment, factory, type Lamps, lampsOn, type Weather } from './game/setup.ts'
 import { readShare, sharedGrid } from './game/share.ts'
@@ -54,6 +56,7 @@ import { cupBook } from './ui/cup-book.ts'
 import { cupMenu, cupResult } from './ui/cup-panel.ts'
 import { bindDaily } from './ui/daily.ts'
 import { type Modal, renderDialog, vehicleInfo } from './ui/dialogs.ts'
+import { actionSpace, finishBoard } from './ui/finish-board.ts'
 import { gamepads } from './ui/gamepads.ts'
 import { el, makeHUD, setCamera, setIcon } from './ui/hud.ts'
 import { icon } from './ui/icons.ts'
@@ -183,7 +186,7 @@ async function run() {
   // Warm the race lettering without holding the track picker on a slow font request.
   const lettering = document.fonts.load('italic 900 24px Barlow').catch(() => undefined)
   let recording: Recording | undefined
-  const driving = () => screen === 'grid' && !modal && race.phase !== 'finished'
+  const driving = () => screen === 'grid' && !modal && race.phase !== 'finished' && !allDriversIn(race)
   const inputs = controls(
     driving,
     () => race.humans === 1,
@@ -191,7 +194,15 @@ async function run() {
   )
   const { keys } = inputs
   const view = makeView(canvas, [el('mirror-0'), el('mirror-1')], inputs.prefs)
-  const replay = replayPlayer(view, () => view.draw(race, views, guide))
+  const board = finishBoard(el('finish-feed'), skip)
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+  let show: ReturnType<typeof finishShow> | undefined
+  let area: ReturnType<typeof actionSpace> | undefined
+  let resultStart = 0
+  const replay = replayPlayer(view, () => {
+    area = undefined
+    drawRace()
+  })
   const navigate = padNavigation(dialog, el('start'))
   const main = el('race-view')
   const home = el<HTMLButtonElement>('selection-home')
@@ -321,13 +332,34 @@ async function run() {
     )
   }
 
+  function drawRace() {
+    if (race.firstFinish !== null && recording) {
+      show ??= finishShow(race, recording)
+      const after = race.ending ? Math.max(0, performance.now() - resultStart) / 1000 : 0
+      const feed = show.frame(!reduce.matches, after)
+      if (feed) {
+        const layout = document.body.dataset.finish
+        board.update(race, feed)
+        if (!area || layout !== document.body.dataset.finish)
+          area = actionSpace(
+            canvas.getBoundingClientRect(),
+            (race.ending ? dialog : board.card).getBoundingClientRect(),
+            feed.pane !== undefined,
+          )
+        view.finish(race, views, guide, feed, area)
+        return feed
+      }
+    }
+    view.draw(race, views, guide)
+  }
+
   function render() {
     if (replay.active) return replay.active.draw()
     hud(race, keys, cup)
     home.hidden = race.phase !== 'grid' || screen !== 'grid'
     if (screen !== 'grid') return
-    view.draw(race, views, guide)
-    audio.update(race, !!modal, views)
+    const feed = drawRace()
+    audio.update(race, !!modal && modal !== 'result', views, feed)
   }
   function warmCameras() {
     if (screen !== 'grid') return
@@ -354,7 +386,7 @@ async function run() {
       modal === 'pause'
     modal = name
     release()
-    audio.update(race, true, views)
+    if (name !== 'result' || !race.ending) audio.update(race, true, views)
     dialog.dataset.mode = name
     dialog.innerHTML =
       name === 'cup'
@@ -473,6 +505,9 @@ async function run() {
       regularGrid = undefined
       cup = undefined
     }
+    show = undefined
+    area = undefined
+    board.reset()
     race = lineup(circuit, laps, rules)
     if (phase === 'grid' && returnToCars) {
       returnToCars = false
@@ -516,6 +551,19 @@ async function run() {
     const focus = id ? el(id) : dialog.querySelector<HTMLElement>('.action')
     dialog.scrollTop = scroll
     focus?.focus({ preventScroll: true })
+  }
+  function settle() {
+    if (modal === 'result') return
+    if (cup) {
+      cup = scoreRound(cup, race)
+      cups.save(cup)
+    }
+    resultStart = performance.now()
+    openMenu('result')
+    render()
+  }
+  function skip() {
+    if ((modal === 'pause' || (!modal && allDriversIn(race))) && skipFinish(race)) settle()
   }
   function toggle() {
     if (modal === 'pause') closeMenu()
@@ -564,10 +612,12 @@ async function run() {
   function pauseOnLeave() {
     release()
     replay.active?.pause()
+    if (modal === 'result') audio.update(race, true, views)
     if (!modal && (race.phase === 'racing' || race.phase === 'countdown')) openMenu('pause')
   }
   function padCommand(id: Player, command: Command) {
     if (replay.active) return replay.active.pad(command)
+    if (!modal && command === 'confirm' && allDriversIn(race)) return skip()
     if (screen !== 'grid' && !modal) {
       if (command === 'menu') return pages.primary().click()
       if (command === 'back') return changePage('tracks')
@@ -636,7 +686,7 @@ async function run() {
     }
   }
   function switchCamera(id: Player, reverse = false) {
-    if (modal || id >= race.humans || race.phase === 'finished') return
+    if (modal || id >= race.humans || race.phase === 'finished' || race.cars[id].finish !== null) return
     const street = race.cars[id].street
     if (street) street.lookout = undefined
     views[id] = nextCamera(views[id], reverse)
@@ -736,6 +786,7 @@ async function run() {
       if (cmd === 'cup-back' || cmd === 'cup-confirm') return redrawCup(undefined, cmd === 'cup-confirm')
     }
     if (cmd === 'cup-next' || cmd === 'cup-home') return advance()
+    if (cmd === 'skip-finish' && modal === 'pause') return skip()
     if (cmd === 'atlas') return openAtlas()
     if (cmd === 'close') closeMenu()
     if (cmd === 'start') prepare('countdown')
@@ -837,7 +888,7 @@ async function run() {
     if (target.name === 'ghost' && (modal === 'pause' || modal === 'record')) setGhost(target.checked)
     if (modal === 'pause' && target.name === 'guide') {
       setGuide(target.checked)
-      view.draw(race, views, guide)
+      drawRace()
     }
     if (modal === 'setup' && target.name === 'weather')
       el('forecast').innerHTML = forecast(target.value as Weather)
@@ -880,6 +931,15 @@ async function run() {
   window.addEventListener('keydown', (event) => {
     if (event.metaKey || event.altKey || event.ctrlKey) return
     if (replay.active) return replay.active.keyboard(event)
+    if (event.key === 'Enter' && !event.isComposing) {
+      // Holding skip must not activate the newly focused rematch or next round.
+      if (modal === 'result' && event.repeat) return event.preventDefault()
+      if (!modal && allDriversIn(race)) {
+        event.preventDefault()
+        if (!event.repeat) skip()
+        return
+      }
+    }
     if (!modal && screen !== 'grid' && event.code !== 'KeyI' && event.code !== 'KeyL')
       return pages.keyboard(event)
     if (!event.repeat && !event.isComposing && event.code === 'KeyI' && (!modal || modal === 'pause'))
@@ -937,12 +997,22 @@ async function run() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pauseOnLeave()
   })
+  function reframe() {
+    area = undefined
+    if (replay.active) replay.active.draw()
+    // A resize can be the last frame of the finish shot. Close the audio gate too.
+    else if (modal === 'result') render()
+    else drawRace()
+  }
   new ResizeObserver(() => {
     view.resize()
-    if (screen !== 'grid') return
-    if (replay.active) replay.active.draw()
-    else view.draw(race, views, guide)
+    if (screen === 'grid') reframe()
   }).observe(canvas)
+  const resizeBoard = new ResizeObserver(() => {
+    if (show && document.body.dataset.finish && !replay.active) reframe()
+  })
+  resizeBoard.observe(board.card)
+  resizeBoard.observe(dialog)
 
   setScreen(screen)
   render()
@@ -963,6 +1033,10 @@ async function run() {
       )
         render()
       lastGridFrame = now
+      if (modal === 'result' && show && !show.holding) {
+        if (replay.active || document.hidden) audio.update(race, true, views)
+        else render()
+      }
       replay.active?.tick(now)
       updatePanel?.()
     }
@@ -1001,14 +1075,9 @@ async function run() {
       records.saveTrial(trialKey(race.circuit, race.rules), trial)
     }
     pads.road(now)
+    if (race.phase === 'finished') return settle()
     render()
-    if (race.phase === 'finished') {
-      if (cup) {
-        cup = scoreRound(cup, race)
-        cups.save(cup)
-      }
-      openMenu('result')
-    } else frame = requestAnimationFrame(loop)
+    frame = requestAnimationFrame(loop)
   }
 }
 

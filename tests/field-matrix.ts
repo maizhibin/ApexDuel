@@ -2,9 +2,10 @@
 // lap one or two parked cars on every circuit, including the grid straight.
 import assert from 'node:assert/strict'
 import { circuitFor, circuits } from '../src/game/circuit.ts'
-import { idleControls, makeRace, stepRace } from '../src/game/race.ts'
+import { makeRace } from '../src/game/race.ts'
 import { type Weather, weatherNames } from '../src/game/setup.ts'
 import { type Difficulty, defaults, difficulties, garage, type Rules } from '../src/game/vehicles.ts'
+import { stepFullField } from './field-run.ts'
 
 const option = (process.argv[2] ?? 'clear') as Weather | '--quick'
 assert.ok(
@@ -37,7 +38,6 @@ function* fields(): Generator<Rules> {
   }
 }
 
-const neutral = [idleControls(), idleControls()] as const
 const started = performance.now()
 let runs = 0,
   finishers = 0,
@@ -59,7 +59,7 @@ for (const circuit of circuits.flatMap((c) => [c, circuitFor(c.index, true)]))
       r.phase = 'racing'
       const lapBudget = Math.max(150, circuit.length / 16)
       while (r.elapsed < lapBudget * laps && ai.some((c) => c.finish === null)) {
-        stepRace(r, neutral)
+        stepFullField(r)
         for (const c of r.cars) {
           if (
             !Number.isFinite(c.distance + c.offset + c.speed + c.yaw + c.slip) ||

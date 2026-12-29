@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { asphaltEdge, circuitFor, circuits } from '../src/game/circuit.ts'
-import { idleControls, makeRace, stepRace } from '../src/game/race.ts'
+import { makeRace } from '../src/game/race.ts'
 import { defaults } from '../src/game/vehicles.ts'
+import { stepFullField } from './field-run.ts'
 
 test('real courses have their reference lengths, clockwise direction and the correct grid approach', () => {
   const tracks = circuits.filter((c) => c.series !== 'original')
@@ -167,7 +168,6 @@ test('non-adjacent sections have space for both sets of barriers, boards and lig
 })
 
 test('mixed AI grids lap both parked players in changing rain on extended courses in both directions', () => {
-  const neutral = [idleControls(), idleControls()] as const
   const tracks = circuits.filter((c) => c.series !== 'original' || c.theme)
   for (const circuit of tracks.flatMap((c) => [c, circuitFor(c.index, true)])) {
     const race = makeRace(circuit, 2, {
@@ -180,7 +180,7 @@ test('mixed AI grids lap both parked players in changing rain on extended course
     const rivals = race.cars.slice(race.humans)
     assert.equal(rivals.length, 4)
     while (race.elapsed < (race.laps * circuit.length) / 20 && rivals.some((c) => c.finish === null))
-      stepRace(race, neutral)
+      stepFullField(race)
     for (const car of rivals) {
       assert.ok(car.finish !== null, `${circuit.name} · ${car.model}`)
       assert.equal(car.lapTimes.length, race.laps)

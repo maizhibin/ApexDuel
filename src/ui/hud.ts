@@ -135,7 +135,7 @@ function playerPanel(id: Player) {
       ${id === 0 ? `<button type="button" id="ai-settings" aria-haspopup="dialog">${icon('tune')}<span></span>${icon('more')}</button>` : ''}
     </div>
     <div class="mirror-space" id="mirror-${id}" aria-hidden="true"></div>
-    <div class="position" hidden></div>
+    <div class="position" hidden><span></span><b class="close-clock" role="timer" hidden></b></div>
     ${
       id === 0
         ? `<div id="order" hidden></div>
@@ -180,6 +180,8 @@ function playerNodes(id: Player) {
     total: find('.total'),
     time: find('time'),
     position: find('.position'),
+    place: find('.position span'),
+    gate: find('.close-clock'),
     speed: find('.speed'),
     gear: find('.gear'),
     feedback: find('.feedback'),
@@ -280,9 +282,16 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
         : `${finishPlace(placeIndex + 1)}${delta > 1 ? ` · ${Math.round(delta)} m` : ''}`
   const street = race.circuit.series === 'city' ? roadName(car, race.circuit) : ''
   const near = race.tour ? sightseeing(car, race.circuit) : ''
+  const closing = racing && race.firstFinish !== null && car.finish === null
+  panel.gate.hidden = !closing
+  if (closing) {
+    const left = Math.ceil((finishDeadline(race) - race.elapsed) * 10) / 10
+    panel.gate.classList.toggle('urgent', left <= 5)
+    text(panel.gate, `${tr('距离关门')} ${left.toFixed(1)} s`)
+  } else if (panel.gate.textContent) text(panel.gate, '')
   text(
-    panel.position,
-    race.tour ? street + (near ? ` · ${near}` : '') : place + (street ? ` · ${street}` : ''),
+    panel.place,
+    race.tour ? street + (near ? ` · ${near}` : '') : place + (street && !closing ? ` · ${street}` : ''),
   )
   let notice = ''
   const change = shiftMessage(panel.panel, cue, car.id)
@@ -308,7 +317,6 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
       panel.assistUntil = race.elapsed + 0.4
       panel.warning = lock || spin
     }
-    const deadline = finishDeadline(race)
     if (car.finish !== null)
       notice =
         placeIndex === 0
@@ -316,8 +324,6 @@ function info(panel: Panel, car: Car, race: Race, keys: Controls, ranked: Car[])
           : english
             ? `Finished P${placeIndex + 1}`
             : `第 ${placeIndex + 1} 名冲线`
-    else if (Number.isFinite(deadline))
-      notice = `${tr('冲线倒计时')}  ${Math.ceil(deadline - race.elapsed)} s`
     else if (car.speed < -0.45) notice = tr('正在倒车')
     else if (!car.street && car.speed > 0.45 && Math.cos(car.yaw) < -0.4)
       notice = pick('逆向行驶', 'Wrong way')

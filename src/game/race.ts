@@ -38,7 +38,7 @@ export type Controls = {
 export type Player = 0 | 1
 export const idleControls = (): Controls => ({ gas: false, brake: false, left: false, right: false })
 export const timeStep = 1 / 120
-export const grace = 15
+export const grace = 30
 
 function driver(id: number, model: Model, rules: Rules, sky: Conditions, human: boolean) {
   const setup = human ? rules.setup[id] : factory()
@@ -177,6 +177,7 @@ export function makeRace(
     elapsed: 0,
     countdown: 3,
     firstFinish: null as number | null,
+    ending: null as 'all' | 'timeout' | 'skipped' | null,
   }
 }
 export type Race = ReturnType<typeof makeRace>
@@ -212,10 +213,16 @@ export function driverName(race: Race, car: Car) {
   return car.id < race.humans ? `P${car.id + 1}` : `AI ${car.id - race.humans + 1}`
 }
 
-// AI can win the race but can never end a player's run early.
+// Use the earliest interpolated crossing, even if two cars finish in the same tick.
 export function finishDeadline(race: Race) {
-  if (race.humans === 1) return Infinity
-  return Math.min(race.cars[0].finish ?? Infinity, race.cars[1].finish ?? Infinity) + grace
+  return race.firstFinish === null ? Infinity : race.firstFinish + grace
+}
+
+export function skipFinish(race: Race) {
+  if (race.phase !== 'racing' || race.firstFinish === null) return false
+  race.ending = 'skipped'
+  race.phase = 'finished'
+  return true
 }
 
 const dot = (a: Point, b: Point) => a.x * b.x + a.z * b.z
@@ -402,8 +409,10 @@ export function stepRace(race: Race, inputs: readonly [Controls, Controls]) {
   }
   if (race.trial) advanceTrial(race.trial, cars[0], before[0], race.elapsed, dt)
   race.elapsed += dt
-  const playersFinished = cars[0].finish !== null && (race.humans === 1 || cars[1].finish !== null)
-  if (playersFinished || race.elapsed >= deadline) {
+  if (race.firstFinish === null) return
+  const all = cars.every((car) => car.finish !== null)
+  if (all || race.elapsed >= deadline) {
+    race.ending = all ? 'all' : 'timeout'
     race.phase = 'finished'
   }
 }

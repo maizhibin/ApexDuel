@@ -14,6 +14,7 @@ import {
 import { english, lapCount, pick, tr, trackText } from '../i18n.ts'
 import { finishPanel, schemeBar } from './appearance.ts'
 import { cityChoices, mapTitle, tourMap, tourTitle } from './city.ts'
+import { finishStatus, resultGap } from './finish-board.ts'
 import { keySet, mapPath } from './hud.ts'
 import { icon } from './icons.ts'
 import { directionPanel, layoutPanel } from './layouts.ts'
@@ -208,7 +209,8 @@ function guide(race: Race) {
          ? `<p><b>${tr('单圈计时')}</b>　${tr('全程分为三段。与个人最快圈相比，绿色负数代表领先，红色正数代表落后。全程不冲出赛道，可获得「干净单圈」。')}</p>
    <p>${pick('冲线后继续刷圈，暂停可结束计时。影子车可按最快圈或各段最佳回放。', 'Keep lapping or end the session from Pause. Race your best lap or restart the ghost at each sector. ')}${touch ? tr('进入暂停菜单') : tr('按 G 或进入暂停菜单')}${pick('可以开关影子车。', ' to toggle the ghost.')}</p>`
          : `<p>${tr('直道跟在前车后方可借尾流提速。入弯前先减速，松开刹车再转向，回正后加速出弯。')}</p>
-   <p>${solo ? tr('在比赛设置中调整 AI 人数与难度，选好赛道后再选车。跑完全部圈数后按冲线顺序结算。') : `${pick('比赛设置可加入 AI 对手，选车时切换 P1 和 P2 分别换车。首位玩家冲线后，另一位还有', 'Add AI in Race setup. Switch between P1 and P2 to choose each car. When one player finishes, the other has')} ${grace} ${pick('秒完赛。AI 先冲线不会触发倒计时。', 'seconds to finish. AI drivers do not start the countdown.')}`}</p>`
+   <p>${solo ? tr('在比赛设置中调整 AI 人数与难度，选好赛道后再选车。') : pick('比赛设置可加入 AI 对手，选车时切换 P1 和 P2 分别换车。', 'Add AI in Race setup. Switch between P1 and P2 to choose each car.')}</p>
+   <p>${pick('首辆车冲线后，其他车手还有', 'The first finisher, human or AI, starts a')} ${grace} ${pick('秒完赛，AI 夺冠也一样。全员冲线立即结算。跳过等待时，未冲线的车按剩余距离排名。', 'second countdown. Results appear as soon as everyone finishes. Skip the wait to rank unfinished cars by distance left.')}</p>`
    }
    ${touch ? '' : `<div class="shortcuts"><span><kbd>SPACE</kbd> ${tr('开始 / 暂停')}</span><span><kbd>ESC</kbd> ${tr('暂停 / 返回')}</span></div>`}
    <footer><button type="button" class="action" data-cmd="close"><span>${tr('知道了')}</span></button></footer>`
@@ -247,6 +249,7 @@ function paused(enabled: boolean, race: Race) {
         <button class="secondary" type="button" data-cmd="inputs">${icon('pad')}${tr('操控设置')}</button>
         <button class="secondary" type="button" data-cmd="help">${icon('question')}${tr('操作说明')}</button>
       </div>
+      ${race.firstFinish !== null ? `<button type="button" class="secondary end-race" data-cmd="skip-finish">${pick('提前结算', 'End race now')}<small>${pick('未冲线车手记为未完赛', 'Unfinished drivers get a DNF')}</small></button>` : ''}
       ${race.trial ? `<button class="secondary end-trial" type="button" data-cmd="${race.trial.sectors.length ? 'end-trial' : 'grid'}">${icon('race')}${race.trial.sectors.length ? pick('结束计时并结算', 'End session') : pick('结束计时', 'End session')}</button>` : menuBtn}
     </div>`
 }
@@ -263,20 +266,23 @@ function result(race: Race) {
     (!solo || (race.cars[0].finish !== null && formatTime(first) === formatTime(race.cars[0].finish)))
   const position = ranked.indexOf(race.cars[0]) + 1
   const headline = solo
-    ? position === 1
-      ? tr('你赢了！')
-      : english
-        ? `You finished P${position}`
-        : `你获得第 ${position} 名`
+    ? race.cars[0].finish === null
+      ? pick('未能完赛', 'Did not finish')
+      : position === 1
+        ? tr('你赢了！')
+        : english
+          ? `You finished P${position}`
+          : `你获得第 ${position} 名`
     : `${driverName(race, ranked[0])} ${tr('获胜')}`
-  return `<div class="winner">${icon('trophy')}${title(tie ? (hasAI ? tr('并列冠军') : tr('双方平局')) : headline)}</div>
+  return `${finishStatus(race)}<div class="winner">${icon('trophy')}${title(tie ? (hasAI ? tr('并列冠军') : tr('双方平局')) : headline)}</div>
     <p class="summary">${trackText(race.circuit.name)}${race.circuit.reversed ? ` ${tr('· 反向')}` : ''} · ${lapCount(race.laps)}${hasAI ? ` · ${difficulties[race.rules.difficulty]} AI` : ''}</p>
-    <table><thead><tr><th>${tr('车手')}</th><th>${tr('完赛时间')}</th><th>${tr('最快单圈')}</th></tr></thead><tbody class="results">
+    <table><thead><tr><th>${tr('车手')}</th><th>${tr('完赛时间')}</th><th>${pick('差距', 'Gap')}</th><th>${tr('最快单圈')}</th></tr></thead><tbody class="results">
     ${ranked
       .map(
         (car, i) => `<tr style="--team:${teams[car.id].color}">
       <th>${hasAI ? `<span class="place">${i + 1}</span>` : ''}<strong>${driverName(race, car)}</strong>${hasAI ? `<span class="result-car">${car.spec.short}</span>` : ''}</th>
-      <td>${car.finish !== null ? formatTime(car.finish) : hasAI ? `<small>${pick('还差', 'Gap')} ${Math.max(1, Math.round(race.circuit.length * race.laps - car.distance))} m</small>` : `<small>${tr('未完赛')}</small>`}</td>
+      <td>${car.finish !== null ? formatTime(car.finish) : `<small>${tr('未完赛')}</small>`}</td>
+      <td class="result-gap">${resultGap(race, car)}</td>
       <td>${car.lapTimes.length ? formatTime(Math.min(...car.lapTimes)) : '—'}</td></tr>`,
       )
       .join('')}

@@ -1,5 +1,5 @@
 import { gapToLeader } from '../game/gaps.ts'
-import { type Car, driverName, type Race } from '../game/race.ts'
+import { type Car, driverName, formatTime, type Race } from '../game/race.ts'
 import { teams } from '../game/vehicles.ts'
 import { pick, tr } from '../i18n.ts'
 
@@ -12,11 +12,15 @@ export function duelTied(race: Race) {
 }
 
 export function gapLabel(race: Race, leader: Car, car: Car) {
-  if (leader === car) return pick('领先', 'LEADER')
+  if (leader === car) return leader.finish === null ? pick('领先', 'LEADER') : formatTime(leader.finish)
   const { unit, value } = gapToLeader(race, leader, car)
   if (unit === 'lap') return `+${value}${pick('圈', value > 1 ? ' laps' : ' lap')}`
+  // No same-point passage exists for a driver who hasn't reached the
+  // leader's start. Once the leader is in, show a lower bound in seconds.
+  if (unit === 'm' && leader.finish !== null)
+    return `>${(Math.floor(10 * (race.elapsed - leader.finish)) / 10).toFixed(1)}s`
   if (unit === 'm') return `+${value.toFixed(value < 10 ? 1 : 0)}m`
-  const decimals = value < 9.995 ? 2 : value < 99.95 ? 1 : 0
+  const decimals = car.finish !== null ? 3 : value < 9.995 ? 2 : value < 99.95 ? 1 : 0
   return `+${value.toFixed(decimals)}s`
 }
 
@@ -54,6 +58,7 @@ export function timingTower(order: HTMLElement) {
       last = race
     }
     if (!visible) return
+    order.classList.toggle('closing', race.firstFinish !== null)
     const tied = duelTied(race)
     const drivers = tied ? race.cars : ranked
     let changed = false

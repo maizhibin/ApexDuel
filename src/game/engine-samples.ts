@@ -145,6 +145,44 @@ function rubber() {
   return level(data, 120)
 }
 
+// A passing rush at the first cut and three distant shells. The noise
+// streams and the short interaural delays keep the reports off centre.
+export function finishEffects(side: -1 | 1) {
+  const data = samples(3.4)
+  const rand = noise(side === -1 ? 59766 : 20103)
+  let air = 0
+  let bass = 0
+  for (let i = 0; i < data.length; i++) {
+    const t = i / sampleRate
+    const offset = t - (0.68 + 0.074 * side)
+    const pressure = 1 / (1 + 45 * offset * offset)
+    const gust = 1 / (1 + 3.6 * (t - 1.8) ** 2)
+    const white = rand()
+    air += (0.09 + pressure * 0.22) * (white - air)
+    bass += 0.026 * (air - bass)
+    data[i] = (air + 2 * bass) * (0.22 * pressure + 0.068 * gust)
+  }
+  for (const [start, pan, pitch] of [
+    [1.48, -0.65, 88],
+    [1.65, 0.65, 117],
+    [1.83, 0, 64],
+  ]) {
+    const index = Math.floor((start + 0.02 - 0.012 * pan * side) * sampleRate)
+    let smoke = 0
+    for (let i = index; i < data.length; i++) {
+      const t = (i - index) / sampleRate
+      const noise = rand()
+      smoke += 0.045 * (noise - smoke)
+      const crack = noise * Math.exp(-44 * t) * 0.22
+      const boom = Math.sin(tau * pitch * (t * 0.65 + 0.014 * (1 - Math.exp(-34 * t))))
+      const tail = 0.65 * smoke * Math.exp(-4.8 * t) + 0.14 * boom * Math.exp(-14 * t)
+      data[i] += (crack + tail) * (1 + pan * side) * Math.min(1, 550 * t)
+    }
+  }
+  for (let i = 0; i < data.length; i++) data[i] *= Math.min(1, i / 720, (data.length - i - 1) / 8500)
+  return data
+}
+
 export function effects() {
   const random = noise(154013)
   // Damped panel resonance, a sharp attack and a noise tail. Build these

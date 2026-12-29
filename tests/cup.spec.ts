@@ -53,6 +53,17 @@ test('a three-race cup resumes after reload, awards points once and preserves th
     expect(points).toEqual([...points].sort((a, b) => b - a))
     expect(await savedGrid(page)).toEqual(before)
     if (stage === 1) {
+      for (const [width, height] of [
+        [844, 390],
+        [568, 268],
+        [320, 568],
+      ]) {
+        await page.setViewportSize({ width, height })
+        await page.clock.fastForward(30)
+        await expect(score.locator('[data-cmd=cup-next]')).toBeInViewport({ ratio: 0.98 })
+        await expect(score.locator('.round-gap').last()).toBeInViewport({ ratio: 0.98 })
+      }
+      await page.setViewportSize({ width: 960, height: 560 })
       const beforeReplay = await page.evaluate(() => JSON.stringify(localStorage))
       await score.locator('.replay-launch').click()
       await expect(page.locator('#replay-driver option')).toHaveCount(6)

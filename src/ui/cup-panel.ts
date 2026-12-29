@@ -16,6 +16,7 @@ import { timeNames, weatherNames } from '../game/setup.ts'
 import { difficulties, type Rules, teams, vehicles } from '../game/vehicles.ts'
 import { english, pick, tr, trackText } from '../i18n.ts'
 import type { CupBook } from './cup-book.ts'
+import { finishStatus, resultGap } from './finish-board.ts'
 import { mapPath } from './hud.ts'
 import { icon } from './icons.ts'
 
@@ -132,10 +133,10 @@ export function cupResult(cup: Championship, race: Race, saved: boolean) {
   const rows = table
     .map(({ id, model, points, positions }, rank) => {
       const car = race.cars[id]
-      const lap = car.finish === null ? '—' : formatTime(car.finish)
+      const lap = car.finish === null ? tr('未完赛') : formatTime(car.finish)
       return `<tr class="${id < humans ? 'human' : ''}" style="--driver:${teams[id].color}">
       <td>${rank + 1}</td><th><b>${driverLabel(cup.mode, id)}</b><span>${vehicles[model].short}</span></th>
-      <td>${lap}</td>${calendar[cup.id].stages.map((_, i) => `<td>${positions[i] === undefined ? '—' : `+${awards[positions[i]]}`}</td>`).join('')}
+      <td>${lap}<span class="round-gap">${resultGap(race, car)}</span></td>${calendar[cup.id].stages.map((_, i) => `<td>${positions[i] === undefined ? '—' : `+${awards[positions[i]]}`}</td>`).join('')}
       <td>${points}</td>
     </tr>`
     })
@@ -146,7 +147,7 @@ export function cupResult(cup: Championship, race: Race, saved: boolean) {
         .map((rank, i) => `P${i + 1} ${english ? `Best P${rank}` : `历届最佳第 ${rank} 名`}`)
         .join('　·　')
     : `${tr('下一站')}　${trackText(circuitFor(next.route).name)}${next.reversed ? ` ${tr('· 反向')}` : ''}　${weatherNames[next.weather]} · ${timeNames[next.time]}`
-  return `<div class="cup-score"><header>${title(label)}
+  return `<div class="cup-score">${finishStatus(race)}<header>${title(label)}
     ${saved ? `<span>${icon('check')} ${tr('已保存到本机')}</span>` : ''}</header>
     <div class="cup-caption">${seriesLabel(cup)}　/　${trackText(race.circuit.name)}${race.circuit.reversed ? ` ${tr('· 反向')}` : ''}</div>
     <table aria-label="${tr('杯赛积分榜')}"><thead><tr><th>${tr('总排')}</th><th>${tr('车手')}</th><th>${tr('本站用时')}</th><th>${tr('第1站')}</th><th>${tr('第2站')}</th><th>${tr('第3站')}</th><th>${tr('总分')}</th></tr></thead>

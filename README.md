@@ -65,10 +65,14 @@ For an appearance change alone, tap 01, 02 or 03 in **Livery**. To restore the t
 
 | Mode | AI rivals | How it finishes |
 | --- | --- | --- |
-| Solo | 1, 3 or 5, with 3 by default | Race until you cross the line. The results include AI finishers and the distance remaining for everyone else. |
-| Split Screen | None by default, or add 2 or 4 | Once the first human finishes, the other has 15 seconds to finish. An AI can win without starting that clock. |
+| Solo | 1, 3 or 5, with 3 by default | The first car across the line, human or AI, starts a 30-second countdown. Results appear as soon as everyone finishes. |
+| Split Screen | None by default, or add 2 or 4 | The same 30-second limit applies. The finisher gets a close-up while the other driver stays in control. |
 | Time Trial | None | Unlimited laps. Start from rest, then race a ghost of your best lap or your best individual sectors. |
 | Cups | 5 in solo, 4 in split-screen | Three one-lap rounds. The highest points total wins. |
+
+[Race five AI rivals at Skywing Speedway at dusk](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E9%A3%9E%E7%BF%BC%E9%AB%98%E9%80%9F%E7%8E%AF%E9%81%93/forward/clear/dusk/solo/1/5/easy). The finish camera cuts from a chase to 0.1× slow motion as fireworks and streamers fill the air. The race continues at full speed. [Live timing](docs/en/finish.webp) shows elapsed times, gaps and distances to go. Each cup round uses the same rules.
+
+Once both local drivers finish, or once you finish in Solo, choose **Skip to results**, press **Enter** or use the controller’s confirm button. While someone is still driving, pause and choose **End race now** to stop early. At the cutoff or an early stop, unfinished drivers receive a DNF and rank by distance remaining. The [results](docs/en/results.webp) stay on screen until you choose what to do next.
 
 [Race three Adaptive rivals at Yunfeng](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E4%BA%91%E5%B3%B0%E5%9B%BD%E9%99%85%E8%B5%9B%E9%81%93/forward/clear/day/solo/3/3/adaptive) or choose **Race setup → AI level**. **Adaptive** is the default for new saves. Rivals learn from your clean splits and commit to their pace for the last 160 m. Each column follows its own driver in split-screen. Existing saves keep their selected level.
 
@@ -201,7 +205,7 @@ Mirrors, puddle reflections and the main view independently choose how much deta
 
 ## Replay
 
-Open Replay from the pause menu or the results of a race or cup round to review the last 20 seconds. Choose a driver and switch to [Auto Director](docs/en/replay-director.webp) for close battles, heavy braking, cornering and finishes. You can also choose trackside, low chase, high chase or head-on shots and study how an AI rival takes a corner.
+Open Replay from the pause menu or the results of a race or cup round. It normally shows the last 20 seconds. A long finish window extends the clip to as much as 34 seconds so you can see the four seconds before the winner crosses and every subsequent finish. Choose a driver and switch to [Auto Director](docs/en/replay-director.webp) for close battles, heavy braking, cornering and finishes. You can also choose trackside, low chase, high chase or head-on shots and study how an AI rival takes a corner.
 
 Press **C** to switch cameras, **↑/↓** to pick a driver, **S** to cycle speeds from 0.25× to 2×, **F** to jump to just before the finish and **V** to hide the controls. Replays are silent. Exiting returns to the previous menu with results and points intact. Leaving the race or reloading clears the replay.
 

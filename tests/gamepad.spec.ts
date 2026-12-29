@@ -1,6 +1,10 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
+import { circuits } from '../src/game/circuit.ts'
+import { makeRace } from '../src/game/race.ts'
+import { defaults } from '../src/game/vehicles.ts'
+import { keyboardRace } from './drive-lap.ts'
 import { openGrid } from './navigation.ts'
 
 const offline = pathToFileURL(resolve('dist/APEX-DUEL.html')).href
@@ -587,6 +591,30 @@ test('a denied Gamepad API leaves keyboard, driving and setup available', async 
   await status(page, 'countdown')
   await page.keyboard.down('w')
   await expect(page.locator('#panel-0 .gas')).toHaveClass(/down/)
+})
+
+test('a fresh confirm press skips the finish watch without triggering the rematch', async ({ page }) => {
+  test.setTimeout(90000)
+  await page.setViewportSize({ width: 960, height: 540 })
+  await page.clock.install({ time: new Date(2026, 0, 1) })
+  await page.clock.pauseAt(new Date(2026, 0, 1, 0, 0, 2))
+  const track = circuits[1]
+  await load(page, `/#race/1/${encodeURIComponent(track.name)}/forward/clear/day/solo/1/5/easy`)
+  await page.evaluate(() => window.connectPad(0))
+  await page.clock.fastForward(100)
+  await page.click('#apply-race')
+  await page.click('#start')
+  const race = makeRace(track, 1, { ...defaults, mode: 'solo', opponents: 5, difficulty: 'easy' })
+  const lap = keyboardRace(page, race, 47)
+  await lap.driveUntil(() => race.cars[0].finish !== null)
+  await lap.release()
+  await expect(page.locator('#skip-finish')).toBeVisible()
+  await page.evaluate(() => window.changePad(0, { buttons: { 0: 1 } }))
+  await page.clock.fastForward(100)
+  await page.clock.fastForward(550)
+  await status(page, 'finished')
+  await expect(page.locator('.finish-status')).toContainText('提前结算')
+  await expect(page.locator('.results small')).toHaveCount(5)
 })
 
 test('a pad U-turn keeps forward gears and race progress while glancing back', async ({ page }) => {

@@ -3,6 +3,7 @@ import { type CameraMode, neutralLook, updateLook } from '../game/camera.ts'
 import { type Circuit, clamp } from '../game/circuit.ts'
 import { driverPose, followsRoute } from '../game/city-drive.ts'
 import { approachSignal } from '../game/city-signals.ts'
+import type { Broadcast } from '../game/finish-line.ts'
 import { type Livery, sameLivery } from '../game/livery.ts'
 import type { Controls, Race } from '../game/race.ts'
 import type { Tyre } from '../game/setup.ts'
@@ -10,6 +11,7 @@ import type { Model } from '../game/vehicles.ts'
 import { cameraStabilizer } from './camera-stability.ts'
 import { casterLayer, farCar, raceDetail } from './car-detail.ts'
 import { carModel, type Visual } from './cars.ts'
+import { celebration } from './celebration.ts'
 import { chaseCamera } from './chase-camera.ts'
 import { lookoutCamera } from './city-lookout.ts'
 import { cityWorld } from './city-world.ts'
@@ -24,7 +26,7 @@ import { addGuide } from './guide.ts'
 import { illumination } from './illumination.ts'
 import { addLandmarks } from './landmarks.ts'
 import { precipitation } from './precipitation.ts'
-import { replayCamera, type Shot } from './replay-camera.ts'
+import { replayCamera, type Shot, type Stage } from './replay-camera.ts'
 import { ringMarkers } from './ring-markers.ts'
 import { addRoad } from './road.ts'
 import { makeSky, reflections, sceneryTextures, surfaceMaterials } from './surfaces.ts'
@@ -149,6 +151,7 @@ export function makeView(
   groundShadow.renderOrder = 2
   scene.add(groundShadow)
   const effects = carEffects(scene)
+  const festival = celebration(scene, touch)
   const ghost = personalGhost(scene)
   const weather = precipitation(scene)
   const wet = wetView(scene)
@@ -272,6 +275,7 @@ export function makeView(
     showGuide: boolean,
     warm = false,
     shot?: Shot,
+    only?: number,
   ) {
     if (lost) return
     const local = localLighting(race.circuit)
@@ -347,7 +351,7 @@ export function makeView(
         camera.updateProjectionMatrix()
       }
     effects(race, !reducedMotion.matches, !!shot)
-    const panes = shot ? 1 : race.humans
+    const panes = shot && only === undefined ? 1 : race.humans
     const pane = w / panes
     const aspect = pane / h
     if (course.venue) course.venue.wheel.rotation.z = -race.elapsed * 0.038
@@ -438,7 +442,9 @@ export function makeView(
       rehearsal.position.set(x, y + 35, z + 1)
       rehearsal.lookAt(x, y, z)
       lighting.focus(race, models, 0)
+      festival.warm()
       renderer.render(scene, rehearsal)
+      festival.hide()
       for (const show of detail) show?.(true)
       renderer.render(scene, rehearsal)
       for (const show of detail) show?.(false)
@@ -449,6 +455,7 @@ export function makeView(
     if (shot) replayCamera(broadcast, race, shot, aspect)
     else ghost.show(race, models[0], views[0], cameras[0])
     for (let i = 0; i < panes; i++) {
+      if (only !== undefined && only !== i) continue
       const id = shot?.driver ?? i
       const camera = shot ? broadcast : cameras[i]
       const rear = !shot && looks[i].rear
@@ -555,7 +562,10 @@ export function makeView(
       }
       weather.show(race, id, focus, !reducedMotion.matches)
       if (!shot) wet.show(race, driver, mode, camera, !reducedMotion.matches)
+      if (shot?.stage?.time !== undefined)
+        festival.show(camera, race, shot.stage.lane ?? driver.offset, shot.stage.time)
       renderer.render(scene, camera)
+      festival.hide()
       wet.hide()
       weather.drops.visible = false
       lighting.clearReflection()
@@ -567,8 +577,33 @@ export function makeView(
     // The garage can borrow these models between races.
     lighting.avenue.hide()
     for (const show of detail) show?.(false)
-    measured = race
+    if (!shot || only === undefined) measured = race
     return renderer.info.render
+  }
+
+  function finish(
+    race: Race,
+    views: readonly CameraMode[],
+    guide: boolean,
+    feed: Broadcast,
+    area: Stage,
+  ) {
+    // Each half still gets exactly one main pass. Render the racing half
+    // last so its mirrors, guide and local lighting stay on the live clock.
+    const { driver, film, pane } = feed
+    draw(
+      feed.race,
+      [],
+      false,
+      false,
+      {
+        driver,
+        angle: 'follow',
+        stage: { ...area, time: film?.time, lane: film?.lane },
+      },
+      pane,
+    )
+    if (pane !== undefined) draw(race, views, guide, false, undefined, 1 - pane)
   }
   // Re-render only on shutter press. Copy the default framebuffer while
   // it is valid, before restoring the live size in this same browser task.
@@ -586,5 +621,5 @@ export function makeView(
       draw(race, [], false, false, shot)
     }
   }
-  return { resize, draw, capture, preview, cancelPreview, glance, needsRefresh: () => refresh }
+  return { resize, draw, finish, capture, preview, cancelPreview, glance, needsRefresh: () => refresh }
 }

@@ -4,11 +4,13 @@ import { circuitFor, circuits, grid } from '../src/game/circuit.ts'
 import { wallLimit } from '../src/game/dynamics.ts'
 import {
   type Controls,
+  finishDeadline,
   gear,
   grace,
   idleControls,
   makeRace,
   type Race,
+  skipFinish,
   standings,
   stepRace,
   timeStep,
@@ -262,24 +264,48 @@ test('AI brakes and finishes each layout in both directions, with faster laps at
     }
 })
 
-test('a solo race waits for the player even after all five AI finish, with no invented times', () => {
-  const r = running({ mode: 'solo', opponents: 5 }, 1)
-  advance(r, 75 + grace)
-  const a = r.cars[0]
-  assert.ok(r.cars.slice(1).every((c) => c.finish !== null))
-  assert.equal(a.finish, null)
-  assert.equal(r.phase, 'racing')
-  a.distance = r.circuit.length - 0.05
-  a.speed = 32
+test('a solo winner can watch the field close in, finish and lock its times', () => {
+  const r = running({ mode: 'solo', opponents: 3 })
+  for (const car of r.cars) {
+    car.speed = 34
+    car.distance = r.circuit.length - (0.1 + car.id * 35)
+  }
+  const [player, second] = r.cars
   stepRace(r, [gas, idle])
+  assert.equal(r.phase, 'racing')
+  assert.equal(r.firstFinish, player.finish)
+  assert.ok(player.finish)
+  const pending = second.distance
+  const deadline = finishDeadline(r)
+  assert.equal(deadline, player.finish + 30)
+  advance(r, 0.5)
+  assert.ok(second.distance > pending && second.finish === null)
+  advance(r, 1)
+  assert.ok(second.finish && second.finish > player.finish)
+  assert.equal(r.phase, 'racing')
+  assert.equal(finishDeadline(r), deadline)
+  const time = second.finish
+  advance(r, 5)
   assert.equal(r.phase, 'finished')
-  assert.equal(standings(r).at(-1), a)
-  const winner = running({ mode: 'solo', opponents: 3 })
-  winner.cars[0].speed = 34
-  winner.cars[0].distance = winner.circuit.length - 0.1
-  stepRace(winner, [gas, idle])
-  assert.equal(winner.phase, 'finished')
-  assert.ok(winner.cars.slice(1).every((c) => c.finish === null))
+  assert.equal(r.ending, 'all')
+  assert.equal(second.finish, time)
+  assert.ok(r.cars.every((c) => c.finish !== null) && r.elapsed < deadline)
+})
+
+test('an AI win closes a solo race at exactly 30 seconds and leaves a stationary player unclassified', () => {
+  const r = running({ mode: 'solo', opponents: 5 }, 1)
+  assert.equal(finishDeadline(r), Infinity)
+  assert.equal(skipFinish(r), false)
+  advance(r, 75 + grace)
+  assert.ok(r.cars.slice(1).every((c) => c.finish !== null))
+  assert.equal(r.cars[0].finish, null)
+  assert.equal(r.phase, 'finished')
+  assert.equal(r.ending, 'timeout')
+  assert.ok(r.firstFinish)
+  assert.equal(r.elapsed, r.firstFinish + 30)
+  assert.equal(standings(r).at(-1), r.cars[0])
+  assert.equal(skipFinish(r), false)
+  assert.equal(r.ending, 'timeout')
 })
 
 test('split-screen keeps two independent player slots and matches AI classes in pairs', () => {
@@ -303,36 +329,49 @@ test('split-screen keeps two independent player slots and matches AI classes in 
       }
 })
 
-test('AI can win a split race but the 15-second window starts on the first human finish', () => {
+test('the first AI crossing starts the only deadline even if a human finishes later in split screen', () => {
   const r = running({ duelOpponents: 4 }, 1)
   const [a, b, c] = r.cars
   c.distance = r.circuit.length - 0.01
   c.speed = 24
-  advance(r, grace + 1)
+  advance(r, 20)
   assert.equal(r.phase, 'racing')
   assert.equal(standings(r)[0], c)
+  assert.ok(c.finish)
   b.distance = r.circuit.length - 0.01
   b.speed = 28
-  advance(r, grace)
+  advance(r, 10)
   assert.equal(r.phase, 'racing')
   assert.ok(b.finish !== null)
   stepRace(r, [idle, idle])
   assert.equal(r.phase, 'finished')
-  assert.equal(r.elapsed, b.finish + grace)
+  assert.equal(r.elapsed, c.finish + 30)
   assert.equal(a.finish, null)
   assert.equal(standings(r)[0], c)
 })
 
-test('both humans crossing ends a split race even if rivals are still on track', () => {
+test('both humans can watch AI or skip the countdown, freezing the standings without invented finishes', () => {
   const r = running({ duelOpponents: 2 })
-  const [a, b] = r.cars
+  const [a, b, rival] = r.cars
   a.distance = b.distance = r.circuit.length - 0.03
   a.speed = 22
   b.speed = 25
   stepRace(r, [gas, gas])
-  assert.equal(r.phase, 'finished')
+  assert.equal(r.phase, 'racing')
   assert.deepEqual(standings(r).slice(0, 2), [b, a])
+  assert.ok(b.finish && finishDeadline(r) === b.finish + 30)
+  advance(r, 2)
+  assert.ok(rival.distance > grid)
+  assert.ok(skipFinish(r))
+  assert.equal(r.ending, 'skipped')
+  assert.equal(r.phase, 'finished')
+  const time = r.elapsed
+  const positions = JSON.stringify(r.cars)
+  advance(r, 5)
+  assert.equal(r.elapsed, time)
+  assert.equal(JSON.stringify(r.cars), positions)
   assert.ok(r.cars.slice(2).every((c) => c.finish === null))
+  assert.equal(skipFinish(r), false)
 })
 
 test('AI choose separate gaps when lapping two parked players side by side', () => {

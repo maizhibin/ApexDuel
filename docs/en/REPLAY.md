@@ -2,7 +2,7 @@
 
 # Race replay
 
-After the start, open **Replay** from the pause menu or the results screen. The replay keeps up to the last 20 seconds. Early in the race it starts at the green light. It fills the screen so both players in a duel can watch the same corner together.
+After the start, open **Replay** from the pause menu or the results screen. The replay usually keeps the last 20 seconds. After the winner crosses, it can extend to 34 seconds to include the four seconds before that finish and the entire closing window. Early in the race it starts at the green light. It fills the screen so both players in a duel can watch the same corner together.
 
 - Select P1, P2 or any AI car in the driver menu. Time trials show only your car. Pause for the latest 20 seconds, or end the session to replay the final 20 seconds of your fastest lap.
 - Choose **Auto Director** from the camera menu or press **LB** once on a controller from the default view. The upper left shows the current shot. Select another camera to stop automatic cuts.
@@ -13,6 +13,19 @@ After the start, open **Replay** from the pause menu or the results screen. The 
 - With **Reduce Motion** enabled on your device, the replay waits on its first frame until you press play. Switching to another window or tab also pauses playback.
 
 ![A trackside shot at Star Harbor](replay.webp)
+
+## The finish and the cutoff
+
+In Solo, Split Screen and each cup round, the first finisher starts a 30-second countdown. The first local driver to finish gets a speed-ramped close-up, then the camera follows the remaining field. A second player still driving keeps their own view. Reduced Motion replaces the moving close-up with a still.
+
+![Finish camera with live timing](finish.webp)
+
+- **Time** follows the race clock and locks to the millisecond at the line. **Gap** compares each driver with the leader at the same point on track. A greater-than sign indicates a lower bound until a comparison is available. Lapped drivers see laps instead. **To go** shows metres remaining.
+- The field continues at normal speed during the slow-motion shot. Pausing or opening Replay also pauses the countdown.
+- When all local drivers have finished, choose **Skip to results**, press **Enter** or use the controller’s confirm button. To stop while someone is driving, open Pause and choose **End race now**.
+- Results stay on screen after everyone finishes, the timer expires or you end the race early. Drivers still on track receive a DNF and rank by distance remaining. Time Trial and free drive have no cutoff.
+
+![Final classification with all six finish times](results.webp)
 
 ## Auto Director
 
@@ -52,12 +65,12 @@ The game updates heat 120 times per second, using actual braking force, wheel ro
 
 ## Recording and playback
 
-The game samples the race 30 times per second. A fixed-size memory buffer stores every car's position, orientation, steering, separate front and rear wheel travel, front and rear disc heat, braking and headlight states. It also stores precipitation and standing water. Six race cars use about 470 KiB with traffic off. West Lake also records the position, speed, heading and braking of each traffic vehicle. The six-car buffer uses about 2.5 MiB with Normal traffic and 3.8 MiB with Heavy traffic. Two-player free drive with Heavy traffic uses about 4.0 MiB, including traffic on side streets, world positions and jumps between stops.
+The game samples the race 30 times per second. A fixed-size memory buffer stores every car's position, orientation, steering, separate front and rear wheel travel, front and rear disc heat, braking and headlight states. It also stores precipitation and standing water. The 34-second buffer for six race cars uses about 798 KiB with traffic off. West Lake also records the position, speed, heading and braking of each traffic vehicle. The six-car buffer uses about 4.3 MiB with Normal traffic and 6.4 MiB with Heavy traffic. Two-player free drive with Heavy traffic uses about 4.0 MiB, including traffic on side streets, world positions and jumps between stops.
 
-Opening the replay copies the buffer and adds the exact state at the pause or finish. During playback and seeking, the game interpolates between adjacent samples and reconstructs each car's heading and pitch along the circuit. The recorded heat of each axle follows the playback position, including when paused, scrubbing backwards or playing in slow motion.
+The automatic finish camera takes snapshots of up to three seconds around the line. Each snapshot uses less than 600 KiB for six cars in heavy West Lake traffic. Opening Replay copies the full playback window and adds the exact state at the pause or finish. During playback and seeking, the game interpolates between adjacent samples and reconstructs each car's heading and pitch along the circuit. The recorded heat of each axle follows the playback position, including when paused, scrubbing backwards or playing in slow motion.
 
 Replays are silent and reuse the race scene and car models. Live tire marks, smoke, dust and the personal-best ghost are hidden. Physics and AI stay paused. Playback leaves scores and saved progress unchanged. Restarting, returning to the grid or refreshing the page clears the current replay. Replays also work in the single-file offline edition.
 
 ## Verification
 
-Run `node --experimental-strip-types --test tests/replay.test.ts tests/brakes.test.ts` to check the recording window, interpolation of car poses and lights, disc heat, live tire marks and smoke, isolation of race results and camera framing. Run `pnpm test:browser tests/replay.spec.ts` to check two-player and AI races, controller and keyboard controls, touch-screen rotation, the offline edition, time trial replays and the return to play.
+Run `node --experimental-strip-types --test tests/replay.test.ts tests/finish-line.test.ts tests/brakes.test.ts` to check the recording window, interpolation of car poses and lights, disc heat, live tire marks and smoke, isolation of race results and camera framing. Run `pnpm test:browser tests/replay.spec.ts tests/finish.spec.ts` to check two-player and AI races, controller and keyboard controls, touch-screen rotation, the offline edition, time trial replays and the return to play.

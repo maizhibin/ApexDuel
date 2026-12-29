@@ -7,7 +7,10 @@ import { type Orbit, photoCamera } from './photo-camera.ts'
 import { clearTraffic } from './traffic-camera.ts'
 
 export const angles = ['trackside', 'follow', 'aerial', 'front', 'director'] as const
+// Fraction of a viewport left for the action beside or above the timing card.
+export type Stage = { width: number; height: number; time?: number; lane?: number }
 export type Shot = {
+  stage?: Stage
   driver: number
   angle: (typeof angles)[number]
   photo?: Orbit
@@ -63,7 +66,7 @@ function clearance(race: Race, driver: number, eye: RoadPoint, target: RoadPoint
 export function replayCamera(
   cam: PerspectiveCamera,
   race: Race,
-  { driver, angle, photo, take }: Shot,
+  { driver, angle, photo, take, stage }: Shot,
   aspect: number,
 ) {
   if (photo) return photoCamera(cam, race, driver, photo, aspect)
@@ -95,7 +98,34 @@ export function replayCamera(
     eye = { ...floor, x, z, height: Math.max(floor.height, race.circuit.groundAt(x, z)) }
     if (aim) look = at(distance + aim * cos, lane + aim * sin)
   }
-  if (car.street && angle === 'director') {
+  if (stage?.time !== undefined) {
+    // Three shots on the same recorded path: pursuit, a wheel-height dolly
+    // across the stripe, then a rising arm following the acceleration away.
+    const t = stage.time
+    const shoulder = (stage.lane ?? lane) >= 0 ? 1 : -1
+    const edge = Math.max(0.6, race.circuit.vergeAt(distance, shoulder).wall - Math.abs(lane) - 1)
+    if (t < 0.72) {
+      mounted(-8.8 + 3 * t, shoulder * Math.min(edge, 2.1 + 2.8 * t))
+      height = 2.1 - 1.85 * t
+      width = 8.4 - t
+      span = 4.9 - t
+    } else if (t < 2.8) {
+      const u = (t - 0.72) / 2.08
+      const arc = 0.2 + u * 0.98
+      const radius = 9 - 1.25 * u
+      const side = Math.min(edge, radius * Math.sin(arc))
+      mounted(Math.sqrt(radius * radius - side * side), side * shoulder)
+      height = 1.5 - 1.12 * u
+      width = 6.65 + 0.9 * u
+      span = 5.2
+    } else {
+      const u = t - 2.8
+      mounted(-6.8 - u * 6, -shoulder * (3.9 - 2 * u))
+      height = 1.6 + 4.1 * u
+      width = 7.6 + u * 5
+      span = 4.7 + u * 3
+    }
+  } else if (car.street && angle === 'director') {
     const move = Math.sin(race.elapsed * 0.24)
     eye = at(distance - 8 + move * 1.4, side * (1.1 + move * 1.5))
     height = 2.3 + 1.2 * move
@@ -179,11 +209,19 @@ export function replayCamera(
   if (angle === 'trackside') span = Math.max(span, 3.1 + (7.1 * Math.abs(y - cam.position.y)) / depth)
   // Hold a minimum horizontal field on phones. Reserve some foreground
   // below the car so the transport never covers its wheels.
-  const tangent = Math.max(span, width / aspect) / (2 * depth)
+  const frameWidth = stage?.width ?? 1
+  const frameHeight = stage?.height ?? 1
+  const tangent = Math.max(span / frameHeight, width / (aspect * frameWidth)) / (2 * depth)
   cam.aspect = aspect
   cam.fov = (360 / Math.PI) * Math.atan(tangent)
   cam.updateProjectionMatrix()
   cam.lookAt(x, y, z)
-  cam.rotateX(-Math.atan(0.16 * tangent))
+  if (stage) {
+    // Shift the lens instead of aiming away from the car. This preserves
+    // the perspective of the wheels even on narrow split-screen displays.
+    cam.projectionMatrix.elements[8] = frameWidth - 1
+    cam.projectionMatrix.elements[9] = frameHeight * (stage.time === undefined ? 1.12 : 1.26) - 1
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
+  } else cam.rotateX(-Math.atan(0.16 * tangent))
   clearTraffic(cam, race, target)
 }

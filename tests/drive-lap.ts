@@ -4,6 +4,7 @@ import { drive } from '../src/game/dynamics.ts'
 import {
   type Car,
   type Controls,
+  grace,
   idleControls,
   makeRace,
   type Race,
@@ -51,7 +52,7 @@ export function keyboardLap(page: Page, mode: Rules['mode'], opponents: 0 | 4 | 
 
 // Mirror the fixed physics clock in Node. Only real keyboard events and
 // elapsed time reach the page, which scores and stores its own results.
-export function keyboardRace(page: Page, race: Race) {
+export function keyboardRace(page: Page, race: Race, straightSpeed = 34) {
   const track = race.circuit
   race.phase = 'countdown'
   const inputs = [idleControls(), idleControls()] as const
@@ -67,7 +68,13 @@ export function keyboardRace(page: Page, race: Race) {
   return {
     race,
     async driveUntil(done: () => boolean, arrows = false) {
-      while (!done() && race.phase !== 'finished' && race.elapsed < 90) {
+      // A leader can reach the stripe just before the driving budget
+      // expires. Keep ticking the field through its full closing window.
+      while (
+        !done() &&
+        race.phase !== 'finished' &&
+        race.elapsed < 90 + (race.firstFinish === null ? 0 : grace)
+      ) {
         const next = new Set<string>()
         for (let i = 0; i < race.humans; i++) {
           const car = race.cars[i]
@@ -77,7 +84,8 @@ export function keyboardRace(page: Page, race: Race) {
           // lap's faster final sector by braking on the return straight.
           const last = trial?.splits.length === 2
           const bend = Math.abs(track.at(car.distance + 28).bend)
-          const speed = bend > 0.013 ? 24 : trial?.completed ? (last ? 33 : 38) : last ? 38 : 34
+          const speed =
+            bend > 0.013 ? 24 : trial?.completed ? (last ? 33 : 38) : last ? 38 : straightSpeed
           input.gas = car.speed < speed
           input.brake = car.speed > speed + 1
           if (race.elapsed >= 2 && car.finish === null) steer(track, car, input)

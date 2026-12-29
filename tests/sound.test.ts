@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { asphaltEdge, circuits } from '../src/game/circuit.ts'
-import { combustion, sampleRate } from '../src/game/engine-samples.ts'
+import { combustion, finishEffects, sampleRate } from '../src/game/engine-samples.ts'
 import { makeRace } from '../src/game/race.ts'
 import { conditions } from '../src/game/setup.ts'
 import { engineMix, impact, kerbContact, rival, roadMix } from '../src/game/sound-mix.ts'
@@ -9,6 +9,24 @@ import { defaults, garage, vehicles } from '../src/game/vehicles.ts'
 
 const track = circuits[0]
 const dry = conditions('clear', 'day', 0)
+
+test('the finish pass and three shell reports have finite stereo headroom and silent edges', () => {
+  const left = finishEffects(-1)
+  const right = finishEffects(1)
+  const power = (a: Float32Array, t: number) => {
+    let sum = 0
+    for (let i = Math.round(t * sampleRate); i < Math.round((t + 0.055) * sampleRate); i++)
+      sum += a[i] ** 2
+    return sum
+  }
+  for (const channel of [left, right]) {
+    assert.ok(channel.every((x) => Math.abs(x) < 0.95))
+    assert.equal(Math.abs(channel[0]) + Math.abs(channel.at(-1) as number), 0)
+    for (const t of [0.65, 1.5, 1.67, 1.85]) assert.ok(power(channel, t) > power(channel, 0.08) * 6)
+  }
+  assert.ok(power(left, 1.5) > power(right, 1.5))
+  assert.ok(power(right, 1.67) > power(left, 1.67))
+})
 
 test('all engines have complete four-stroke cycles, a firing component and a usable mono sum', () => {
   for (const model of garage) {

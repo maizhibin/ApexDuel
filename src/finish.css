@@ -1,0 +1,670 @@
+/* Once a car is in, leave the normal driving feedback available for
+   locking, upshifts and driving the wrong way. */
+.close-clock {
+  color: var(--yellow);
+  white-space: nowrap;
+  margin-left: 0.6em;
+  font-variant-numeric: tabular-nums;
+}
+.close-clock.urgent {
+  color: #ff9078;
+}
+
+/* Keep the other half of a duel playable while the finisher watches. */
+body[data-finish="left"] #panel-0,
+body[data-finish="right"] #panel-1,
+body[data-finish] #map,
+body:is([data-finish="full"], [data-finish="closed"]) :is(#drivers, .seam),
+body[data-finish="closed"] .topbar {
+  visibility: hidden;
+  pointer-events: none;
+}
+body[data-finish="closed"] .topbar {
+  position: absolute;
+}
+body[data-finish="closed"] {
+  padding: 0;
+}
+
+#finish-feed {
+  --inset: max(3.5vw, env(safe-area-inset-left));
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, #060b16a3, transparent 54%),
+    linear-gradient(0deg, #040b18b8, transparent 23%, transparent 80%, #02081955);
+}
+.finish-card,
+body[data-finish] #dialog[data-mode="result"] {
+  --aqua: #74efdf;
+  color: #f9fbff;
+  background: linear-gradient(111deg, #101c2df7, #0c1424f5 72%, #171e2eef);
+  border: 1px solid #e4efff36;
+  border-radius: 10px;
+  box-shadow: 0 22px 70px #02071473;
+  border-top: 3px solid var(--yellow);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.18;
+}
+.finish-card {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  left: var(--inset);
+  width: min(41%, 490px);
+  padding: clamp(13px, 1.5vw, 23px);
+  font-size: clamp(13px, 1.23vw, 17px);
+  --accent: var(--yellow);
+}
+.finish-card.urgent {
+  --accent: #ff755c;
+}
+.finish-clock,
+.finish-status {
+  display: flex;
+  gap: 0.58em;
+  align-items: center;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.finish-clock i,
+.finish-status i {
+  display: inline-block;
+  width: 1.9em;
+  height: 1.11em;
+  background: repeating-conic-gradient(currentColor 0% 25%, transparent 0% 50%) 0 0 / 40% 66.67%;
+  transform: skew(-16deg);
+  margin-inline: 0.14em 0.22em;
+}
+.finish-clock b {
+  font: italic 900 2em / 1 var(--display);
+  color: var(--accent);
+  min-width: 2.13em;
+  text-align: end;
+}
+.finish-clock small {
+  font: italic 800 1.1em var(--display);
+  margin-left: -0.32em;
+  color: var(--accent);
+}
+.finish-clock span,
+.finish-status span {
+  margin-left: auto;
+  font-size: 0.89em;
+  color: #c7d4e5;
+  font-weight: 600;
+}
+.finish-rail {
+  height: 3px;
+  background: #ffffff1f;
+  margin-block: 0.8em 0.35em;
+}
+.finish-rail i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform 80ms linear;
+}
+.finish-card td,
+.finish-card th {
+  padding: 0.53em 0.24em;
+  white-space: nowrap;
+}
+.finish-card thead th {
+  font-size: 0.84em;
+  color: #a2b4cd;
+}
+.finish-card tr:last-child {
+  border-color: transparent;
+}
+.finish-card tbody b {
+  display: inline-block;
+  width: 1.6em;
+  margin-right: 0.43em;
+  border-right: 3px solid var(--team);
+  font: italic 800 1em var(--display);
+}
+.finish-card :where(tbody) span {
+  font-size: 0.82em;
+  color: #b6c1d3;
+  margin-left: 0.46em;
+}
+.finish-card td {
+  font-size: 1.13em;
+}
+.finish-card td:last-child {
+  color: #ebf0fa;
+  min-width: 4em;
+}
+.finish-card .on-air {
+  background: linear-gradient(90deg, #56759952, #7385ab1f);
+}
+.finish-card .in td:last-child {
+  font:
+    700 0.86em / 1 var(--display),
+    sans-serif;
+  color: var(--aqua);
+}
+.finish-card tbody tr:first-child td:nth-child(2) {
+  color: var(--yellow);
+}
+#skip-finish {
+  pointer-events: auto;
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 1em;
+  justify-content: center;
+  gap: 0.58em;
+  font-weight: 750;
+  font-size: 1em;
+  padding: 0.5em;
+  background: var(--yellow);
+  color: #111825;
+  border-radius: 5px;
+}
+#skip-finish[hidden] {
+  display: none;
+}
+#skip-finish:hover {
+  background: #ffe374;
+}
+#skip-finish svg {
+  width: 1.1em;
+  height: 1.1em;
+}
+#skip-finish kbd {
+  border: 1px solid #3328058c;
+  border-radius: 3px;
+  padding: 0.1em 0.4em;
+  font: 700 0.83em var(--display);
+}
+[data-touch]:not([data-gamepad]) #skip-finish kbd {
+  display: none;
+}
+.finish-caption {
+  display: flex;
+  align-items: center;
+  gap: 0.84em;
+  position: absolute;
+  right: max(4vw, env(safe-area-inset-right));
+  bottom: max(6%, env(safe-area-inset-bottom));
+  font: italic 800 clamp(15px, 1.6vw, 24px) / 1 var(--display);
+  text-shadow: 0 2px 7px #040915d9;
+}
+.finish-caption em {
+  padding: 0.44em 0.72em;
+  background: var(--yellow);
+  color: var(--ink);
+  transform: skew(-10deg);
+  font:
+    800 0.75em / 1 var(--display),
+    sans-serif;
+  text-shadow: none;
+}
+.finish-caption span {
+  min-width: 2.4em;
+  font-size: 0.88em;
+}
+#order.closing em {
+  font: 600 1.02em / 1 var(--digits);
+}
+#dialog .end-race {
+  flex-direction: column;
+  color: var(--yellow);
+}
+.end-race small {
+  color: #d1dbea;
+  font-size: 12px;
+}
+
+body[data-finish]:not([data-replay]) #map.credited {
+  display: contents;
+}
+body[data-finish] #map.credited small {
+  position: absolute;
+  z-index: 1;
+  visibility: visible;
+  top: max(5px, env(safe-area-inset-top));
+  right: max(2%, env(safe-area-inset-right));
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: #080d18ad;
+  font-size: 9px;
+}
+body:is([data-finish="left"], [data-finish="right"]) #map.credited small {
+  top: auto;
+  bottom: 0;
+  right: 50%;
+  translate: 50%;
+}
+
+/* A frozen result sheet with the finish photograph in the remaining space. */
+body[data-finish] #dialog[data-mode="result"] {
+  margin: auto auto auto max(3.5vw, env(safe-area-inset-left));
+  width: min(48vw, 620px);
+  max-height: calc(100dvh - 24px);
+  padding: clamp(15px, 1.9vw, 31px);
+  animation: none;
+  scrollbar-width: thin;
+}
+body[data-finish] #dialog[data-mode="result"]::backdrop {
+  background:
+    linear-gradient(90deg, #060b16bb, transparent 66%),
+    linear-gradient(0deg, #060a156e, transparent 22%, transparent 85%, #060a1557);
+  backdrop-filter: none;
+}
+.finish-status {
+  color: var(--yellow);
+  letter-spacing: 0.08em;
+  font-size: clamp(12px, 1.08vw, 16px);
+  margin-bottom: 1.25em;
+}
+.finish-status span {
+  letter-spacing: 0.02em;
+}
+#dialog .finish-status + .winner {
+  justify-content: flex-start;
+  gap: 0.65em;
+}
+#dialog .finish-status ~ .winner h2 {
+  font:
+    italic 900 clamp(24px, 2.62vw, 41px) / 1.1 var(--display),
+    sans-serif;
+  color: white;
+}
+#dialog .finish-status ~ .summary {
+  margin: 0.48em 0 1em;
+  text-align: start;
+  font-size: clamp(12px, 1.1vw, 16px);
+}
+#dialog .finish-status ~ table:not(.cup-score table) :is(th, td) {
+  padding: 0.68em 0.36em;
+  white-space: nowrap;
+}
+#dialog .results td {
+  font-size: clamp(15px, 1.43vw, 21px);
+}
+#dialog .results .result-gap {
+  color: #b2c4da;
+  font-size: clamp(13px, 1.2vw, 18px);
+}
+#dialog .results tr:first-child {
+  background: linear-gradient(90deg, #ffc72c26, #ffc72c08);
+  color: var(--yellow);
+}
+#dialog .results strong {
+  color: white;
+}
+#dialog .results .result-car {
+  font-size: 0.79em;
+  margin-left: 0.65em;
+}
+#dialog .finish-status ~ footer {
+  margin-top: 1.4em;
+}
+#dialog:has(.finish-status) footer button {
+  font-size: clamp(13px, 1.18vw, 17px);
+}
+body[data-finish] #dialog:has(.cup-score) {
+  width: min(56vw, 700px);
+}
+#dialog .round-gap {
+  display: block;
+  font-size: 0.78em;
+  color: #c4cfdf;
+}
+#dialog .cup-score td:nth-child(3),
+#dialog .cup-score thead th:nth-child(3) {
+  display: table-cell;
+}
+
+body:is([data-finish="left"], [data-finish="right"]) #finish-feed {
+  width: 50%;
+  background: linear-gradient(180deg, #060b1699, transparent 18%, transparent 49%, #060b16cc);
+}
+body[data-finish="right"] #finish-feed {
+  left: 50%;
+}
+body:is([data-finish="left"], [data-finish="right"]) .finish-card {
+  top: auto;
+  bottom: max(2%, env(safe-area-inset-bottom));
+  width: min(92%, 460px);
+  left: 50%;
+  translate: -50%;
+  padding: 0.8em;
+  font-size: clamp(11px, min(1.22vw, 2.05dvh), 16px);
+}
+body:is([data-finish="left"], [data-finish="right"]):has(#map.credited) .finish-card {
+  bottom: max(15px, env(safe-area-inset-bottom));
+}
+body:is([data-finish="left"], [data-finish="right"]) .finish-caption {
+  top: 4%;
+  bottom: auto;
+  left: 5%;
+  font-size: clamp(12px, 1.3vw, 18px);
+}
+body:is([data-finish="left"], [data-finish="right"]) .finish-card :is(th, td) {
+  padding-block: 0.35em;
+}
+
+@media (max-width: 1110px), (max-height: 610px) {
+  #dialog .results .result-car,
+  .finish-card tbody span {
+    display: none;
+  }
+  #dialog .results strong {
+    font-size: 14px;
+  }
+  #dialog:has(.finish-status) .has-replay svg {
+    display: none;
+  }
+  .finish-card {
+    width: 43%;
+    padding: 0.86em;
+  }
+  body[data-finish] #dialog[data-mode="result"] {
+    width: 51vw;
+  }
+  #dialog .finish-status ~ table thead th {
+    font-size: 12px;
+  }
+  #dialog .cup-score tbody th span {
+    display: none;
+  }
+}
+@media (max-height: 570px), (max-width: 720px) {
+  #dialog .cup-score .round-gap {
+    display: inline-block;
+    margin-left: 0.4em;
+    white-space: nowrap;
+    min-width: 3.8em;
+    text-align: left;
+  }
+  #dialog .cup-score tbody th b {
+    width: auto;
+    white-space: nowrap;
+  }
+  #dialog .cup-score :is(th, td) {
+    padding: 0.24em 0.1em;
+  }
+  #dialog .cup-score thead th {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  #dialog .cup-score td {
+    font-size: 14px;
+  }
+  #dialog .cup-score td:nth-child(3) {
+    white-space: nowrap;
+  }
+  #dialog .cup-score footer {
+    padding-top: 0.35em;
+    margin-top: 0.42em;
+  }
+}
+@media (max-height: 570px) {
+  .finish-card {
+    font-size: 12px;
+    width: max(313px, 43%);
+    padding: 0.74em;
+  }
+  .finish-card :is(td, th) {
+    padding-block: 0.32em;
+  }
+  #skip-finish {
+    margin-top: 0.52em;
+    min-height: 37px;
+  }
+  .finish-rail {
+    margin-block: 0.4em 0.24em;
+  }
+  body[data-finish] #dialog[data-mode="result"] {
+    padding: 12px;
+    max-height: calc(100dvh - 12px);
+  }
+  #dialog .finish-status {
+    margin-bottom: 0.52em;
+  }
+  #dialog .finish-status ~ .summary {
+    margin-block: 0.2em 0.3em;
+  }
+  #dialog .finish-status ~ .winner h2 {
+    font-size: 22px;
+  }
+  #dialog .finish-status ~ .winner svg {
+    width: 21px;
+    height: 21px;
+  }
+  #dialog .finish-status ~ table:not(.cup-score table) :is(th, td) {
+    padding: 0.29em 0.28em;
+  }
+  #dialog .finish-status ~ footer {
+    margin-top: 0.54em;
+  }
+  #dialog:has(.finish-status) footer button {
+    height: 36px;
+  }
+  #dialog .results strong {
+    font-size: 12px;
+  }
+  body:is([data-finish="left"], [data-finish="right"]) .finish-card {
+    padding: 0.42em 0.68em;
+  }
+  body:is([data-finish="left"], [data-finish="right"]) .finish-card :is(th, td) {
+    padding-block: 0.18em;
+  }
+  body:is([data-finish="left"], [data-finish="right"]) .finish-clock b {
+    font-size: 1.4em;
+  }
+}
+
+@media (max-width: 680px) and (orientation: portrait), (max-aspect-ratio: 4 / 5) {
+  body[data-finish="full"] .finish-card,
+  body[data-finish] #dialog[data-mode="result"] {
+    margin: auto auto max(2dvh, env(safe-area-inset-bottom));
+    top: auto;
+    bottom: 0;
+    width: min(94vw, 570px);
+    max-height: 64dvh;
+    translate: none;
+  }
+  body[data-finish="full"] .finish-card {
+    left: 0;
+    right: 0;
+  }
+  body[data-finish="full"] .finish-caption {
+    top: 4%;
+    bottom: auto;
+  }
+  body[data-finish] #dialog[data-mode="result"]::backdrop {
+    background: linear-gradient(0deg, #060b16d1, transparent 65%);
+  }
+  #dialog .finish-status ~ table:not(.cup-score table) :is(th, td) {
+    padding-inline: 0.22em;
+  }
+}
+@media (max-width: 720px) {
+  body[data-finish] #dialog[data-mode="result"] {
+    padding: 11px;
+  }
+  #dialog .finish-status ~ table thead th,
+  #dialog .results small {
+    font-size: 11px;
+  }
+  #dialog:has(.finish-status) .has-replay button {
+    font-size: clamp(10px, 3.15vw, 12px);
+  }
+  #dialog .results .place {
+    width: 1.3em;
+    font-size: 13px;
+  }
+}
+@media (max-height: 360px), (orientation: portrait) and (max-height: 800px) {
+  #dialog .finish-status ~ .winner h2 {
+    font-size: 20px;
+  }
+  #dialog .finish-status ~ .summary {
+    margin-block: 0.25em;
+  }
+  #dialog .finish-status {
+    margin-bottom: 0.55em;
+  }
+  #dialog .finish-status ~ table:not(.cup-score table) :is(th, td) {
+    padding-block: 0.1em;
+  }
+  #dialog .finish-status ~ footer {
+    margin-top: 0.55em;
+  }
+  #dialog:has(.finish-status) .has-replay button {
+    height: 34px;
+  }
+}
+@media (max-height: 435px), (max-width: 420px) and (max-height: 720px) {
+  #dialog .cup-score:has(header span) > small {
+    display: none;
+  }
+}
+@media (max-height: 360px), (max-width: 420px) and (max-height: 720px) {
+  #dialog .cup-score header span {
+    font-size: 10px;
+  }
+  #dialog .cup-score .cup-caption,
+  #dialog .cup-score p:first-of-type {
+    margin-block: 0.23em;
+    font-size: 11px;
+  }
+  #dialog .cup-score :is(th, td) {
+    padding-block: 0.12em;
+  }
+  #dialog .cup-score .finish-status {
+    margin-bottom: 0.38em;
+  }
+  #dialog .cup-score h2 {
+    gap: 0.3em;
+    font-size: 16px;
+    white-space: normal;
+  }
+}
+@media (max-width: 375px) {
+  body[data-finish] #dialog[data-mode="result"]:has(.cup-score) {
+    max-width: 94vw;
+    padding-inline: 7px;
+  }
+  #dialog .cup-score thead th {
+    font-size: 10.5px;
+  }
+}
+@media (max-height: 315px) {
+  #dialog .cup-score .cup-caption {
+    display: none;
+  }
+  #dialog .cup-score footer {
+    margin-top: 0;
+  }
+  #dialog .cup-score :is(th, td) {
+    padding-block: 0.08em;
+  }
+  body[data-finish] #dialog[data-mode="result"] {
+    padding: 7px 9px;
+    max-height: calc(100dvh - 6px);
+  }
+  #dialog > .finish-status {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    font-size: 0;
+    margin: 0;
+  }
+  #dialog > .finish-status span {
+    font-size: 10.5px;
+  }
+  #dialog .finish-status + .winner {
+    gap: 0.35em;
+  }
+  #dialog .finish-status ~ .winner h2 {
+    font-size: 17px;
+  }
+  #dialog .finish-status ~ .winner svg {
+    width: 16px;
+    height: 16px;
+  }
+  #dialog .finish-status ~ .summary {
+    font-size: 11px;
+    margin-block: 0.22em;
+  }
+  #dialog .results strong {
+    font-size: 11.5px;
+    padding: 0.15em 0.39em;
+  }
+  #dialog .finish-status ~ table:not(.cup-score table) :is(th, td) {
+    padding-block: 0.06em;
+  }
+  .finish-card {
+    padding-block: 0.46em;
+  }
+  .finish-card :is(td, th) {
+    padding-block: 0.23em;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  body[data-touch][data-finish="full"] .topbar {
+    left: 69%;
+  }
+}
+@media (max-width: 640px) and (orientation: landscape) {
+  body[data-finish] #dialog[data-mode="result"] {
+    width: max(295px, 51vw);
+  }
+  body[data-finish="full"] .finish-caption {
+    right: 2vw;
+    font-size: 12px;
+  }
+}
+@media (max-width: 550px) {
+  body[data-mode="duel"] .close-clock {
+    display: block;
+    margin: 0.18em 0 0;
+  }
+  body[data-mode="duel"] .close-clock[hidden] {
+    display: none;
+  }
+  body:is([data-finish="left"], [data-finish="right"]) .finish-card {
+    font-size: 10px;
+    padding-inline: 0.38em;
+  }
+  body:is([data-finish="left"], [data-finish="right"])
+    :is(
+      .finish-clock span,
+      .finish-clock i,
+      .finish-card :is(td, th):nth-child(3),
+      .finish-caption span
+    ) {
+    display: none;
+  }
+}
+@media (max-width: 550px) and (orientation: portrait) {
+  body:is([data-finish="left"], [data-finish="right"]) .finish-card tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+  }
+  body:is([data-finish="left"], [data-finish="right"]) .finish-card tr :is(td, th):nth-child(3) {
+    display: table-cell;
+    color: #bccbe4;
+    text-align: start;
+    grid-column: 1 / 3;
+    grid-row: 2;
+    padding-left: 2.2em;
+  }
+  body:is([data-finish="left"], [data-finish="right"]) .finish-card tr :last-child {
+    grid-column: 3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .finish-rail i {
+    transition: none;
+  }
+}

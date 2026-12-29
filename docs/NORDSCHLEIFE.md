@@ -6,6 +6,8 @@
 
 ![新旧纽北路面高度曲线，完整圈的高差从 153 米变为约 293 米](nordschleife-profile.svg)
 
+[试一圈黄昏的纽北](https://maizhibin.github.io/ApexDuel/?lang=zh-CN#race/1/%E7%BA%BD%E5%8D%9A%E6%A0%BC%E6%9E%97%E5%8C%97%E7%8E%AF/forward/clear/dusk/solo/1/3/adaptive)。在林间切到前车窗视角，可以看到树影和倒影掠过引擎盖。[查看光影实机画面](LIGHTING.md#在纽北试车)。
+
 ## 试车时可以留意的路段
 
 下表为游戏正向里程。海拔为平滑后的中心线标高，坡度是行驶方向上的升降比例。反向比赛沿同一条路往回开，弯向、坡向、路肩和进弯提示随之变化。

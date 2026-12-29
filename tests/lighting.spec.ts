@@ -43,3 +43,45 @@ test('dusk warms both panes and activates independent automatic headlights', asy
   await expect(page.locator('#lamp-0')).toHaveAttribute('aria-pressed', 'false')
   await expect(page.locator('#lamp-1')).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('returning to the Nordschleife keeps both shadow samplers valid', async ({ page }) => {
+  test.slow()
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (msg) => {
+    if (/THREE.WebGLProgram: Shader Error|WebGL.*(?:INVALID_|OUT_OF_MEMORY)/i.test(msg.text()))
+      errors.push(msg.text())
+  })
+  await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }))
+  await page.goto('/')
+  for (const [pass, track] of ['ring', 'original', 'ring'].entries()) {
+    if (pass) await page.click('#selection-home')
+    await page.locator(`[data-track][data-class="${track}"]`).first().click()
+    if (pass === 2) await page.click('[data-reverse=true]')
+    await openGrid(page)
+    await expect(page.locator('#setup')).toHaveAccessibleName(
+      track === 'ring' ? /纽博格林北环/ : /云峰国际赛道/,
+    )
+    // Evict the local maps after a GPU restart. Without detaching old
+    // disposal listeners, the switch to the next course raises INVALID_OPERATION.
+    const valid = await page.locator('#track').evaluate(async (element, restart) => {
+      const gl = (element as HTMLCanvasElement).getContext('webgl2')
+      if (!gl || gl.isContextLost() || gl.getError() !== gl.NO_ERROR) return false
+      const ext = restart && gl.getExtension('WEBGL_lose_context')
+      if (ext) {
+        await new Promise<void>((resolve) => {
+          element.addEventListener('webglcontextrestored', () => resolve(), { once: true })
+          element.addEventListener(
+            'webglcontextlost',
+            () => setTimeout(() => ext.restoreContext(), 100),
+            { once: true },
+          )
+          ext.loseContext()
+        })
+      }
+      return !gl.isContextLost() && gl.getError() === gl.NO_ERROR
+    }, pass === 0)
+    expect(valid).toBe(true)
+  }
+  expect(errors).toEqual([])
+})

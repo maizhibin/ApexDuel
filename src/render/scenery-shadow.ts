@@ -16,7 +16,10 @@ const landmarks = new Set([
   '曲院风荷',
 ])
 const staticGroups = new Set(['scenery-port', 'scenery-bridge', 'scenery-rocks', 'city-blocks'])
-type ShadowRenderer = Pick<THREE.WebGLRenderer, 'render' | 'getRenderTarget' | 'setRenderTarget'> & {
+export type ShadowRenderer = Pick<
+  THREE.WebGLRenderer,
+  'render' | 'getRenderTarget' | 'setRenderTarget'
+> & {
   capabilities?: Pick<THREE.WebGLCapabilities, 'maxTextureSize'>
 }
 
@@ -52,7 +55,7 @@ export function shadowBounds(box: THREE.Box3, direction: THREE.Vector3, avenue =
 
 // Keep the texel grid aligned with the sun while the light volume moves.
 // Crossing an update boundary then leaves the same twigs on the same pixels.
-function localBounds(point: THREE.Vector3, direction: THREE.Vector3, size: number) {
+export function localBounds(point: THREE.Vector3, direction: THREE.Vector3, size: number) {
   const r = 112
   const camera = new THREE.OrthographicCamera(-r, r, r, -r, 0.5, 600)
   camera.position.copy(point).addScaledVector(direction, 300)
@@ -67,15 +70,19 @@ function localBounds(point: THREE.Vector3, direction: THREE.Vector3, size: numbe
   return { camera, width: size, height: size }
 }
 
+export function shadowTarget() {
+  const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedShortType)
+  depth.compareFunction = THREE.LessEqualCompare
+  depth.magFilter = depth.minFilter = THREE.LinearFilter
+  return new THREE.WebGLRenderTarget(1, 1, { format: THREE.RedFormat, depthTexture: depth })
+}
+
 export function sceneryShadow(avenue = false) {
   const scene = new THREE.Scene()
   const foliage = new Map<THREE.Texture, THREE.MeshDepthMaterial>()
   const structure = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide })
   structure.colorWrite = false
-  const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedShortType)
-  depth.compareFunction = THREE.LessEqualCompare
-  depth.magFilter = depth.minFilter = THREE.LinearFilter
-  const target = new THREE.WebGLRenderTarget(1, 1, { format: THREE.RedFormat, depthTexture: depth })
+  const target = shadowTarget()
   const projection = new THREE.Matrix4()
   const uniforms = {
     canopyDepth: { value: null as THREE.DepthTexture | null },
@@ -178,7 +185,7 @@ export function sceneryShadow(avenue = false) {
     renderer.setRenderTarget(target)
     renderer.render(scene, camera)
     renderer.setRenderTarget(previous)
-    uniforms.canopyDepth.value = depth
+    uniforms.canopyDepth.value = target.depthTexture
     last = direction
   }
   return { bind, capture, uniforms }

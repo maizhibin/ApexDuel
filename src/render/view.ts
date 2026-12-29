@@ -14,6 +14,7 @@ import { chaseCamera } from './chase-camera.ts'
 import { lookoutCamera } from './city-lookout.ts'
 import { cityWorld } from './city-world.ts'
 import { cockpit } from './cockpit.ts'
+import { localLighting } from './daylight.ts'
 import { carEffects } from './effects.ts'
 import { castCarShadows } from './finish.ts'
 import { frontCamera, rearCamera } from './front-camera.ts'
@@ -27,6 +28,8 @@ import { replayCamera, type Shot } from './replay-camera.ts'
 import { ringMarkers } from './ring-markers.ts'
 import { addRoad } from './road.ts'
 import { makeSky, reflections, sceneryTextures, surfaceMaterials } from './surfaces.ts'
+import { trackLens } from './track-lens.ts'
+import { trackShade } from './track-light.ts'
 import { addVenue } from './venue.ts'
 import { lakeArtwork } from './west-lake-loop.ts'
 import { wetView } from './wet-view.ts'
@@ -62,14 +65,21 @@ export function makeView(
   mirrors: HTMLElement[],
   preferences: readonly { stability: number }[],
 ) {
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
-    alpha: false,
-    powerPreference: 'high-performance',
-  })
-  renderer.setScissorTest(true)
-  renderer.info.autoReset = false
+  function createRenderer() {
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    })
+    renderer.setScissorTest(true)
+    renderer.info.autoReset = false
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFShadowMap
+    return renderer
+  }
+  let renderer = createRenderer()
+  let lost = false
   const scene = new THREE.Scene()
   const active = [false, false]
   let refresh = false
@@ -93,10 +103,9 @@ export function makeView(
   const lighting = illumination(scene, panorama, light, ambient)
   const touch = navigator.maxTouchPoints > 0 || window.matchMedia('(any-pointer: coarse)').matches
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  const env = reflections(renderer, scene)
+  let lens: ReturnType<typeof trackLens> | undefined
+  const env = reflections(scene)
   scene.environment = env.texture
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
   light.castShadow = true
   light.shadow.autoUpdate = false
   light.shadow.camera.layers.enable(casterLayer)
@@ -114,17 +123,26 @@ export function makeView(
   // Fade within the light camera's 9 m radius. A low sun can otherwise
   // leave just the tip of a distant rival's wing shadow on the local plane.
   groundShadow.material.onBeforeCompile = (shader) => {
+    // Keep one uniform layout when leaving the Ring and returning. Other
+    // courses set localSun to zero so the depth read is skipped.
+    const varyings = 'varying vec2 footprint;\nvarying vec3 shadowPoint;\n'
+    Object.assign(shader.uniforms, lighting.field.uniforms)
     shader.vertexShader =
-      'varying vec2 footprint;\n' +
+      varyings +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        'footprint=position.xy;\n#include <begin_vertex>',
+        `footprint=position.xy;
+       shadowPoint=(modelMatrix*vec4(position,1.)).xyz;
+       #include <begin_vertex>`,
       )
     shader.fragmentShader =
-      'varying vec2 footprint;\n' +
+      varyings +
+      trackShade +
       shader.fragmentShader.replace(
         '#include <tonemapping_fragment>',
-        'gl_FragColor.a*=1.-smoothstep(6.4,8.98,length(footprint));\n#include <tonemapping_fragment>',
+        `gl_FragColor.a*=1.-smoothstep(6.4,8.98,length(footprint));
+       gl_FragColor.a*=1.-.94*localShade(shadowPoint);
+       #include <tonemapping_fragment>`,
       )
   }
   groundShadow.receiveShadow = true
@@ -168,13 +186,22 @@ export function makeView(
   let measured: Race | undefined
   const prepared = [false, false]
   const rehearsal = new THREE.PerspectiveCamera(58, 1, 0.1, 515)
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault()
+    lost = true
+    // Detach GPU disposal listeners while their context is still current.
+    // Road streaming and probe eviction can otherwise delete stale objects
+    // long after the context has been restored.
+    renderer.dispose()
+  })
   canvas.addEventListener('webglcontextrestored', () => {
-    // The render targets are now empty even when the race clock is paused.
+    renderer = createRenderer()
+    renderer.setSize(w, h, false)
+    lost = false
     // Invalidate both mirror feeds before the restored grid is drawn.
     measured = undefined
     prepared.fill(false)
     gridReady = false
-    renderer.setScissorTest(true)
     refresh = true
   })
   const cameras = [0, 1].map(() => new THREE.PerspectiveCamera(50, 1, 0.11, 515))
@@ -234,7 +261,7 @@ export function makeView(
     if (w !== nextW || h !== nextH) {
       w = nextW
       h = nextH
-      renderer.setSize(w, h, false)
+      if (!lost) renderer.setSize(w, h, false)
     }
   }
   resize()
@@ -246,7 +273,14 @@ export function makeView(
     warm = false,
     shot?: Shot,
   ) {
+    if (lost) return
+    const local = localLighting(race.circuit)
     if (course?.circuit !== race.circuit) {
+      if (local && !touch) lens ??= trackLens()
+      else if (lens) {
+        lens.dispose()
+        lens = undefined
+      }
       const compact = !!course?.loop?.compact
       const cached = race.circuit.series === 'city' ? course?.loop : undefined
       if (course) {
@@ -256,8 +290,12 @@ export function makeView(
       }
       course = world(race.circuit, trees, sceneryChanged, touch, cached)
       if (compact !== !!course.loop?.compact) resize()
-      lighting.bind(course.root, race.circuit, course.mat, course.loop)
+      lighting.bind(course.root, race.circuit, course.mat, touch, course.loop)
       scene.add(course.root)
+      if (local) {
+        renderer.compile(course.root, cameras[0], scene)
+        env.prepare(renderer, course.root, cameras[0])
+      }
       prepared.fill(false)
       refresh = true
     }
@@ -268,7 +306,7 @@ export function makeView(
       lighting.capture(renderer, race.sky, refresh)
       for (const visual of models) visual.group.visible = false
       groundShadow.visible = false
-      env.refresh()
+      env.refresh(renderer)
       groundShadow.visible = true
       refresh = false
     }
@@ -285,6 +323,10 @@ export function makeView(
     )
       warm = true
     if (race.circuit.series === 'city') for (const model of models) lighting.avenue.car(model.group)
+    if (local && measured !== race)
+      for (const model of models) {
+        if (lighting.coat(model.group, renderer)) renderer.compile(model.group, cameras[0], scene)
+      }
     const { night, dusk, rain, snow } = race.sky
     groundShadow.material.opacity = night ? 0.23 : (dusk ? 0.61 : 0.52) * (1 - 0.7 * (snow ? 1 : rain))
     groundShadow.material.color.setHex(dusk ? 0x100e20 : 0x060a18)
@@ -417,8 +459,11 @@ export function makeView(
       const lightCity = !!course.loop?.compact && !shot?.photo
       const focus = models[id].group
       if (course.loop) lighting.avenue.capture(renderer, race.sky, focus.position, i)
+      else if (local)
+        lighting.localLight(renderer, race, focus.position, driver.distance + driver.coast, i)
       renderer.setViewport(i * pane, 0, pane, h)
       const cabin = interiors[i]
+      if (local && cabin && (seat || !prepared[i])) cabin.shade(renderer, lighting, focus)
       if (!prepared[i] && cabin && (warm || race.phase === 'countdown')) {
         // Creating meshes alone does not upload buffers, compile material
         // variants or allocate the mirror. Exercise both pipelines once on
@@ -516,6 +561,7 @@ export function makeView(
       lighting.clearReflection()
       course.guide.mesh.visible = false
       seat?.draw(renderer)
+      lens?.draw(renderer, i * pane, pane, h)
     }
     ghost.hide()
     // The garage can borrow these models between races.
@@ -528,6 +574,7 @@ export function makeView(
   // it is valid, before restoring the live size in this same browser task.
   // No persistent render target or preserveDrawingBuffer on racing frames.
   function capture(race: Race, shot: Shot, output: CanvasRenderingContext2D) {
+    if (lost) return
     try {
       w = output.canvas.width
       h = output.canvas.height

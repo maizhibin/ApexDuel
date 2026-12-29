@@ -6,6 +6,8 @@
 
 ![Full lap elevation range, previously 153 m and now about 293 m](../nordschleife-profile.svg)
 
+[Try a lap at dusk](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E7%BA%BD%E5%8D%9A%E6%A0%BC%E6%9E%97%E5%8C%97%E7%8E%AF/forward/clear/dusk/solo/1/3/adaptive). Switch to windshield view as you enter the forest to see shadows and reflections move across the hood. [See in-game lighting examples](LIGHTING.md#try-the-nordschleife).
+
 ## What to look for on a lap
 
 Distances below follow the forward lap. Heights refer to the smoothed centerline. Grades describe the slope in the direction of travel. Reverse races use the same road with the corners, gradients, verges and approach cues reversed.

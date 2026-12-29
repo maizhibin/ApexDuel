@@ -11,6 +11,7 @@ import { lightDirection } from './daylight.ts'
 import { castCarShadows } from './finish.ts'
 import { openCabin } from './formula-seat.ts'
 import { disposeGroup, type XYZ } from './graphics.ts'
+import type { illumination } from './illumination.ts'
 import { instruments } from './instruments.ts'
 import { prototypes } from './prototype-body.ts'
 import { steering } from './steering.ts'
@@ -157,7 +158,7 @@ export function cockpit(
     lens.rotation.set(-tilt * 0.54 + pitch, -glance, -0.54 * lateral, 'YXZ')
     lens.position.set(-lateral * 0.5, -bob, tilt * 0.55)
     sun.position
-      .copy(lightDirection(race.sky))
+      .copy(lightDirection(race.sky, race.circuit))
       .multiplyScalar(10)
       .applyQuaternion(inverse.copy(root.quaternion).invert())
     const { night, dusk, rain, snow } = race.sky
@@ -191,6 +192,26 @@ export function cockpit(
       sun.shadow.needsUpdate = true
     }
   }
+  // The dashboard is rendered in eye space with its own near plane.
+  // Move the track's light projection into that space before each view.
+  const localProjection = new THREE.Matrix4()
+  const offset = new THREE.Matrix4().makeTranslation(...seat)
+  let shaded = false
+  function shade(
+    renderer: THREE.WebGLRenderer,
+    lighting: ReturnType<typeof illumination>,
+    root: THREE.Group,
+  ) {
+    if (!shaded) {
+      lighting.coat(cabin, renderer, localProjection)
+      renderer.compile(room, lens)
+      shaded = true
+    }
+    root.updateWorldMatrix(true, false)
+    localProjection
+      .multiplyMatrices(lighting.field.uniforms.localProjection.value, root.matrixWorld)
+      .multiply(offset)
+  }
   let last = -Infinity
   function reflect(renderer: THREE.WebGLRenderer, scene: THREE.Scene, elapsed: number) {
     if (elapsed >= last && elapsed - last < 1 / 30 - 0.0001) return
@@ -210,5 +231,5 @@ export function cockpit(
     mirror.dispose()
     disposeGroup(cabin)
   }
-  return { model, tyre, livery: materials.livery, update, reflect, draw, dispose, align }
+  return { model, tyre, livery: materials.livery, update, reflect, draw, dispose, align, shade }
 }

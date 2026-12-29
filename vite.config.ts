@@ -19,6 +19,8 @@ export default defineConfig({
             { name: 'hangzhou', test: /[\\/]game[\\/](?:city|hangzhou)-data\.ts$/ },
             { name: 'grand-prix', test: /[\\/]game[\\/]grand-prix-data\.ts$/ },
             { name: 'nordschleife', test: /[\\/]game[\\/]nordschleife-data\.ts$/ },
+            // Venue-independent lighting can stay cached across game updates.
+            { name: 'lighting', test: /[\\/]render[\\/](?:daylight|scenery-shadow|track-[a-z]+)\.ts$/ },
             // Let the detailed lakeside meshes and lighting cache independently.
             { name: 'beishan', test: /[\\/]render[\\/]beishan(?:-[a-z]+)?\.ts$/ },
           ],

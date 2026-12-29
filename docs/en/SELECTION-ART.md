@@ -24,6 +24,8 @@ The built-in `image_gen` tool generated the [opening illustration](../../src/art
 
 For the three examples, the GT3 R is 151 m past the start line with the windshield camera at 120, 150 and 180 km/h. These speeds illustrate one bend. In a race the car, the corner and the road conditions all affect the cues.
 
+While an image loads, [a smaller copy of the same scene](briefing-preview.webp) appears behind it. The build embeds all five [previews](../../src/art/preview/) in the stylesheet, about 20 KB of image data. When replacing an original, use `cwebp -m 6 -q 31 -resize WIDTH 0` to keep the aspect ratio and save the preview with the same filename. Use a width of 376 px for the opening illustration, 280 px for the cockpit and 236 px for each racing line example.
+
 ## Original prompts
 
 ### briefing.webp

@@ -55,6 +55,39 @@ test('every normal visit shows the guide until the player opts out, including af
   await expect(guide).toBeVisible()
 })
 
+test('guide art stays visible if the full-size images cannot load', async ({ page }) => {
+  // Keep input live even when a new slide's WebP fails or arrives after the transition.
+  await page.route(/\/(?:assets|art)\/briefing[^/]*\.webp(?:\?.*)?$/, (route) => route.abort())
+  await page.goto('/')
+  const art = page.locator('#brief-art')
+  const previews = new Set<string>()
+  async function checkScene(name: string) {
+    await expect(art).toHaveAttribute('data-scene', name)
+    const source = await art.evaluate(async (node) => {
+      const layers = getComputedStyle(node, '::before').backgroundImage
+      const preview = Array.from(layers.matchAll(/url\("([^"]+)"\)/g))[1]?.[1]
+      if (!preview) return ''
+      const image = new Image()
+      image.src = preview
+      await image.decode()
+      return image.naturalWidth ? image.src : ''
+    })
+    expect(source.length).toBeGreaterThan(0)
+    previews.add(source)
+  }
+  await checkScene('welcome')
+  await page.click('#brief-next')
+  await checkScene('cockpit')
+  await page.click('#brief-next')
+  for (const color of ['green', 'yellow', 'red']) {
+    await page.click(`[data-line="${color}"]`)
+    await checkScene(color)
+  }
+  expect(previews.size).toBe(5)
+  await page.click('#brief-next')
+  await expect(page.locator('#track-next')).toBeVisible()
+})
+
 test('interactive examples and held keys cannot change a driver, the racing line or a track', async ({
   page,
 }) => {

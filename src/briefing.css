@@ -62,26 +62,29 @@
   background: center / cover no-repeat;
   mask-image: linear-gradient(to right, transparent, #000 35%);
 }
+/* Paint each scene immediately, even if the high-resolution request
+ * takes longer than the transition. Both layers share the same crop. */
 .brief-art[data-scene="welcome"]::before {
   top: 48%;
   bottom: auto;
   width: 92%;
   aspect-ratio: 1672 / 941;
   translate: 0 -50%;
-  background-image: url("./art/briefing.webp");
+  background-image: url("./art/briefing.webp"), url("./art/preview/briefing.webp?inline");
   mask-image: linear-gradient(transparent, #000 17% 81%, transparent);
 }
 .brief-art[data-scene="cockpit"]::before {
-  background-image: url("./art/briefing-cockpit.webp");
+  background-image:
+    url("./art/briefing-cockpit.webp"), url("./art/preview/briefing-cockpit.webp?inline");
 }
 .brief-art[data-scene="green"]::before {
-  background-image: url("./art/briefing-green.webp");
+  background-image: url("./art/briefing-green.webp"), url("./art/preview/briefing-green.webp?inline");
 }
 .brief-art[data-scene="yellow"]::before {
-  background-image: url("./art/briefing-yellow.webp");
+  background-image: url("./art/briefing-yellow.webp"), url("./art/preview/briefing-yellow.webp?inline");
 }
 .brief-art[data-scene="red"]::before {
-  background-image: url("./art/briefing-red.webp");
+  background-image: url("./art/briefing-red.webp"), url("./art/preview/briefing-red.webp?inline");
 }
 .brief-art::after {
   left: 0;

@@ -168,12 +168,21 @@ export function vehicleInfo(spec: Vehicle, result: ReturnType<typeof measureSetu
     ],
   ]
   const info = `<h3>${spec.name}</h3><p>${spec.engine}<i></i>${spec.character}</p>`
-  const bars = stats
-    .map(
-      ([label, reading, value, title]) =>
-        `<div title="${title}"><span>${label}</span><i><b style="width:${clamp(value * 100, 0, 100).toFixed(1)}%"></b></i><strong>${reading}</strong></div>`,
-    )
-    .join('')
+  // Retain each meter between cars and while dragging a tuning slider.
+  // Only the fill transitions. The measurement is always current.
+  function bars(host: HTMLElement) {
+    if (!host.childElementCount)
+      host.innerHTML = '<div><span></span><i><b></b></i><strong></strong></div>'.repeat(stats.length)
+    stats.forEach(([label, reading, value, title], index) => {
+      const row = host.children[index] as HTMLElement
+      row.title = title
+      row.children[0].textContent = label
+      row.children[2].textContent = reading
+      row
+        .querySelector('b')
+        ?.style.setProperty('--offset', `${(clamp(value * 100, 0, 100) - 100).toFixed(1)}%`)
+    })
+  }
   return { info, bars }
 }
 

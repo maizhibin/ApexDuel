@@ -2,6 +2,7 @@ import { buttons, type Reading, type Source } from '../game/gamepad.ts'
 import { changeLanguage, pick, tr } from '../i18n.ts'
 import { el } from './hud.ts'
 import { type Icon, icon } from './icons.ts'
+import { changeScene } from './motion.ts'
 
 const preference = 'apex.briefing'
 export const briefingTitle = pick('新手引导', 'Quick start')
@@ -128,9 +129,10 @@ export function showBriefing(
   const finish = review ? pick('完成', 'Done') : pick('去选赛道', 'Choose track')
   const language = el('language')
   dialog.innerHTML = `<div id="briefing">
-    <div class="brief-art" aria-hidden="true"></div>
+    <div id="brief-art" class="brief-art" aria-hidden="true"></div>
     <div class="brief-top">
       <div class="brand"><img src="${document.querySelector<HTMLImageElement>('.brand img')?.src}" alt="">APEX<span>DUEL</span></div>
+      <button type="button" id="brief-sound"></button>
       ${review ? '' : `<button type="button" id="brief-language" lang="${language.lang}" aria-label="${language.title}">${language.textContent}</button>`}
       <button type="button" id="brief-skip" data-cmd="close">${skip}${icon('close')}</button>
     </div>
@@ -149,6 +151,7 @@ export function showBriefing(
     </div>
   </div>`
   const root = el('briefing')
+  const art = el('brief-art')
   const next = el('brief-next')
   const previous = el('brief-prev')
   const opt = el<HTMLInputElement>('brief-opt')
@@ -158,12 +161,19 @@ export function showBriefing(
   let controlKeys: HTMLElement[] = []
 
   function show(step: number) {
+    const back = step < index
+    root.toggleAttribute('data-back', back)
     index = step
+    changeScene(
+      art,
+      step === 0 ? 'welcome' : step === 1 ? 'cockpit' : example,
+      back ? 'back' : 'forward',
+    )
     if (index === 1) device ??= document.body.hasAttribute('data-pad-nav') ? 'pad' : input
     root.dataset.step = String(index + 1)
     root.dataset.example = example
     el('brief-count').textContent = `0${index + 1} / 03`
-    el('brief-heading').innerHTML = headings[index]
+    el('brief-heading').innerHTML = `<span>${headings[index]}</span>`
     el('brief-step').innerHTML =
       index === 0
         ? startStep()
@@ -200,6 +210,7 @@ export function showBriefing(
     if (button.dataset.line) {
       example = button.dataset.line
       root.dataset.example = example
+      changeScene(art, example)
     }
     for (const item of root.querySelectorAll('#brief-step button'))
       item.setAttribute('aria-pressed', String(item === button))

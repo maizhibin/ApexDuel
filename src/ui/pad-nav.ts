@@ -4,7 +4,10 @@ const directions = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }
 const cards = '#selection [data-track], #selection [data-car]'
 
 export function padNavigation(dialog: HTMLDialogElement, start: HTMLElement) {
-  const clear = () => document.body.removeAttribute('data-pad-nav')
+  const clear = (event: Event) => {
+    document.body.removeAttribute('data-pad-nav')
+    document.body.toggleAttribute('data-key-nav', event.type === 'keydown')
+  }
   document.addEventListener('pointerdown', clear, true)
   document.addEventListener('keydown', clear, true)
   function bounds(node: HTMLElement) {
@@ -52,6 +55,7 @@ export function padNavigation(dialog: HTMLDialogElement, start: HTMLElement) {
       nodes.includes(active) && (dialog.open || navigating || (primary && action !== 'confirm'))
         ? active
         : initial
+    document.body.removeAttribute('data-key-nav')
     document.body.setAttribute('data-pad-nav', '')
     if (action === 'confirm') {
       if (current instanceof HTMLSelectElement) adjust(current, 1)

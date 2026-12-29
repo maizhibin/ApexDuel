@@ -621,5 +621,15 @@ export function makeView(
       draw(race, [], false, false, shot)
     }
   }
-  return { resize, draw, finish, capture, preview, cancelPreview, glance, needsRefresh: () => refresh }
+  return {
+    resize,
+    draw,
+    finish,
+    capture,
+    preview,
+    cancelPreview,
+    glance,
+    needsRefresh: () => refresh,
+    hasCourse: (circuit: Circuit) => course?.circuit === circuit,
+  }
 }

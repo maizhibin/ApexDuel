@@ -10,6 +10,7 @@ import { osm, tourTitle } from './city.ts'
 import { vehicleInfo } from './dialogs.ts'
 import { el, mapPath } from './hud.ts'
 import { icon } from './icons.ts'
+import { changeScene, menuMotion } from './motion.ts'
 
 export type Screen = 'tracks' | 'cars' | 'grid'
 type Page = Exclude<Screen, 'grid'>
@@ -44,7 +45,6 @@ const categories = {
 const two = (n: number) => String(n).padStart(2, '0')
 const series = (m: Model) => (m === 'formula' ? 'formula' : isPrototype(m) ? 'prototype' : 'gt')
 const km = (c: Circuit) => (c.length / 1000).toFixed(3)
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const credit = (c: Circuit) => {
   if (c.series === 'original') return ''
   const extra =
@@ -128,7 +128,11 @@ function pageMarkup(screen: Page) {
           ? `<div id="route-info" aria-live="polite"></div>`
           : `<div class="vehicle-left">
           <div id="driver-choice"></div>
-          <div id="spec-sheet" aria-live="polite"></div>
+          <div id="spec-sheet" aria-live="polite">
+            <div class="intro-line" id="car-series"></div>
+            <h2 id="car-edition"></h2><p id="car-engine"></p>
+            <div id="car-bars" class="vehicle-bars"></div>
+          </div>
           <div class="workshop-tools">
             <button id="car-paint" type="button" aria-haspopup="dialog">${icon('paint')}<span></span></button>
             <button id="car-tune" type="button" aria-haspopup="dialog">${icon('tune')}${pick('调校', 'Tune')}</button>
@@ -159,8 +163,34 @@ function pageMarkup(screen: Page) {
     </div>`
 }
 
+// Keep the chosen venue and driver colours on screen while WebGL builds
+// an uncached world. The moving strip is indeterminate, never a fake ETA.
+function gridIntro(race: Race, art: HTMLElement) {
+  const card = document.createElement('section')
+  const cars = race.cars
+    .slice(0, race.humans)
+    .map(
+      (car) =>
+        `<span><i style="background:${car.palette.color}"></i>P${car.id + 1} · ${vehicles[car.model].short}</span>`,
+    )
+  card.id = 'grid-intro'
+  card.setAttribute('role', 'status')
+  card.innerHTML = `<div class="arrival">
+      <b>${icon('race')}${pick('正在准备赛道', 'Preparing track')}</b>
+      <strong>${trackText(race.circuit.name)}${race.circuit.reversed ? ` · ${tr('反向')}` : ''}</strong>
+      <div>${cars.join('')}</div>
+    </div>`
+  art.dataset.scene = String(race.circuit.index)
+  card.prepend(art)
+  document.body.append(card)
+  return card
+}
+
 export function selection(hooks: Hooks) {
   const root = el('selection')
+  const backdrop = document.createElement('div')
+  backdrop.className = 'cover-art'
+  backdrop.setAttribute('aria-hidden', 'true')
   let page: Page | undefined
   let driver: Player = 0
   let race: Race
@@ -178,7 +208,7 @@ export function selection(hooks: Hooks) {
   function reveal(item: HTMLElement, smooth = false) {
     const rail = el('choice-rail')
     const pos = item.offsetLeft + (item.offsetWidth - rail.clientWidth) / 2
-    rail.scrollTo({ left: pos, behavior: smooth && !reducedMotion.matches ? 'smooth' : 'instant' })
+    rail.scrollTo({ left: pos, behavior: smooth && menuMotion() ? 'smooth' : 'instant' })
   }
   window.addEventListener('resize', () => {
     if (page && items[current]) reveal(items[current])
@@ -208,18 +238,7 @@ export function selection(hooks: Hooks) {
   }
   function drawTrack() {
     const c = race.circuit
-    const art = el('stage-art')
-    if (art.dataset.scene !== String(c.index)) {
-      art.dataset.scene = String(c.index)
-      if (!reducedMotion.matches)
-        art.animate(
-          [
-            { opacity: 0.5, transform: 'scale(1.015)' },
-            { opacity: 1, transform: 'scale(1)' },
-          ],
-          { duration: 380, easing: 'ease-out' },
-        )
-    }
+    changeScene(el('stage-art'), String(c.index))
     const before = (document.activeElement as HTMLElement)?.dataset.reverse
     el('route-info').innerHTML = trackDetails(c)
     const path = el('route-info').querySelector<SVGPathElement>('.circuit:not(.lake-map)>path')
@@ -281,6 +300,10 @@ export function selection(hooks: Hooks) {
     }
   }
   function drawCar() {
+    // Keep the selected venue decoded behind the car picker. A new CSS
+    // request on the launch frame can trail shader compilation by a second.
+    backdrop.dataset.scene = String(race.circuit.index)
+    if (!backdrop.isConnected) root.prepend(backdrop)
     const { model, spec } = race.cars[driver]
     const { global } = hooks.liveries(driver)
     const paint = el('car-paint')
@@ -300,10 +323,10 @@ export function selection(hooks: Hooks) {
     if (prior)
       tabs.querySelector<HTMLButtonElement>(`[data-driver="${prior}"]`)?.focus({ preventScroll: true })
     const { bars } = vehicleInfo(spec, measureSetup(model, race.rules.weather, race.rules.setup[driver]))
-    el('spec-sheet').innerHTML =
-      `<div class="intro-line">${marques[model]}<i></i>${categories.cars[series(model)]}</div>
-      <h2>${editions[model]}</h2><p>${spec.engine} · ${spec.character}</p>
-      <div class="vehicle-bars">${bars}</div>`
+    el('car-series').innerHTML = `${marques[model]}<i></i>${categories.cars[series(model)]}`
+    el('car-edition').textContent = editions[model]
+    el('car-engine').textContent = `${spec.engine} · ${spec.character}`
+    bars(el('car-bars'))
     el('chosen-course').textContent =
       trackText(race.circuit.name) + (race.circuit.reversed ? ` · ${tr('反向')}` : '')
     const start = race.trial
@@ -458,5 +481,5 @@ export function selection(hooks: Hooks) {
       primary().click()
     }
   }
-  return { update, keyboard, primary }
+  return { update, keyboard, primary, gridIntro: (grid: Race) => gridIntro(grid, backdrop) }
 }

@@ -25,6 +25,94 @@ body[data-status="loading"] .topbar {
 #loading .spinner {
   border-right-color: var(--yellow);
 }
+/* A cold launch reuses the selected circuit's cached still. Only the narrow
+ * light moves, so the compositor can run while the first 3D frame compiles. */
+#grid-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  isolation: isolate;
+  display: grid;
+  align-items: end;
+  padding: 0 max(7vw, env(safe-area-inset-right)) max(12dvh, env(safe-area-inset-bottom))
+    max(7vw, env(safe-area-inset-left));
+  background: #070f1a;
+}
+#grid-intro::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(0deg, #050c19 1%, #061120cf 22%, #07132633 66%),
+    linear-gradient(105deg, #050c198c, transparent 78%);
+}
+.arrival {
+  font-size: clamp(14px, min(2.5dvh, 3.9vw), 26px);
+  font-weight: 700;
+}
+.arrival b,
+.arrival div,
+.arrival span {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+}
+.arrival b {
+  color: var(--yellow);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.arrival svg {
+  width: 1.35em;
+}
+.arrival strong {
+  display: block;
+  font:
+    italic 900 clamp(26px, min(8.8dvh, 6.4vw), 130px) / 1.12 var(--display),
+    sans-serif;
+  margin-block: 0.25em 0.5em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+.arrival div {
+  flex-wrap: wrap;
+  column-gap: 2em;
+}
+.arrival i {
+  width: 1.8em;
+  height: 0.58em;
+  border: 1px solid #fff5;
+  transform: skewX(-22deg);
+}
+#grid-intro::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: max(5dvh, env(safe-area-inset-bottom));
+  height: 4px;
+  width: 26%;
+  background: linear-gradient(
+    100deg,
+    transparent,
+    var(--yellow) 77% 93%,
+    transparent 93% 95%,
+    var(--yellow) 95% 100%
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(body:not([data-key-nav])) #grid-intro::after {
+    animation: drive-in 950ms linear infinite;
+  }
+}
+@keyframes drive-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(390%);
+  }
+}
 #selection-home {
   position: absolute;
   inset: 0;
@@ -143,9 +231,11 @@ main[inert] {
 ) {
   --ay: 100%;
 }
+:where(#selection) > .cover-art:not(.panorama) {
+  visibility: hidden;
+}
 .panorama {
   bottom: calc(var(--footer) + var(--tile) * 0.32);
-  animation: arrive 0.38s ease-out;
 }
 [data-screen="cars"] .panorama {
   --scene: url("./art/selection/pit.webp");
@@ -377,31 +467,59 @@ main[inert] {
     stroke-dashoffset: var(--lap-offset);
   }
 }
-@keyframes arrive {
-  from {
-    opacity: 0.55;
-    scale: 1.015;
-  }
-}
+/* Page entry and choice feedback use the same short settling motion as
+ * Quick start. Only the stills dissolve when browsing within a page. */
 @media (prefers-reduced-motion: no-preference) {
-  .track-info h2,
-  #spec-sheet h2 {
-    animation: reveal-name 210ms ease-out;
+  :where(body:has(> #dialog[open][data-mode="briefing"]))
+    #selection
+    :is(.stage-title, .catalogue, .selection-actions) {
+    opacity: 0.35;
+    transform: translateY(8px);
   }
-  #turntable canvas {
-    animation: present-car 390ms cubic-bezier(0.16, 0.78, 0.3, 1);
-  }
-}
-@keyframes reveal-name {
-  from {
-    opacity: 0;
-    translate: 0 0.14em;
-  }
-}
-@keyframes present-car {
-  from {
-    opacity: 0;
-    translate: 4% 0;
+  :where(body:not([data-key-nav])) #selection {
+    .stage-title,
+    #turntable,
+    #spec-sheet,
+    .catalogue,
+    .selection-actions {
+      transition:
+        opacity 180ms var(--ease-out),
+        transform 240ms var(--ease-out);
+    }
+    #spec-sheet,
+    .catalogue {
+      transition-delay: 35ms;
+    }
+    .selection-actions {
+      transition-delay: 70ms;
+    }
+    .track-info h2 {
+      transition: opacity 150ms var(--ease-out);
+    }
+    .tile-tick {
+      transition:
+        transform 150ms var(--ease-out),
+        opacity 125ms ease;
+    }
+    @starting-style {
+      .stage-title,
+      #spec-sheet {
+        opacity: 0;
+        transform: translateX(-16px);
+      }
+      #turntable {
+        opacity: 0;
+        transform: translateX(3%);
+      }
+      .catalogue,
+      .selection-actions {
+        opacity: 0.35;
+        transform: translateY(8px);
+      }
+      .track-info h2 {
+        opacity: 0.55;
+      }
+    }
   }
 }
 
@@ -436,7 +554,8 @@ main[inert] {
 .choice-filters button[aria-pressed="true"] {
   color: var(--yellow);
 }
-.choice-filters button[aria-pressed="true"]::after {
+.choice-filters button::after,
+#brief-devices button::after {
   content: "";
   height: 3px;
   background: currentColor;
@@ -444,7 +563,22 @@ main[inert] {
   bottom: 0;
   left: 0;
   right: 0;
+  transform: skewX(-22deg) translateX(-15%);
+  opacity: 0;
+}
+#brief-devices button::after {
+  bottom: -3px;
+}
+:is(.choice-filters, #brief-devices) button[aria-pressed="true"]::after {
   transform: skewX(-22deg);
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(body:not([data-key-nav])) :is(.choice-filters, #brief-devices) button::after {
+    transition:
+      opacity 125ms ease,
+      transform 160ms var(--ease-out);
+  }
 }
 .rail-arrows {
   gap: 8px;
@@ -529,7 +663,7 @@ main[inert] {
   box-shadow: inset 0 0 0 3px var(--yellow);
 }
 .choice-card .cover-art {
-  transition: scale 0.28s;
+  transition: transform 200ms ease;
 }
 .tile-name {
   position: absolute;
@@ -553,7 +687,9 @@ main[inert] {
   text-shadow: 0 1px 4px black;
 }
 .tile-tick {
-  display: none;
+  display: flex;
+  opacity: 0;
+  transform: translate(26%, -12%);
   position: absolute;
   top: 0;
   right: 0;
@@ -571,7 +707,8 @@ main[inert] {
   height: 1.06em;
 }
 .choice-card[aria-pressed="true"] .tile-tick {
-  display: flex;
+  opacity: 1;
+  transform: none;
 }
 .selection-actions {
   min-width: 0;
@@ -611,7 +748,7 @@ main[inert] {
   inset: 0;
   content: "";
   background: linear-gradient(113deg, transparent 35%, #ffffff85 47%, transparent 60%);
-  translate: -100%;
+  transform: translateX(-100%);
 }
 #chosen-course {
   padding-left: 1.2em;
@@ -771,7 +908,7 @@ main[inert] {
   position: absolute;
   top: 0;
   left: 0;
-  transition: scale 0.25s;
+  transition: transform 200ms ease;
   pointer-events: none;
 }
 .tile-paint {
@@ -943,13 +1080,10 @@ body[data-pad-nav] #selection .selection-cta:focus {
 .choice-card[aria-pressed="true"] .tile-name {
   color: var(--yellow);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   body:is([data-screen="tracks"], [data-screen="cars"]) .topbar button:hover,
   #selection button:not(.choice-card, .selection-cta, [aria-pressed="true"]):enabled:hover {
     color: var(--yellow);
-  }
-  .choice-card:hover :is(.cover-art, img, canvas) {
-    scale: 1.07;
   }
   .choice-card:hover:not([aria-pressed="true"])::after {
     box-shadow: inset 0 0 0 2px #fff9;
@@ -957,9 +1091,23 @@ body[data-pad-nav] #selection .selection-cta:focus {
   .selection-cta:hover {
     background: #ffe055;
   }
-  .selection-cta:hover::after {
-    translate: 100%;
-    transition: translate 0.55s;
+  @media (prefers-reduced-motion: no-preference) {
+    .choice-card:hover :is(.cover-art, img, canvas) {
+      transform: scale(1.05);
+    }
+    .selection-cta:hover::after {
+      transform: translateX(100%);
+      transition: transform 250ms ease;
+    }
+    :is(#track-next, #brief-next, #brief-prev, #car-back) svg {
+      transition: transform 160ms var(--ease-out);
+    }
+    :is(#track-next, #brief-next):hover svg {
+      transform: translateX(18%);
+    }
+    :is(#brief-prev, #car-back):hover svg {
+      transform: translateX(-18%);
+    }
   }
 }
 

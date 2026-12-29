@@ -84,7 +84,7 @@ test('interactive examples and held keys cannot change a driver, the racing line
     await expect(option).toHaveAttribute('aria-pressed', 'true')
     await expect
       .poll(() =>
-        guide.locator('.brief-art').evaluate((n) => getComputedStyle(n, '::before').backgroundImage),
+        guide.locator('#brief-art').evaluate((n) => getComputedStyle(n, '::before').backgroundImage),
       )
       .toContain(`briefing-${line}`)
   }
@@ -157,7 +157,7 @@ test('the offline guide still works when preferences cannot be read or written',
   for (let i = 0; i < 3; i++) {
     expect(
       await page
-        .locator('.brief-art')
+        .locator('#brief-art')
         .evaluate((n) =>
           getComputedStyle(n, '::before').backgroundImage.startsWith('url("data:image/webp'),
         ),

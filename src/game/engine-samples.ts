@@ -183,11 +183,10 @@ export function finishEffects(side: -1 | 1) {
   return data
 }
 
-export function effects() {
-  const random = noise(154013)
+function panelHits(random: () => number) {
   // Damped panel resonance, a sharp attack and a noise tail. Build these
   // once and vary the pitch and weight of each hit at playback.
-  function knock(data: Float32Array, start: number, hz: number, decay: number, grit: number, gain = 1) {
+  return (data: Float32Array, start: number, hz: number, decay: number, grit: number, gain = 1) => {
     const first = Math.round(start * sampleRate)
     const last = Math.min(data.length, first + 6 * decay * sampleRate)
     const fade = Math.exp(-1 / (decay * sampleRate))
@@ -202,6 +201,60 @@ export function effects() {
       env *= fade
     }
   }
+}
+
+export type MenuCue = 'tick' | 'select' | 'forward' | 'back' | 'confirm' | 'start'
+
+// A rotary detent, a heavier switch, and a two-stage mechanical latch.
+// Keep the short menu sounds independent of the engine and surface loops.
+export function menuSample(cue: MenuCue) {
+  const random = noise(71541)
+  const hit = panelHits(random)
+  const duration = { tick: 0.044, select: 0.09, forward: 0.18, back: 0.14, confirm: 0.16, start: 0.26 }
+  const data = samples(duration[cue])
+  if (cue === 'tick') {
+    hit(data, 0, 835, 0.005, 0.54, 0.14)
+    hit(data, 0.006, 355, 0.006, 0.19, 0.1)
+  } else if (cue === 'select') {
+    hit(data, 0, 1180, 0.004, 0.55, 0.17)
+    hit(data, 0.009, 310, 0.013, 0.27, 0.26)
+    hit(data, 0.011, 690, 0.01, 0.1, 0.085)
+  } else if (cue === 'confirm') {
+    hit(data, 0, 510, 0.009, 0.32, 0.19)
+    hit(data, 0.045, 172, 0.019, 0.23, 0.32)
+    hit(data, 0.047, 967, 0.014, 0.35, 0.16)
+  } else {
+    // A short, filtered pneumatic sweep. Flip the pressure envelope for
+    // Back. Start releases a deeper catch under the countdown.
+    const back = cue === 'back'
+    const start = cue === 'start'
+    hit(data, 0, back ? 536 : 720, 0.007, 0.42, 0.18)
+    hit(
+      data,
+      back ? 0.016 : 0.04,
+      start ? 93 : back ? 176 : 286,
+      start ? 0.034 : 0.017,
+      0.21,
+      start ? 0.35 : 0.26,
+    )
+    if (start) hit(data, 0.051, 395, 0.022, 0.45, 0.2)
+    else if (!back) hit(data, 0.043, 1130, 0.011, 0.18, 0.13)
+    let air = 0
+    let low = 0
+    for (let i = 0; i < data.length; i++) {
+      const x = i / (data.length - 1)
+      const u = back ? 1 - x : x
+      air += (0.075 + 0.2 * u) * (random() - air)
+      low += 0.045 * (air - low)
+      data[i] += (air - low) * (start ? 0.245 : back ? 0.078 : 0.115) * 16 * u * (1 - u) ** 3
+    }
+  }
+  return data
+}
+
+export function effects() {
+  const random = noise(154013)
+  const knock = panelHits(random)
   const shift = samples(0.16)
   knock(shift, 0, 168, 0.017, 1.3)
   knock(shift, 0.022, 88, 0.019, 0.55, 0.75)

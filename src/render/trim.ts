@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Livery } from '../game/livery.ts'
+import type { Race } from '../game/race.ts'
 import type { Model } from '../game/vehicles.ts'
 import { paintTexture, seeded, tile, type XYZ } from './graphics.ts'
 import { bodyPaint } from './livery.ts'
@@ -109,6 +110,11 @@ export function trim(model: Model, livery: Livery) {
   const brushed = (color: string) =>
     standard(color, { roughness: 0.34, metalness: 0.76, envMapIntensity: 0.66 })
   const ink = (color: string) => standard(color, { roughness: 0.45, envMapIntensity: 0.32 })
+  const button = (color: string) => {
+    const cap = ink(color)
+    cap.emissive.copy(cap.color)
+    return cap
+  }
   const finish = bodyPaint(livery, model === 'formula', true)
   return {
     ...finish,
@@ -130,8 +136,12 @@ export function trim(model: Model, livery: Livery) {
     trim: ink(dialAccent[model]),
     accent: ink(livery.palette.accent),
     red: ink('#ff2018'),
-    blue: ink('#008eff'),
-    green: ink('#1adc91'),
+    buttons: {
+      red: button('#ff2018'),
+      blue: button('#008eff'),
+      green: button('#1adc91'),
+      yellow: button('#ffbf05'),
+    },
     yellow: ink('#ffbf05'),
     white: ink('#f2f3f5'),
     black: ink('#060709'),
@@ -173,6 +183,23 @@ export function screw(g: THREE.Group, m: Trim, [x, y, z]: XYZ, r = 0.0036) {
 
 export function plane(g: THREE.Group, m: Material, p: XYZ, w: number, h: number) {
   return attach(g, new THREE.PlaneGeometry(w, h), m, p)
+}
+
+// Dynamic LCDs share the same night dimmer. Avoid rebuilding a mip chain
+// or re-uploading a texture while its visible values have not changed.
+export function lcd(width: number, height: number) {
+  const map = paintTexture(width, height, () => {})
+  map.generateMipmaps = false
+  map.minFilter = THREE.LinearFilter
+  map.anisotropy = 1
+  const ctx = (map.image as HTMLCanvasElement).getContext('2d')
+  if (!ctx) throw new Error('无法初始化赛车仪表')
+  const glass = new THREE.MeshBasicMaterial({ map, toneMapped: false })
+  function refresh(sky: Race['sky'], changed: boolean) {
+    glass.color.setScalar(sky.night ? 0.65 : sky.dusk ? 0.86 : 1)
+    if (changed) map.needsUpdate = true
+  }
+  return { ctx, glass, refresh }
 }
 
 export function inscription(

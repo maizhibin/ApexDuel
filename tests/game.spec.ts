@@ -441,6 +441,10 @@ test('all interiors, camera preferences and single-player input stay independent
   await page.keyboard.press('m')
   await expect(page.locator('#panel-1')).toHaveAttribute('data-view', 'chase')
   const cluster = () => page.screenshot({ clip: { x: 506, y: 513, width: 432, height: 237 } })
+  // The old shared dashboard also changed pixels on every swap (badge and
+  // RPM colour). Sample the physical console, clear of the LCD and bonnet.
+  const consoleView = () => page.screenshot({ clip: { x: 1000, y: 595, width: 248, height: 127 } })
+  const panels = new Map([[garage[0], await consoleView()]])
   let last = await cluster()
   for (const model of [...garage.slice(1), garage[0]]) {
     await page.click('#garage-0')
@@ -451,6 +455,12 @@ test('all interiors, camera preferences and single-player input stay independent
     await expect(panel).toHaveAttribute('data-view', 'cockpit')
     const next = await cluster()
     expect(next.equals(last)).toBe(false)
+    if (model !== garage[0]) {
+      const current = await consoleView()
+      for (const [other, image] of panels)
+        expect(await changedFraction(page, image, current), `${other} / ${model}`).toBeGreaterThan(0.1)
+      panels.set(model, current)
+    }
     last = next
   }
   await page.click('#duel')

@@ -6,6 +6,7 @@ import type { Car, Race } from '../game/race.ts'
 import type { Tyre } from '../game/setup.ts'
 import type { Model } from '../game/vehicles.ts'
 import { directCamera } from './camera-stability.ts'
+import { layouts, wheelScale } from './cockpit-layout.ts'
 import { closedCabin } from './dashboard.ts'
 import { lightDirection } from './daylight.ts'
 import { castCarShadows } from './finish.ts'
@@ -69,14 +70,16 @@ export function cockpit(
   const cabin = new THREE.Group()
   room.add(cabin)
   const materials = trim(model, livery)
+  const backlights = Object.values(materials.buttons)
   const mirror = new THREE.WebGLRenderTarget(512, 144, { depthBuffer: true, generateMipmaps: false })
   const rear = new THREE.PerspectiveCamera(31, 512 / 144, 0.08, 260)
   const frame = gt
     ? closedCabin(cabin, materials, model, seat, mirror.texture)
     : openCabin(cabin, materials, id, seat, mirror.texture, tyre)
   cabin.add(hands)
-  const steer = steering(hands, materials, model)
-  const display = instruments(hands, materials, model)
+  const { wheel, turn } = steering(hands, materials, model)
+  const mounted = layouts[model].rim === 'display'
+  const display = instruments(mounted ? wheel : hands, materials, model)
   castCarShadows(cabin)
   sun.castShadow = true
   sun.shadow.mapSize.set(768, 768)
@@ -168,13 +171,15 @@ export function cockpit(
     fill.intensity = night ? 0.34 : dusk ? 0.58 : 0.72
     fill.color.setHex(night ? 0x95c2fa : dusk ? 0xaecaff : 0xddefff)
     interiorLight.intensity = (gt ? 0.63 : 1.12) * (night ? 0.41 : dusk ? 0.8 : 1 + 0.26 * clouds)
+    for (const cap of backlights) cap.emissiveIntensity = night ? 0.28 : car.lights ? 0.17 : 0.045
     room.environmentIntensity = night ? 0.9 : 1
     room.environmentRotation.y = -yaw
-    const scale = Math.min(1, aspect / 0.85)
+    const scale = wheelScale(aspect)
     hands.scale.set(scale, scale, 1)
-    hands.position.y = -0.174 * (1 - scale)
-    steer(car.rack)
-    display.update(car, race)
+    // Keep the LCD above the touch pedals even when mounted on the wheel.
+    hands.position.y = -(mounted ? 0.128 : 0.162) * (1 - scale)
+    turn(car.rack)
+    display(car, race)
     const blade = frame(aspect, car, placement, race, motion) ?? 0
     // Keep displacements smaller than one texel on the cabin shadow map.
     // Compare with the last render so that small movements accumulate.

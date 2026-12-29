@@ -3,6 +3,7 @@ import { type Batch, batch, lit, paintTexture, seeded, solid, tile, type XYZ } f
 import type { OpenSite } from './original-scenery.ts'
 
 type Random = () => number
+type Ground = (x: number, z: number) => number
 
 // A seamless multiscale grain. Carve worn seams across the sandstone and
 // apply stronger vertical streaks to the granite above the lake.
@@ -47,7 +48,16 @@ function rockSurface(sandstone: boolean) {
 
 // Each band steps inward at a different rate. The outcrops share the
 // broad red and ochre strata but retain their own uneven silhouettes.
-function sandstone(b: Batch, x: number, z: number, radius: number, height: number, rand: Random) {
+function sandstone(
+  b: Batch,
+  ground: Ground,
+  x: number,
+  z: number,
+  radius: number,
+  height: number,
+  rand: Random,
+) {
+  const base = ground(x, z)
   const layers = [
     [0, 1],
     [0.16, 0.84],
@@ -67,7 +77,11 @@ function sandstone(b: Batch, x: number, z: number, radius: number, height: numbe
     const h = height * (0.89 + 0.11 * rand())
     return layers.map(([level, w]): XYZ => {
       const size = r * w * (0.93 + 0.07 * rand())
-      return [x + Math.cos(a) * size, h * level - 0.6, z + Math.sin(a) * size]
+      const px = x + Math.cos(a) * size
+      const pz = z + Math.sin(a) * size
+      // Bury the foot around the whole outcrop, leaving the strata level.
+      const y = level ? base + h * level - 0.6 : Math.min(base, ground(px, pz)) - 2
+      return [px, y, pz]
     })
   })
   for (let i = 0; i < n; i++) {
@@ -88,7 +102,7 @@ function sandstone(b: Batch, x: number, z: number, radius: number, height: numbe
         layers[j + 1][0] * 2,
         lit(colors[j], shade * 1.21),
       )
-    const top: XYZ = [x, height - 0.55, z]
+    const top: XYZ = [x, base + height - 0.55, z]
     b.quad(p[7], q[7], top, top, '#f49b65')
   }
 }
@@ -165,13 +179,19 @@ function turbineBlades(base: THREE.Material) {
   return rotor
 }
 
-export function canyon(parent: THREE.Group, fixed: THREE.Group, base: THREE.Material, open: OpenSite) {
+export function canyon(
+  parent: THREE.Group,
+  fixed: THREE.Group,
+  base: THREE.Material,
+  open: OpenSite,
+  ground: Ground,
+) {
   const rand = seeded(531)
   const b = batch(base),
     rocks = batch(rockSurface(true))
   arch(rocks, -169)
-  sandstone(rocks, -45, -169, 26, 48, rand)
-  sandstone(rocks, 58, -164, 27, 40, rand)
+  sandstone(rocks, ground, -45, -169, 26, 48, rand)
+  sandstone(rocks, ground, 58, -164, 27, 40, rand)
   rocks.addTo(fixed)
   const blades = turbineBlades(base)
   const sites = [
@@ -189,7 +209,8 @@ export function canyon(parent: THREE.Group, fixed: THREE.Group, base: THREE.Mate
     [24, 356],
   ]
   const rotors = sites.map(([x, z], i) => {
-    const h = 50 + (i % 3) * 7
+    const floor = ground(x, z)
+    const h = floor + 50 + (i % 3) * 7
     const nacelle = new THREE.Group()
     nacelle.position.set(x, h, z)
     nacelle.rotation.y = -0.47 + i * 0.1
@@ -205,8 +226,8 @@ export function canyon(parent: THREE.Group, fixed: THREE.Group, base: THREE.Mate
         z + r * Math.sin((k * Math.PI * 2) / 9),
       ]
       b.quad(
-        p(j, -0.2, 1.9),
-        p(j + 1, -0.2, 1.9),
+        p(j, floor - 1.5, 1.9),
+        p(j + 1, floor - 1.5, 1.9),
         p(j + 1, h, 1.15),
         p(j, h, 1.15),
         lit('#f8f6ef', 0.55 + Math.max(0, 0.52 * Math.sin(j * 0.7))),
@@ -223,8 +244,8 @@ export function canyon(parent: THREE.Group, fixed: THREE.Group, base: THREE.Mate
       if (sites.some(([u, v]) => (a - u) ** 2 + (d - v) ** 2 < 55 ** 2)) continue
       const r = 14 + rand() * 18
       const detail = seeded(x * 2048 + z)
-      if (open(a, d, r)) sandstone(rocks, a, d, r, 17 + detail() ** 2 * 62, detail)
-      else if (open(a, d, 8)) sandstone(rocks, a, d, 8, 4 + detail() * 10, detail)
+      if (open(a, d, r)) sandstone(rocks, ground, a, d, r, 17 + detail() ** 2 * 62, detail)
+      else if (open(a, d, 8)) sandstone(rocks, ground, a, d, 8, 4 + detail() * 10, detail)
     }
     rocks.addTo(fixed)
   }
@@ -370,7 +391,7 @@ export function lake(
   fixed: THREE.Group,
   base: THREE.Material,
   open: OpenSite,
-  ground: (x: number, z: number) => number,
+  ground: Ground,
 ) {
   const b = batch(base),
     mountains = batch(rockSurface(false))

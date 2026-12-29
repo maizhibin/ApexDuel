@@ -26,7 +26,9 @@ async function grid(page: Page, mode: 'duel' | 'solo', parked = false) {
     opponents: 5,
     duelOpponents: 4,
   })
-  return keyboardRace(page, race, mode === 'solo' ? 47 : 60)
+  // Stay on the banking and leave a live field for the broadcast.
+  // P2 has the shorter inside lane, so give P1 a small pace advantage.
+  return keyboardRace(page, race, mode === 'solo' ? 48 : [46, 43])
 }
 
 test('P1 watches a live field through slow motion, pause, run-out and an early all-in finish', async ({

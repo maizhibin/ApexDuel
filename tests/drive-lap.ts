@@ -52,7 +52,11 @@ export function keyboardLap(page: Page, mode: Rules['mode'], opponents: 0 | 4 | 
 
 // Mirror the fixed physics clock in Node. Only real keyboard events and
 // elapsed time reach the page, which scores and stores its own results.
-export function keyboardRace(page: Page, race: Race, straightSpeed = 34) {
+export function keyboardRace(
+  page: Page,
+  race: Race,
+  straightSpeed: number | readonly [number, number] = 34,
+) {
   const track = race.circuit
   race.phase = 'countdown'
   const inputs = [idleControls(), idleControls()] as const
@@ -84,8 +88,8 @@ export function keyboardRace(page: Page, race: Race, straightSpeed = 34) {
           // lap's faster final sector by braking on the return straight.
           const last = trial?.splits.length === 2
           const bend = Math.abs(track.at(car.distance + 28).bend)
-          const speed =
-            bend > 0.013 ? 24 : trial?.completed ? (last ? 33 : 38) : last ? 38 : straightSpeed
+          const target = typeof straightSpeed === 'number' ? straightSpeed : straightSpeed[i]
+          const speed = bend > 0.013 ? 24 : trial?.completed ? (last ? 33 : 38) : last ? 38 : target
           input.gas = car.speed < speed
           input.brake = car.speed > speed + 1
           if (race.elapsed >= 2 && car.finish === null) steer(track, car, input)

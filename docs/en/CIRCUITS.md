@@ -6,18 +6,25 @@ Apex Duel has seven original circuits, four Formula 1 Grand Prix layouts, the N�
 
 ## Original circuits
 
-Start at **Skywing Speedway** to practice launches and passing. Once you know when to brake, try linking the corners at **Yunfeng International** and **Silver Fir Circuit**. The four routes below are also available under **Race setup → Originals**, including in the offline edition.
+Start at **Skywing Speedway** to practice launches and passing. Once you know when to brake, try linking the corners at **Yunfeng International** and **Silver Fir Circuit**. All seven originals are available offline. Elevation range is the difference between the highest and lowest points on the centerline.
 
-![Cargo ships and cranes at Star Harbor, a rock arch across the track at Red Rock Canyon, and the cable-stayed bridge and sailboats at Mirror Lake](original-circuits.webp)
+**Skywing banks into all four turns.** The outside edge rises on the left in a forward lap and on the right in reverse. The four right-handers reach 18°, 14°, 15° and 18° in order. Across 15.6 m of horizontal width, the asphalt edges differ in height by up to 5.07 m. The banking builds gradually on entry, allowing more speed at the apex. Unwind the steering as the road levels out on exit.
 
-| Circuit | Lap length | Forward | Reverse |
-| --- | ---: | --- | --- |
-| Star Harbor | 4.470 km | The main straight runs for about 1.18 km across the start/finish line. Draft along the docks, then move left to brake for the right-hander at the end. Leave room to straighten the car between the right-angle turns in the inner harbor. | The first left comes up sooner. Tackle the changes of direction downtown, then pass the lighthouse onto the coastal straight. |
-| Red Rock Canyon | 3.310 km | Turn left after the rock arch. Two hairpins follow in opposite directions, each with a radius of about 45 m. Take a little speed off into the first so you can change direction quickly. | Pass beneath the wind turbines first. The hairpins come in the final section. Line up with the rock arch on exit and sprint to the finish. |
-| Mirror Lake | 3.918 km | The climb begins just past the lakeside cable-stayed bridge. The high point is 64 m above the start. A long descent follows the ridge bends. Watch for the racing line turning red earlier on the way down. | Climb past the cabins first. The summit bends swap their entry and exit points. Descend to the lake and use the bridge towers to spot the return to the main straight. |
-| [Aurora Bay](AURORA.md) | 4.390 km | Follow the north shore around the sea ice and climb to a ridge 78 m high. A tight right awaits at the foot of the long descent. Look for the aurora on clear nights. | Pass the lighthouse and fishing village on your right, then turn sharply left. Climb through the bends and descend from the summit to the north shore. |
+![Skywing Turn 1, with the outer barrier high on the left and the cars leaning into the right-hander](../skywing-banking.webp)
+
+| Circuit | Lap length | Elevation range | Forward | Reverse |
+| --- | ---: | ---: | --- | --- |
+| Yunfeng International | 2.132 km | 30 m | Climb from Turn 1 and crest in the third right-hander. Prepare early for the downhill left. | Pass through the dip, climb to the highest point, then follow the long descent to the grid. |
+| Skywing Speedway | 1.391 km | 14 m | Take the steep banking in Turn 1. Crest just after Turn 2, then descend through the remaining rights. | Climb out of the steeply banked opening left. The tightest turn comes at the end of the downhill run. |
+| Silver Fir Circuit | 2.288 km | 40 m | A short dip separates two climbs. Watch for the left after the summit at about 1.14 km. | Cross two crests, then leave room to brake on the steep descent into the linked bends. |
+| Star Harbor | 4.470 km | 18 m | The main straight runs for about 1.18 km across the start/finish line. Draft along the docks, then move left to brake for the right-hander at the end. Climb inland from the flat quays and descend into the inner harbor bends. | The first left comes up sooner. Tackle the changes of direction downtown, then pass the lighthouse onto the coastal straight. |
+| Red Rock Canyon | 3.310 km | 58 m | Turn left after the rock arch. Two hairpins follow in opposite directions, each with a radius of about 45 m. Climb through the hairpins to the wind farm on the ridge. A shorter climb follows the long descent. | Pass beneath the wind turbines first. The hairpins come in the final section. Line up with the rock arch on exit and sprint to the finish. |
+| Mirror Lake | 3.918 km | 64 m | The climb begins just past the lakeside cable-stayed bridge. The high point is 64 m above the start. A long descent follows the ridge bends. Watch for the racing line turning red earlier on the way down. | Climb past the cabins first. The summit bends swap their entry and exit points. Descend to the lake and use the bridge towers to spot the return to the main straight. |
+| [Aurora Bay](AURORA.md) | 4.390 km | 78 m | Follow the north shore around the sea ice and climb to a ridge 78 m high. A tight right awaits at the foot of the long descent. Look for the aurora on clear nights. | Pass the lighthouse and fishing village on your right, then turn sharply left. Climb through the bends and descend from the summit to the north shore. |
 
 The game includes the [control points and elevation profiles for the original routes](../../src/game/original-routes.ts). It draws the harbor cranes, cargo ships, canyon wind turbines, mountain cabins and bridge towers procedurally. The water and turbine blades move with the race clock.
+
+![Cargo ships and cranes at Star Harbor, a rock arch across the track at Red Rock Canyon, and the cable-stayed bridge and sailboats at Mirror Lake](original-circuits.webp)
 
 ## Real-world circuits
 
@@ -43,7 +50,7 @@ Reverse races are a game mode. The start/finish line stays in place, and you dri
 
 The [Grand Prix guide](GRAND-PRIX.md) shows each circuit’s elevation, major corners and two intermediate timing gates. The [3D centerline](../../src/game/survey.ts) follows OpenStreetMap coordinates. The three European profiles come from terrain surveys. Shanghai uses published engineering data and race documents. Reverse laps cross the same gates in the opposite order. The [Nordschleife](../../src/game/nordschleife.ts) uses the same road sampler. Maps, road surfaces, physics, racing lines and AI all use those samples.
 
-The Nordschleife varies in width, gradient and banking. Each Karussell has a separately banked concrete inside line. Monza, Shanghai and the Red Bull Ring vary in width by section. Silverstone uses its average width of 15 m. Side streets in Hangzhou vary by road class. Mirror Lake, Aurora Bay and the six bridges on Yanggong Causeway also have elevation changes. The game omits separate pit lanes and opens up some tight turns for keyboard and touch controls. Braking points and lap times apply only in Apex Duel.
+The Nordschleife varies in width, gradient and banking. Each Karussell has a separately banked concrete inside line. Monza, Shanghai and the Red Bull Ring vary in width by section. Silverstone uses its average width of 15 m. Side streets in Hangzhou vary by road class. All seven originals and the six bridges on Yanggong Causeway have elevation changes. The game omits separate pit lanes and opens up some tight turns for keyboard and touch controls. Braking points and lap times apply only in Apex Duel.
 
 ## Scenery and landmarks
 

@@ -136,8 +136,8 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number, a
   const w = s.width * 0.402 * cos
   const street = car.street
   const surveyed = circuit.surveyed
-  const section = street ?? circuit.at(car.distance, surveyed ? car.offset : 0)
-  const forces = 'halfWidth' in section ? roadForces(section) : undefined
+  const section = street ?? circuit.at(car.distance, car.offset)
+  const forces = 'tx' in section ? roadForces(section) : undefined
   const width = ('halfWidth' in section && section.halfWidth) || asphaltEdge
   car.roadEdge = width
   // A gravel strip at a GP exit sits behind the kerb. The tyre must

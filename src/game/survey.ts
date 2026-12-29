@@ -38,13 +38,20 @@ function roadSamples(size: number, knots: number[][]): RoadSample[] {
     const b = samples[(i + 1) % size]
     samples[i].grade = (b.height - a.height) / Math.hypot(b.x - a.x, b.z - a.z)
   }
-  for (let i = 0; i < size; i++) {
-    const a = samples[(i + size - 9) % size]
-    const b = samples[(i + 9) % size]
-    // Change of slope angle per metre. Positive at the bottom of a dip.
-    samples[i].vertical = (Math.atan(b.grade) - Math.atan(a.grade)) / 18
-  }
+  applyVerticalCurvature(samples, 1)
   return samples
+}
+
+// Change of slope angle per metre. Positive at the bottom of a dip.
+// Average across 18 m, including the samples either side of the lap seam.
+export function applyVerticalCurvature(samples: RoadSample[], step: number) {
+  const n = samples.length
+  const span = Math.round(9 / step)
+  for (let i = 0; i < n; i++) {
+    const a = samples[(i + n - span) % n]
+    const b = samples[(i + span) % n]
+    samples[i].vertical = (Math.atan(b.grade) - Math.atan(a.grade)) / (2 * span * step)
+  }
 }
 
 // The forward vector is in projected east/north metres. The game frame

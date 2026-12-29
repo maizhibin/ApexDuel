@@ -119,7 +119,10 @@ test('mountains and bridges preserve their grid slope and clear the ground along
       for (let d = -180; d <= 180; d++) {
         assert.equal(c.heightAt(d), 0)
         assert.equal(c.at(d).grade, 0)
-        for (const x of [-32, 0, 32]) assert.ok(Math.abs(c.groundAt(x, -d) + 0.06) < 1e-5)
+        // The speedway rolls into its first and last turns beside the
+        // pits. Only the platform under the buildings stays level there.
+        if (!c.banking || Math.abs(d) <= 104)
+          for (const x of [-32, 0, 32]) assert.ok(Math.abs(c.groundAt(x, -d) + 0.06) < 1e-5)
       }
     for (const [i, p] of c.samples.entries()) {
       const d = i * c.step

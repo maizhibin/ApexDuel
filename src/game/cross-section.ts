@@ -6,11 +6,11 @@ export function hasKerb(p: Sample, lateral: number) {
   return !p.halfWidth || (Math.abs(p.bend) > 0.0035 && (p.apron ?? 0) * lateral >= 0)
 }
 
-// Positive crossfall rises to the driver's right. Keep the grass verge
-// level with the pavement edge instead of extrapolating the bank forever.
+// Positive crossfall rises to the driver's right. The speedway is banked
+// all the way to the wall. Surveyed verges level off at the asphalt edge.
 export const concreteJoint = 1.5
 export function crossHeight(p: Sample, offset: number) {
-  if (!p.halfWidth) return 0
+  if (!p.halfWidth) return offset * (p.bank ?? 0)
   const d = Math.max(-p.halfWidth, Math.min(p.halfWidth, offset))
   const apron = p.apron ?? 0
   const inside = Math.max(0, -Math.sign(apron) * d - concreteJoint)

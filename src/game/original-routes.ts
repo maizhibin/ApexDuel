@@ -1,3 +1,58 @@
+// Distances along the horizontal centreline and metres above the grid.
+// Leave both ends level. The circuit builder supplies the timing line.
+export const yunfengProfile = [
+  [210, 0],
+  [455, 13],
+  [705, 27],
+  [980, 13],
+  [1190, 18],
+  [1610, -3],
+  [1800, 3],
+  [1930, 0],
+] as const
+
+// The back stretch passes over a low ridge between the two long sweepers.
+export const skywingProfile = [
+  [210, 0],
+  [404, 5],
+  [665, 14],
+  [820, 12],
+  [1010, 4],
+  [1180, 0],
+] as const
+
+// Start of roll-in, full bank, end of full bank, level again, degrees.
+// The two tighter turns bookending the grid carry the steepest banking.
+const skywingTurns = [
+  [134, 230, 269, 367, 18],
+  [430, 516, 604, 690, 14],
+  [707, 798, 858, 951, 15],
+  [1006, 1100, 1180, 1270, 18],
+]
+
+export function skywingBank(s: number) {
+  for (const [start, entry, exit, end, degrees] of skywingTurns) {
+    if (s <= start || s >= end) continue
+    const t = Math.min(1, (s - start) / (entry - start), (end - s) / (end - exit))
+    // All four forward turns go right. Positive offsets are on the low side.
+    return -Math.tan((degrees * Math.PI) / 180) * t * t * (3 - 2 * t)
+  }
+  return 0
+}
+
+// Two shelves separated by the switchbacks and a dip below the summit.
+export const silverFirProfile = [
+  [210, 0],
+  [530, 13],
+  [685, 10],
+  [945, 28],
+  [1140, 40],
+  [1450, 21],
+  [1660, 27],
+  [1910, 11],
+  [2070, 0],
+] as const
+
 // Tangent intersections and bend radii in metres. The port and lake
 // run clockwise along the waterfront. The canyon turns left off the grid.
 export const originalRoutes = [
@@ -6,6 +61,18 @@ export const originalRoutes = [
     difficulty: '高速',
     theme: 'harbor',
     lapLength: 4470,
+    // Keep both quays at sea level. Climb inland over the terminal,
+    // descend to the container yard, then take the rising expressway.
+    elevation: [
+      [1440, 0],
+      [1840, 18],
+      [2210, 3],
+      [2450, 3],
+      [2840, 14],
+      [3210, 5],
+      [3570, 10],
+      [3910, 0],
+    ],
     points: [
       [0, 0, 0],
       [0, -900, 112],
@@ -27,6 +94,21 @@ export const originalRoutes = [
     difficulty: '技术',
     theme: 'canyon',
     lapLength: 3310,
+    // The hairpins climb in steps. Cross the high wind farm, drop
+    // back into the canyon and crest one last spur before the arch.
+    elevation: [
+      [215, 0],
+      [550, 16],
+      [705, 20],
+      [990, 39],
+      [1350, 58],
+      [1640, 49],
+      [1950, 27],
+      [2170, 22],
+      [2440, 33],
+      [2740, 16],
+      [3080, 0],
+    ],
     points: [
       [0, 0, 0],
       [0, -383, 76],

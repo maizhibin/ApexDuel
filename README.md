@@ -277,7 +277,7 @@ During a race, the HUD shows speed, gear, lap, time, live position and a minimap
 
 On the track page, choose an original circuit, an F1 circuit, the Nordschleife or City, then pick Forward or Reverse. The minimap keeps the same orientation. Turn cues, the racing line and AI adapt to the chosen direction. A short yellow bar under the lap count tracks your progress.
 
-Try Star Harbor for top speed or Red Rock Canyon to compare braking points. Mirror Lake has 64 m of elevation change. Look ahead to the next bend as you crest the hill.
+All seven originals have elevation changes. [Skywing’s four banked turns](docs/skywing-banking.webp) tilt inward by up to 18°. Test your top speed on the flat dockside straight at Star Harbor or compare uphill and downhill braking points across the 58 m elevation range at Red Rock Canyon.
 
 For a night race, try [Aurora Bay](docs/en/AURORA.md) under clear skies. Climb past the lighthouse to a ridge 78 m above the start. A sharp turn by the bay awaits at the bottom of the long descent. Drive it in reverse for a sustained climb.
 

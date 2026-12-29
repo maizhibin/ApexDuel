@@ -70,7 +70,8 @@ function floodlights(root: THREE.Group, circuit: Circuit, mat: Surfaces) {
       const lamp = post - sign * 1.74
       const base = place(pt, post, 0),
         top = place(pt, post, 9.4)
-      if (circuit.series === 'f1') base[1] = Math.min(base[1], circuit.groundAt(base[0], base[2]) - 0.12)
+      if (circuit.series === 'f1' || circuit.elevation)
+        base[1] = Math.min(base[1], circuit.groundAt(base[0], base[2]) - 0.12)
       lamps.beam(base, top, 0.16, '#737d8c')
       lamps.beam(place(pt, post, 8.44), place(pt, lamp, 9.4), 0.09, '#657386')
       lamps.beam(top, place(pt, lamp, 9.4), 0.16, '#9eacc1')
@@ -141,7 +142,7 @@ const lighting = `
   uniform highp sampler2DShadow canopyDepth;
   uniform int lampCount;
   uniform vec4 beams[6];
-  uniform vec2 beamSlope[6];
+  uniform vec3 beamSlope[6];
   uniform vec4 fixtures[6];
   varying vec3 trackPoint;
   // A low, asymmetric distribution with a soft vertical cutoff. Resolve the
@@ -169,7 +170,7 @@ const lighting = `
       if(depth<0. || depth>88. || lamp.x==0.) continue;
       float spread=.51+depth*.243;
       float offset=abs(side-.71-depth*.025);
-      float road=beamSlope[i].x+beamSlope[i].y*(depth+2.);
+      float road=beamSlope[i].x+dot(beamSlope[i].yz,delta);
       float height=1.-smoothstep(.63+depth*.004,1.11+depth*.014,trackPoint.y-road);
       height*=smoothstep(-3.-depth*.041,-.58,trackPoint.y-road);
       float cone=1.-smoothstep(spread*.27,spread,offset);
@@ -441,7 +442,7 @@ export function illumination(
     spacing: { value: 46 },
     ringLength: { value: 0 },
     beams: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
-    beamSlope: { value: Array.from({ length: 6 }, () => new THREE.Vector2()) },
+    beamSlope: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
     fixtures: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
     lampCount: { value: 0 },
     mirrorProjection: { value: new THREE.Matrix4() },
@@ -654,7 +655,10 @@ export function illumination(
         formula ? 2.31 : car.spec.length * 0.5,
         formula ? 0 : 0.625,
       )
-      u.beamSlope.value[n].set(g.position.y, Math.tan(g.rotation.x))
+      // Project both beams onto the chassis plane. On a steep bank the
+      // high side can rise above a horizontal cutoff within a single lane.
+      normal.set(0, 1, 0).applyQuaternion(g.quaternion)
+      u.beamSlope.value[n].set(g.position.y, -normal.x / normal.y, -normal.z / normal.y)
       u.beams.value[n++].set(g.position.x, g.position.z, -Math.sin(angle), -Math.cos(angle))
     }
     u.lampCount.value = n

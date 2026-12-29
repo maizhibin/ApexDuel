@@ -161,6 +161,11 @@ test('each category remembers its own track when switching between all three', a
     await page.click(`[data-cmd="${series}"]`)
     await expect(page.locator('input[name=layout]:checked')).toHaveValue(String(index))
     await expect(page.locator('input[name=direction]:checked')).toHaveValue('reverse')
+    if (series === 'original') {
+      await expect(page.locator('.layout .relief')).toHaveText(
+        [30, 14, 40, 18, 58, 64, 78].map((metres) => `高差 ${metres} m`),
+      )
+    }
     if (series === 'f1') {
       await expect(page.locator('.layout .relief')).toHaveText([
         '高差 12.6 m',

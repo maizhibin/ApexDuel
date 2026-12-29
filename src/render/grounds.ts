@@ -116,7 +116,7 @@ export function venueLayout(circuit: Circuit) {
   function platform(p: Sample, side: number, bays: number, grid = false): Stand | undefined {
     const half = (bays * terrace.bay) / 2
     const point = { ...p, grade: 0 }
-    if (gp) point.bank = 0
+    if (gp || circuit.banking) point.bank = 0
     if (grid && gp) {
       if (!building(p, side, half)) return
       return { point: { ...point, height: gp.mainLevel }, depth: gp.mainDepth, bays }

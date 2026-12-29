@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { trialMedals } from '../src/game/medals.ts'
 import { keyboardLap } from './drive-lap.ts'
 import { openGrid } from './navigation.ts'
 
@@ -47,8 +48,13 @@ test('a standing start becomes a flying lap with a new ghost and both records su
   await expect(page.locator('#order')).toBeHidden()
   const lap = page.locator('#panel-0 .current')
   await expect(page.locator('#panel-0 .total')).toHaveText('∞')
-  await driver.driveUntil(() => driver.race.elapsed >= 39)
+  // The reference lap changes with the banking. Cross each medal
+  // deadline on the standing lap before the flying lap resets the HUD.
+  const { targets } = trialMedals(driver.race.circuit, driver.race.rules)
+  await driver.driveUntil(() => driver.race.elapsed > targets[0].ms / 1000)
   await expect(page.locator('.hud-medal')).toHaveAttribute('data-medal', 'silver')
+  await driver.driveUntil(() => driver.race.elapsed > targets[1].ms / 1000)
+  await expect(page.locator('.hud-medal')).toHaveAttribute('data-medal', 'bronze')
   await driver.driveUntil(() => driver.race.trial?.completed === 1)
   await expect(lap).toHaveText('2')
   await expect(page.locator('.hud-medal')).toHaveAttribute('data-medal', 'gold')

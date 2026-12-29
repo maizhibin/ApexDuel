@@ -191,8 +191,9 @@ function sign(
   const x = (-pt.tz * width) / 2,
     z = (pt.tx * width) / 2
   const xOffset = side * (wall + (ring ? -0.21 : width / 2 + 0.23))
-  const pole = place(pt, xOffset, ring ? 1.74 : 1.13)
-  b.box(pole, 0.1, ring ? 1.48 : 1.55, 0.1, '#7a8699')
+  // Boards outside the wall need a footing in the sloping verge.
+  const pole = place(pt, xOffset, ring ? 1.74 : 0.65)
+  b.box(pole, 0.1, ring ? 1.48 : 2.5, 0.1, '#7a8699')
   const start = place(pt, xOffset, ring ? 2.26 : 1.42, -0.08)
   b.quad(
     [start[0] - x, start[1], start[2] - z],
@@ -208,24 +209,32 @@ function sign(
   )
 }
 
-function meadow(circuit: Circuit, center: Point, grass: THREE.Material) {
+function groundTile(circuit: Circuit, center: Point, material: THREE.Material, tint: THREE.Color) {
   const divisions = terrainSpan / terrainStep
   const geometry = new THREE.PlaneGeometry(terrainSpan, terrainSpan, divisions, divisions)
   geometry.deleteAttribute('normal')
   const { position, uv } = geometry.attributes
   const colors = new Float32Array(3 * position.count)
   const { groundAt } = circuit
+  const dir = circuit.reversed ? -1 : 1
   for (let i = 0; i < position.count; i++) {
-    const x = center.x + position.getX(i)
-    const z = center.z - position.getY(i)
+    let x = center.x + position.getX(i)
+    let z = center.z - position.getY(i)
+    // Terminate the paving at the two quay walls, including partial tiles.
+    if (circuit.theme === 'harbor') {
+      x = dir * Math.max(dir * x, quay.x)
+      z = dir * Math.max(dir * z, quay.z)
+    }
     position.setXYZ(i, x, groundAt(x, z), z)
     uv.setXY(i, x * 0.035, -z * 0.035)
     const slope = groundAt(x + terrainStep, z) - groundAt(x, z + terrainStep)
     const shade = Math.max(0.58, Math.min(1.12, 0.94 + slope * 0.08))
-    colors.fill(shade, 3 * i, 3 * i + 3)
+    colors[3 * i] = tint.r * shade
+    colors[3 * i + 1] = tint.g * shade
+    colors[3 * i + 2] = tint.b * shade
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  return new THREE.Mesh(geometry, grass)
+  return new THREE.Mesh(geometry, material)
 }
 
 type CrossSection = (distance: number, height?: number) => XYZ
@@ -264,6 +273,10 @@ function armco(
   if (i % 2 === 0) b.box(p(w + 0.2, 0.37), 0.16, 1.45, 0.16, '#58636f')
 }
 
+export function roadPanels(circuit: Circuit) {
+  return Math.round(circuit.length / (circuit.surveyed ? 2 : 2.55))
+}
+
 export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
   const style = circuit.theme && district[circuit.theme]
   const paved = circuit.theme === 'harbor' || circuit.theme === 'canyon'
@@ -275,11 +288,12 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
   grid.addTo(parent)
   const b = batch(mat.base)
   const ring = circuit.series === 'ring'
+  const steel = circuit.surveyed || circuit.theme === 'lake' || circuit.theme === 'fjord'
   const gp = circuit.series === 'f1'
   const railShadow = !localLighting(circuit)
   const british = gp && circuit.country === '英国'
   const shanghai = gp && circuit.country === '中国'
-  const pieces = Math.round(circuit.length / (circuit.surveyed ? 2 : 2.55))
+  const pieces = roadPanels(circuit)
   const sand = lit('#efdac1', 4.9)
   const slabs = ['#bbb5ac', '#c9c4b8', '#c1beb9', '#b8b3aa'].map((tone) => lit(tone, 4.4))
   const ds = circuit.length / pieces
@@ -347,6 +361,14 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
           '#53514d',
           mat.paint,
         )
+      }
+    } else if (circuit.banking && start.bank !== end.bank) {
+      // A single diagonal across a twisting panel can miss the tyre
+      // contact plane by 5 cm. Subdivide only the bank transitions.
+      for (let j = -4; j < 4; j++) {
+        const left = (edge * j) / 4
+        const right = (edge * (j + 1)) / 4
+        lane(left, right, left, right)
       }
     } else lane(-edge, edge, -next, next)
     for (const side of [-1, 1]) {
@@ -435,10 +457,11 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
       // Fence and guardrail follow the outer edge of the runoff, even
       // when its width changes independently of the tarmac.
       const q: CrossSection = w === endWall ? far : (d, y) => far(endWall + (d - w), y)
-      if (circuit.elevated && !straight) {
+      if (steel && !straight) {
         armco(b, p, q, i, mat.base, w, circuit.surveyed)
       } else {
-        if (circuit.surveyed) b.quad(p(w, -3), q(w, -3), q(w), p(w), '#535d64')
+        const footing = circuit.surveyed ? -3 : -0.39
+        b.quad(p(w, footing), q(w, footing), q(w), p(w), '#535d64')
         const color = straight ? '#d9dce1' : i % 6 < 3 ? '#f4f4f5' : (style?.wall ?? '#e9333e')
         b.quad(
           p(w),
@@ -602,6 +625,11 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
       j++
     ) {
       const point = { x: i * terrainSpan, z: j * terrainSpan }
+      if (circuit.theme === 'harbor') {
+        const dir = circuit.reversed ? -1 : 1
+        if (dir * point.x + terrainSpan / 2 <= quay.x || dir * point.z + terrainSpan / 2 <= quay.z)
+          continue
+      }
       chunks.push({ start: -1, point, group: new THREE.Group(), range: 1080 })
     }
   }
@@ -619,7 +647,7 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
         (point.x - b.x) ** 2 + (point.z - b.z) ** 2,
       )
       if (!group.parent && distance2 <= range ** 2) {
-        if (start < 0) group.add(meadow(circuit, point, mat.grass))
+        if (start < 0) group.add(groundTile(circuit, point, verge, infield))
         else build(start, group)
         parent.add(group)
       } else if (group.parent && distance2 > (range + 200) ** 2) {

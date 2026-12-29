@@ -136,7 +136,7 @@ const reflection = `
   uniform float coatMix,coatPower,wetness;
   uniform int lampCount;
   uniform vec4 beams[6],fixtures[6];
-  uniform vec2 beamSlope[6];
+  uniform vec3 beamSlope[6];
   varying vec3 panelCoord;
   // Panel coordinates keep water beads attached to the moving car.
   // Fade to a smooth water film once a bead is narrower than a pixel.
@@ -168,11 +168,12 @@ const reflection = `
       if(!rear && lamp.x<.5)continue;
       vec2 right=vec2(-dir.y,dir.x);
       float axle=rear?-lamp.z:lamp.z;
-      float rise=beamSlope[i].x+beamSlope[i].y*axle+(rear?.77:.61)-p.y;
       float width=rear?lamp.w:.71;
       vec3 tint=rear?vec3(1.,.033,.014)*lamp.y:vec3(.79,.90,1.)*1.3;
       for(int j=0;j<2;j++){
-        vec2 delta=dir*axle+right*width*(j==0?-1.:1.)-d;
+        vec2 lens=dir*axle+right*width*(j==0?-1.:1.);
+        float rise=beamSlope[i].x+dot(beamSlope[i].yz,lens)+(rear?.77:.61)-p.y;
+        vec2 delta=lens-d;
         vec3 toLens=vec3(delta.x,rise,delta.y);
         float d2=dot(toLens,toLens);
         vec3 l=toLens*inversesqrt(max(.01,d2));
@@ -225,7 +226,7 @@ export function carLighting(
     lampCount: { value: number }
     beams: { value: THREE.Vector4[] }
     fixtures: { value: THREE.Vector4[] }
-    beamSlope: { value: THREE.Vector2[] }
+    beamSlope: { value: THREE.Vector3[] }
     wetness: { value: number }
   },
 ) {

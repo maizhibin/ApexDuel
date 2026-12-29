@@ -4,7 +4,11 @@ import type { Theme } from './original-routes.ts'
 
 // Monotone cubic Hermite interpolation keeps a continuous grade. At
 // each crest or dip the tangent is horizontal to avoid overshooting.
-export function applyElevation(samples: RoadSample[], step: number, profile: number[][]) {
+export function applyElevation(
+  samples: RoadSample[],
+  step: number,
+  profile: readonly (readonly number[])[],
+) {
   const slopes = profile.slice(1).map(([s, h], i) => (h - profile[i][1]) / (s - profile[i][0]))
   const tangent = profile.map((_, i) => {
     const a = slopes[i - 1] ?? 0
@@ -38,6 +42,7 @@ function ramp(distance: number, start: number, end: number) {
 
 type Ground = (x: number, z: number) => number
 function landscape(samples: RoadSample[], theme?: Theme, survey?: Ground) {
+  const banked = !survey && samples[0].bank !== undefined
   const cell = terrainStep
   const coarse = 8
   const spacing = cell * coarse
@@ -72,8 +77,12 @@ function landscape(samples: RoadSample[], theme?: Theme, survey?: Ground) {
         sum += weight * p.height
         total += weight
       }
+      // Port streets rise inland, but the piers, cranes and container
+      // stacks stand on a level apron right up to the quay wall.
       hills[j * cols + i] =
-        sum / total + 6 + 5 * Math.sin(x / 83) * Math.cos(z / 96) + 4 * Math.cos((x + z) / 172)
+        theme === 'harbor'
+          ? -0.06 + (sum / total) * ramp(x, 128, 260) * ramp(z, -832, -680)
+          : sum / total + 6 + 5 * Math.sin(x / 83) * Math.cos(z / 96) + 4 * Math.cos((x + z) / 172)
     }
   }
 
@@ -96,13 +105,19 @@ function landscape(samples: RoadSample[], theme?: Theme, survey?: Ground) {
     }
   }
 
-  // Cut a level cross-section under the tarmac. Projecting onto the
+  // Cut the road bed under the tarmac. Projecting onto the
   // nearest tangent keeps the ground parallel to steep uphill sections.
   const nearest = new Float32Array(ground.length).fill(52 ** 2)
   const bed = new Float32Array(ground.length)
   const ceiling = survey && new Float32Array(ground.length).fill(Infinity)
   for (let n = 0; n < samples.length; n += 3) {
     const p = samples[n]
+    let roll = 0
+    if (banked) {
+      const a = samples[(n + samples.length - 1) % samples.length]
+      const b = samples[(n + 1) % samples.length]
+      roll = ((b.bank ?? 0) - (a.bank ?? 0)) / Math.hypot(b.x - a.x, b.z - a.z)
+    }
     const col = Math.round((p.x - x0) / cell)
     const row = Math.round((p.z - z0) / cell)
     for (let j = row - 7; j <= row + 7; j++) {
@@ -122,8 +137,16 @@ function landscape(samples: RoadSample[], theme?: Theme, survey?: Ground) {
         }
         if (d2 >= nearest[k]) continue
         nearest[k] = d2
-        bed[k] = p.height + (dx * p.tx + dz * p.tz) * p.grade - 0.26
-        if (survey) {
+        const along = dx * p.tx + dz * p.tz
+        bed[k] = p.height + along * p.grade - 0.26
+        if (banked) {
+          // Fit the changing transverse slope as well as the centreline.
+          // Stop the embankment beyond the fence, before blending into grass.
+          const side = Math.max(-20, Math.min(20, dz * p.tx - dx * p.tz))
+          bed[k] = p.height + along * p.grade + side * ((p.bank ?? 0) + along * roll) - 0.2
+        } else if (theme === 'harbor') {
+          bed[k] += 0.2 * (1 - ramp(p.height, 0, 2))
+        } else if (survey) {
           // Keep the coarse grass triangles below the crown, including
           // the inside of the steep concrete troughs.
           bed[k] +=
@@ -145,7 +168,14 @@ function landscape(samples: RoadSample[], theme?: Theme, survey?: Ground) {
   for (let z = -208; !survey && z <= 208; z += cell) {
     for (let x = -112; x <= 112; x += cell) {
       const k = ((z - z0) / cell) * width + (x - x0) / cell
-      const blend = Math.max(ramp(Math.abs(x), 72, 112), ramp(Math.abs(z), 184, 208))
+      // The last Silver Fir hairpin passes behind the pits. Skywing
+      // already starts rolling into its first turn beside the wheel.
+      const turn = Math.max(ramp(Math.abs(x), 36, 52), banked ? ramp(Math.abs(z), 104, 120) : 0)
+      const blend = Math.max(
+        ramp(Math.abs(x), 72, 112),
+        ramp(Math.abs(z), 184, 208),
+        theme ? 0 : turn * (1 - ramp(nearest[k], 20 ** 2, 32 ** 2)),
+      )
       ground[k] = -0.06 + (ground[k] + 0.06) * blend
     }
   }

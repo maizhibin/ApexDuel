@@ -3,6 +3,7 @@ import { auroraShader } from './aurora.ts'
 import { lakeAir } from './beishan-sky.ts'
 import { paintTexture, seeded, solid, tile } from './graphics.ts'
 import { cityPaint } from './lake-asphalt.ts'
+import { trackSky } from './track-horizon.ts'
 
 function noiseTexture(ground = false, polar = false) {
   const rand = seeded(ground ? 85 : 21)
@@ -243,6 +244,8 @@ export function makeSky(panorama: THREE.Texture) {
         panorama: { value: panorama },
         lowland: { value: 0 },
         lakeSide: { value: 0 },
+        trackSide: { value: 0 },
+        ridgeMix: { value: 0 },
         ridge: { value: null as THREE.Texture | null },
         lakePhoto: { value: null as THREE.Texture | null },
         canyon: { value: 0 },
@@ -275,6 +278,7 @@ export function makeSky(panorama: THREE.Texture) {
         return fract((p3.x+p3.y)*p3.z);
       }
       ${lakeAir}
+      ${trackSky}
       // Reuse the panorama's ridge detail and cloud shapes. Distance to the
       // world-space sun controls the warm horizon, with cool hills in shade.
       vec3 evening(vec3 d, vec3 texel, float u, float v, float luminance){
@@ -312,8 +316,13 @@ export function makeSky(panorama: THREE.Texture) {
         float altitude=asin(clamp(d.y,-1.,1.));
         float v=mix(.105+1.33*altitude+dusk*(.028+.31*altitude),.418+max(0.,altitude)*.96,lowland);
         // Fold before sampling so the mip level stays continuous at +/- pi.
-        float u = 1.0 - abs(mod(0.532 + yaw/3.14159265,2.0)-1.0);
+        float u = 1.0 - abs(mod(0.532 + yaw/3.14159265 + (trackSide<0.?1.:0.),2.0)-1.0);
         vec3 c = texture2D(panorama, vec2(u, clamp(v,0.,1.))).rgb;
+        if(trackSide!=0.){
+          gl_FragColor=vec4(landscapeSky(d,yaw,u,c),1.);
+          #include <colorspace_fragment>
+          return;
+        }
         float luminance=dot(c,vec3(.24,.62,.14));
         if(night>0.) {
           float horizon=exp(-max(0.,d.y)*5.);
@@ -377,12 +386,23 @@ export function makeSky(panorama: THREE.Texture) {
   return sky
 }
 
-export function reflections(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
+export function reflections(scene: THREE.Scene) {
   // Capture the actual mountain panorama, pit buildings and asphalt from the
   // grid before any of the cars appear in front of the probe.
   const target = new THREE.WebGLCubeRenderTarget(256)
   const probe = new THREE.CubeCamera(0.14, 515, target)
   probe.position.set(0, 1.24, 32)
-  const refresh = () => probe.update(renderer, scene)
-  return { texture: target.texture, refresh }
+  const refresh = (renderer: THREE.WebGLRenderer) => probe.update(renderer, scene)
+  // Default framebuffer and linear offscreen targets need separate programs.
+  // Queue the latter together before the six probe renders need the results.
+  function prepare(renderer: THREE.WebGLRenderer, root: THREE.Group, camera: THREE.Camera) {
+    const previous = renderer.getRenderTarget()
+    try {
+      renderer.setRenderTarget(target)
+      renderer.compile(root, camera, scene)
+    } finally {
+      renderer.setRenderTarget(previous)
+    }
+  }
+  return { texture: target.texture, refresh, prepare }
 }

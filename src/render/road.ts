@@ -10,6 +10,7 @@ import {
 import { concreteJoint, crossHeight, hasKerb } from '../game/cross-section.ts'
 import type { Race } from '../game/race.ts'
 import { terrainSpan, terrainStep } from '../game/terrain.ts'
+import { localLighting } from './daylight.ts'
 import { type Batch, batch, lit, paintTexture, solid, type XYZ } from './graphics.ts'
 import { district, quay } from './original-scenery.ts'
 import type { Surfaces } from './surfaces.ts'
@@ -275,6 +276,7 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
   const b = batch(mat.base)
   const ring = circuit.series === 'ring'
   const gp = circuit.series === 'f1'
+  const railShadow = !localLighting(circuit)
   const british = gp && circuit.country === '英国'
   const shanghai = gp && circuit.country === '中国'
   const pieces = Math.round(circuit.length / (circuit.surveyed ? 2 : 2.55))
@@ -504,7 +506,9 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
           '#3a424b',
         )
       }
-      if (side < 0) {
+      // The local light already projects the three steel strips on either
+      // side of the verge, including when driving the reverse layout.
+      if (railShadow && side < 0) {
         b.quad(p(w, 0.009), q(w, 0.009), q(w - 1.02, 0.009), p(w - 1.02, 0.009), '#1a2236', mat.shadow)
       }
       if (!ring && !gp && !straight && side * start.bend < -0.005 && i % 4 === 0) {

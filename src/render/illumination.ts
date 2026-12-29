@@ -6,11 +6,15 @@ import { auroraNoise } from './aurora.ts'
 import { avenueLight, avenueLighting, streetSurface } from './beishan-light.ts'
 import { lakeArea, lakeHorizon } from './beishan-sky.ts'
 import type { Visual } from './cars.ts'
-import { lightDirection, probeKey } from './daylight.ts'
+import { lightDirection, localLighting, probeKey } from './daylight.ts'
 import { batch, solid } from './graphics.ts'
 import { place } from './road.ts'
 import { sceneryShadow } from './scenery-shadow.ts'
 import type { makeSky, Surfaces } from './surfaces.ts'
+import { atmosphere, exposure, trackFinish, trackMaterials } from './track-atmosphere.ts'
+import { trackHorizon } from './track-horizon.ts'
+import { trackField, trackShade } from './track-light.ts'
+import { carLighting, trackReflections } from './track-reflections.ts'
 import type { Loop } from './west-lake-loop.ts'
 
 // Light fixtures at regular distances around a closed lap. The same spacing
@@ -20,6 +24,7 @@ function floodlights(root: THREE.Group, circuit: Circuit, mat: Surfaces) {
   const lamps = batch(mat.base)
   const positions: number[] = []
   const leds = solid()
+  leds.name = 'track-fixture'
   const pairs = Math.round(circuit.length / 46)
   const spacing = circuit.length / pairs
   for (let i = 0; i < pairs; i++) {
@@ -125,7 +130,7 @@ function floodlights(root: THREE.Group, circuit: Circuit, mat: Surfaces) {
 // for each style in both the camera and its mirrors.
 const finishes = ['SCENERY', 'ESTATE', 'CITY_FACADE', 'SHOP', 'BILLBOARD', 'PAVEMENT']
 const lighting = `
-  #ifdef LAKE_MAPPED
+  #ifdef MAPPED_FINISH
     uniform int finishType;
     ${finishes.map((f, i) => `const int TYPE_${f} = ${i};`).join('\n')}
   #endif
@@ -234,7 +239,7 @@ const roadLight = `
 const surface = `
   vec3 delta=trackPoint-cameraPosition;
   vec3 ray=normalize(delta);
-  #if defined(RACING_SURFACE) || defined(SCENERY) || defined(LAKE_MAPPED)
+  #if defined(RACING_SURFACE) || defined(SCENERY) || defined(MAPPED_FINISH) || (defined(TRACK_LIGHT) && (defined(INFIELD) || defined(PAVEMENT)))
     vec3 face=normalize(cross(dFdx(trackPoint),dFdy(trackPoint)));
   #endif
   #ifdef RACING_SURFACE
@@ -288,8 +293,8 @@ const surface = `
   vec3 sunlit=vec3(.99,1.,1.);
   vec3 sunset=vec3(.69,.423,.331)+vec3(.077,.109,.15)*pool;
   vec3 moonlit=vec3(.073,.104,.181)+vec3(.24,.345,.49)*pool;
-  #if defined(SCENERY) || defined(LAKE_MAPPED)
-    #ifdef LAKE_MAPPED
+  #if defined(SCENERY) || defined(MAPPED_FINISH)
+    #ifdef MAPPED_FINISH
     if(finishType==TYPE_SCENERY || finishType==TYPE_ESTATE)
     #endif
     {
@@ -298,8 +303,8 @@ const surface = `
       sunset=vec3(.274,.278,.378)+vec3(1.24,.56,.19)*key;
     }
   #endif
-  #if defined(BILLBOARD) || defined(LAKE_MAPPED)
-    #ifdef LAKE_MAPPED
+  #if defined(BILLBOARD) || defined(MAPPED_FINISH)
+    #ifdef MAPPED_FINISH
     if(finishType==TYPE_BILLBOARD)
     #endif
     {
@@ -315,7 +320,9 @@ const surface = `
     #endif
   #endif
   float shadow=0.;
-  #if !defined(LAKE_COMPACT) && (defined(RACING_SURFACE) || defined(INFIELD) || defined(PAVEMENT) || defined(SCENERY) || defined(LAKE_MAPPED))
+  #if defined(TRACK_LIGHT)
+    float branch=localShade(trackPoint);
+  #elif !defined(LAKE_COMPACT) && (defined(RACING_SURFACE) || defined(INFIELD) || defined(PAVEMENT) || defined(SCENERY) || defined(MAPPED_FINISH))
     if(canopyStrength>.0 && overcast<1.){
       vec3 sunCoord=(canopyProjection*vec4(trackPoint,1.)).xyz*.5+.5;
       if(all(greaterThan(sunCoord,vec3(0.))) && all(lessThan(sunCoord,vec3(1.)))) {
@@ -339,9 +346,15 @@ const surface = `
   #endif
   shade=mix(shade,mix(vec3(.575,.674,.787),vec3(.384,.347,.429),dusk),overcast);
   shade=mix(shade,moonlit,afterDark);
+  #ifdef TRACK_LIGHT
+    ${trackMaterials}
+  #endif
   vec2 lamps=carLights();
   vec3 beam=vec3(.935,.972,1.)*lamps.x*(.178+.31*dusk+.67*afterDark);
-  #ifdef LAKE_MAPPED
+  #ifdef TRACK_LIGHT
+    beam*=1.+.31*dusk+1.53*afterDark+.69*overcast;
+  #endif
+  #ifdef MAPPED_FINISH
     if (finishType==TYPE_CITY_FACADE) {
       // The window atlas is cooler than the masonry. Use that contrast
       // to catch the sky at grazing angles without a second scene pass.
@@ -379,8 +392,12 @@ const surface = `
     vec3 tint=mix(vec3(1.,.91,.74),vec3(1.,.47,.135),dusk);
     tint=mix(tint,vec3(.24,.4,.79),afterDark);
     float grainMask=clamp(.28+grain*5.,.3,1.25);
-    #ifdef BEISHAN
+    #if defined(BEISHAN) || defined(TRACK_LIGHT)
       shine*=1.-branch;
+    #endif
+    #ifdef TRACK_LIGHT
+      shine*=1.84+2.07*wetness;
+      outgoingLight+=mix(vec3(.017,.026,.039),vec3(.027,.022,.024),dusk)*grazing*grazing*lit*(1.-afterDark);
     #endif
     outgoingLight+=tint*shine*(.053+.085*dusk)*grainMask*(1.-overcast)*(1.-2.*shadow);
     outgoingLight+=vec3(.014,.021,.035)*grazing*grazing*(1.-.42*afterDark);
@@ -392,10 +409,14 @@ const surface = `
     vec3 air=mix(vec3(.551,.625,.657),vec3(.52,.283,.155),dusk);
     outgoingLight=mix(outgoingLight,air,humidity*(.101*smoothstep(18.,150.,length(delta))+.29*smoothstep(100.,650.,length(delta))));
   #endif
+  #ifdef TRACK_LIGHT
+    ${trackFinish}
+  #else
   if(dusk>.0){
     float haze=smoothstep(9.,157.,length(delta))*pow(max(0.,dot(ray,lightDir)),13.);
     outgoingLight+=vec3(.194,.062,.021)*haze*(1.-.78*overcast);
   }
+  #endif
 `
 
 export function illumination(
@@ -405,6 +426,9 @@ export function illumination(
   ambient: THREE.HemisphereLight,
 ) {
   const scenery = sceneryShadow()
+  const field = trackField()
+  const horizons: ReturnType<typeof trackHorizon>[] = []
+  const nearby = trackReflections(scene, sky)
   const avenue = avenueLighting()
   const u = {
     ...scenery.uniforms,
@@ -424,13 +448,14 @@ export function illumination(
     mirrorImage: { value: null as THREE.Texture | null },
     reflectAmount: { value: 0 },
   }
+  const coat = carLighting(field, nearby, u)
   const spot = new THREE.SpotLight(0xe6efff, 0, 66, 0.34, 0.7, 1.64)
   scene.add(spot, spot.target)
   let lamps: ReturnType<typeof floodlights>
   let materials: Surfaces
   let cityShade = false
   let touchCity = false
-  function bind(root: THREE.Group, circuit: Circuit, mat: Surfaces, loop?: Loop) {
+  function bind(root: THREE.Group, circuit: Circuit, mat: Surfaces, compact: boolean, loop?: Loop) {
     materials = mat
     const canyon = circuit.theme === 'canyon'
     let lowland = !circuit.country ? 0 : circuit.country === '奥地利' ? 0.36 : 1
@@ -440,13 +465,28 @@ export function illumination(
     sky.material.uniforms.canyon.value = Number(canyon)
     sky.material.uniforms.fjord.value = Number(circuit.theme === 'fjord')
     if (circuit.theme === 'fjord') sky.material.uniforms.polarNoise.value ??= auroraNoise()
-    clear.setHex(canyon ? 0xdab392 : circuit.series === 'city' ? 0xaabfc0 : 0xa3c5dc)
+    clear.setHex(
+      canyon
+        ? 0xdab392
+        : circuit.series === 'city'
+          ? 0xaabfc0
+          : localLighting(circuit)
+            ? 0xa0b9c3
+            : 0xa3c5dc,
+    )
     const city = circuit.series === 'city'
-    scenery.bind(root, city, loop?.compact)
+    const local = localLighting(circuit)
+    scenery.bind(local ? new THREE.Group() : root, city, loop?.compact)
+    field.bind(local ? root : undefined, mat, compact)
+    nearby.bind(local ? root : undefined, mat, compact)
     cityShade = city
     touchCity = !!loop?.compact
     sky.material.uniforms.lakeSide.value = city ? (circuit.reversed ? -1 : 1) : 0
-    if (city) sky.material.uniforms.ridge.value ??= lakeHorizon()
+    for (const h of horizons) h.dispose()
+    horizons.length = 0
+    sky.material.uniforms.trackSide.value = local ? (circuit.reversed ? -1 : 1) : 0
+    sky.material.uniforms.ridge.value = city ? lakeHorizon() : null
+    if (local) horizon(circuit, 0, 0)
     sky.material.uniforms.lakePhoto.value = loop?.hills.map ?? null
     avenue.bind(root, city, loop?.asphalt.map, loop?.compact)
     lamps = floodlights(root, circuit, mat)
@@ -490,14 +530,22 @@ export function illumination(
                         : m.map && m !== mat.fence
                           ? 'BILLBOARD'
                           : 'SCENERY'
-      const finish = city && m.map && !m.alphaTest && !m.transparent ? finishes.indexOf(kind) : -1
-      const variant = finish >= 0 ? 'LAKE_MAPPED' : kind
-      const lawn = city && m === mat.grass
+      // Pre-link the valley windows with the grid signage. The atlas has
+      // both finishes and the village can first enter view at racing speed.
+      const mapped = city || (local && (kind === 'CITY_FACADE' || kind === 'BILLBOARD'))
+      const finish = mapped && m.map && !m.alphaTest && !m.transparent ? finishes.indexOf(kind) : -1
+      const variant = finish >= 0 ? 'MAPPED_FINISH' : kind
+      const lawn = (city || local) && m === mat.grass
       const detailed = city && !loop?.compact
       m.customProgramCacheKey = () =>
-        city ? `LAKE_${lawn ? 'LAWN' : variant}${detailed ? '_FULL' : ''}` : kind
+        city
+          ? `LAKE_${lawn ? 'LAWN' : variant}${detailed ? '_FULL' : ''}`
+          : local
+            ? `LOCAL_${lawn ? 'LAWN' : variant}`
+            : kind
       m.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, u)
+        if (local) Object.assign(shader.uniforms, field.uniforms)
         if (finish >= 0) shader.uniforms.finishType = { value: finish }
         if (city)
           Object.assign(shader.uniforms, avenue.uniforms, { lakeSide: sky.material.uniforms.lakeSide })
@@ -518,6 +566,7 @@ export function illumination(
           ${detailed ? '#define LAKE_FULL' : city ? '#define LAKE_COMPACT' : ''}
           ${city ? `#define BEISHAN\n${lakeArea}${avenueLight}${streetSurface}` : ''}
           ${lighting}
+          ${local ? `#define TRACK_LIGHT\n${compact ? '#define TRACK_COMPACT' : ''}\n${trackShade}${exposure}${atmosphere}` : ''}
           #ifdef RACING_SURFACE
           uniform float reflectAmount;
           uniform mat4 mirrorProjection;
@@ -548,7 +597,7 @@ export function illumination(
     const shade = s.snow ? 1 : s.rain
     u.afterDark.value = sky.material.uniforms.night.value = Number(s.night)
     u.dusk.value = Number(s.dusk)
-    u.lightDir.value.copy(lightDirection(s))
+    u.lightDir.value.copy(lightDirection(s, race.circuit))
     u.ice.value = sky.material.uniforms.snow.value = Number(s.snow)
     u.overcast.value = sky.material.uniforms.clouds.value = shade
     u.wetness.value = s.water
@@ -573,7 +622,10 @@ export function illumination(
           : s.dusk
             ? 0.0043
             : 0.0035
-    fog.density = haze + 0.0034 * shade + (s.snow ? 0.0013 : 0)
+    fog.density =
+      (localLighting(race.circuit) ? (s.night ? 0.0037 : s.dusk ? 0.0038 : 0.00294) : haze) +
+      0.0034 * shade +
+      (s.snow ? 0.0013 : 0)
     ambient.color.setHex(s.night ? 0xb6d3ff : s.dusk ? 0xc6d5ff : 0xeaf6ff)
     ambient.groundColor.setHex(s.night ? 0x5a5776 : s.snow ? 0xc3d2e6 : s.dusk ? 0xc08e80 : 0x848395)
     fill = s.night ? 0.81 : s.dusk ? 1.12 : 1.21 + 0.17 * shade
@@ -675,6 +727,33 @@ export function illumination(
     // Only a soft far-field contribution is needed under the moving map.
     if (cityShade) scenery.uniforms.canopyStrength.value *= 0.71
     avenue.invalidate()
+    field.invalidate()
+    nearby.invalidate()
   }
-  return { bind, update, focus, reflect, clearReflection, capture, avenue }
+  function horizon(circuit: Circuit, distance: number, pane: number) {
+    horizons[pane] ??= trackHorizon()
+    const h = horizons[pane]
+    sky.material.uniforms.ridge.value = h.texture
+    sky.material.uniforms.ridgeMix.value = h.update(circuit, distance)
+  }
+  function localLight(
+    renderer: THREE.WebGLRenderer,
+    race: Race,
+    point: THREE.Vector3,
+    distance: number,
+    pane: number,
+  ) {
+    const sky = race.sky
+    horizon(race.circuit, distance, pane)
+    field.capture(
+      renderer,
+      point,
+      pane,
+      lightDirection(sky, race.circuit),
+      sky.night || sky.snow ? 0 : 1 - sky.rain,
+    )
+    u.lampCount.value = 0
+    nearby.capture(renderer, race.circuit, distance, pane, sky.night ? 1.55 : sky.dusk ? 1.17 : 1.04)
+  }
+  return { bind, update, focus, reflect, clearReflection, capture, avenue, localLight, coat, field }
 }

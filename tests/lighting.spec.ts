@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { openGrid } from './navigation.ts'
+import { openGrid, openTracks } from './navigation.ts'
 
 // Sample broad areas in the two actual panes. This checks the sky and track
 // without tying the test to an exact sun pixel or a particular GPU.
@@ -54,6 +54,7 @@ test('returning to the Nordschleife keeps both shadow samplers valid', async ({ 
   })
   await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }))
   await page.goto('/')
+  await openTracks(page)
   for (const [pass, track] of ['ring', 'original', 'ring'].entries()) {
     if (pass) await page.click('#selection-home')
     await page.locator(`[data-track][data-class="${track}"]`).first().click()

@@ -18,7 +18,25 @@ Atlas entries follow reading order from the top left.
 | [frontiers.webp](../../src/art/selection/frontiers.webp) | 1870 × 841 | Star Harbor, Red Rock Canyon, Mirror Lake, Aurora Bay |
 | [pit.webp](../../src/art/selection/pit.webp) | 1881 × 836 | Garage backdrop |
 
+## Quick start
+
+The built-in `image_gen` tool generated the [opening illustration](../../src/art/briefing.webp) at 1672 × 941 using the prompt below. The game's Three.js renderer produced the [cockpit](../../src/art/briefing-cockpit.webp) and the [green](../../src/art/briefing-green.webp), [yellow](../../src/art/briefing-yellow.webp) and [red](../../src/art/briefing-red.webp) racing line images at Yunfeng International. The offline edition embeds the same images.
+
+For the three examples, the GT3 R is 151 m past the start line with the windshield camera at 120, 150 and 180 km/h. These speeds illustrate one bend. In a race the car, the corner and the road conditions all affect the cues.
+
 ## Original prompts
+
+### briefing.webp
+
+```text
+Use case: stylized-concept. A single pristine widescreen 16:9 cinematic motorsport photograph, full bleed, original key art for the first drive screen of the racing game Apex Duel. Landscape, maximum quality. No text or user interface.
+
+Art direct a low, fast, front three-quarter panning shot of one spectacular unbranded modern GT endurance race coupe tearing around a slight left bend at Yunfeng, an alpine racing circuit. The hero car is completely contained in the RIGHT HALF: centre at x=73%, y=56%, nose pointing forward and left toward the viewer, tail to the right. Width about 47% of frame. See both the fierce front and the sculpted near flank. It must all fit between 46 and 96 percent of frame width, with air above the rear wing and asphalt below the wheels. LEFT 43% is uninterrupted very dark low-contrast shadowy pine forest and dark grey empty motion-blurred tarmac for the game to put instructions on later.
+
+Car is rich lacquered racing sunflower yellow over black carbon fibre, confident asymmetric diagonal black livery cuts, clear white racing square with single clean black "01" on the door, wide fenders, functional GT air intakes and carbon front splitter, black mesh grilles, flared hood vents, broad slick black tyres with blurred dark racing wheels, large proper black rear wing, bright crisp white LED headlights turned on. No badge, no manufacturer, no sponsor logos, no other decals. Strong sensation of speed and weight. The car stays extremely sharp with realistic details and reflections. One small out-of-focus dark blue rival further back around the curve, behind the yellow car on the right, if space permits.
+
+On the right, a streaking red and white kerb, dark pine forest and guardrail, a sliver of grandstand at speed, distant snowcapped mountain peaks against a painterly sky. A low amber sun breaking over the mountain shoulder just above the car creates a warm rim of light, dramatic long shadows and late afternoon haze. Dark cool blue tones in shadows. Dry charcoal asphalt with authentic aggregate. Crisp modern sports photography, sophisticated color grading, natural proportions, premium and exhilarating. Keep all bright and detailed elements right of centre. No border, no layout, no additional lettering, no watermarks, no flags, no giant flares.
+```
 
 ### yunfeng.webp
 

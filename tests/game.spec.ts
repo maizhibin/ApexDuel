@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { expect, type Page, type Route, test } from '@playwright/test'
 import { garage, vehicles } from '../src/game/vehicles.ts'
 import { keyboardLap } from './drive-lap.ts'
-import { openGrid } from './navigation.ts'
+import { openGrid, openTracks } from './navigation.ts'
 
 const offline = pathToFileURL(resolve('dist/APEX-DUEL.html')).href
 async function status(page: Page, phase: string) {
@@ -912,6 +912,7 @@ test.describe('touchscreen', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }))
     await page.goto('/?lang=en')
+    await openTracks(page)
     const verify = async (mode: string, value: number) => {
       await expect(page.locator(`#drive-${mode}`)).toHaveAttribute('aria-pressed', 'true')
       await expect(page.locator('#adjust-stability')).toHaveValue(String(value))
@@ -930,6 +931,7 @@ test.describe('touchscreen', () => {
     await page.locator('#adjust-stability').fill('33')
     await page.locator('#inputs-done').tap()
     await page.reload()
+    await openTracks(page)
     await page.locator('#inputs').tap()
     await verify('simulation', 82)
     await page.locator('#seat-1').tap()

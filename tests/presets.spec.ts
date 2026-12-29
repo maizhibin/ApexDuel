@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { openGrid } from './navigation.ts'
+import { openGrid, openTracks } from './navigation.ts'
 
 test.describe.configure({ timeout: 60_000 })
 test.beforeEach(async ({ page }) => {
@@ -214,6 +214,7 @@ test('changing cars from the selection page restores local colors and global mod
   page,
 }) => {
   await page.goto('/')
+  await openTracks(page)
   await page.click('#track-next')
   const scope = page.getByRole('switch', { name: '全局涂装' })
   const car = (name: string) => page.click(`[data-car="${name}"]`)
@@ -240,6 +241,7 @@ test('changing cars from the selection page restores local colors and global mod
   await look('孔雀青', 1, '01')
   await page.click(apply)
   await page.reload()
+  await openTracks(page)
   await page.click('#track-next')
   await car('m4')
   await page.click('#car-paint')
@@ -261,6 +263,7 @@ test('changing cars from the selection page restores local colors and global mod
   await look('曜石黑', 4, '68')
   await page.click(apply)
   await page.reload()
+  await openTracks(page)
   await page.click('#track-next')
   await page.click('#driver-choice [data-driver="1"]')
   await expect(page.locator('[data-car=amg]')).toHaveAccessibleDescription(/孔雀青.*双纵带.*#02/)
@@ -347,6 +350,7 @@ test('two slots with matching liveries and different tunes highlight only the ch
   page,
 }) => {
   await page.goto('/')
+  await openTracks(page)
   await page.click('#track-next')
   await page.click('#car-paint')
   await page.click(tab)
@@ -372,6 +376,7 @@ test.describe('touch garage', () => {
     page,
   }) => {
     await page.goto('/?lang=en')
+    await openTracks(page)
     await page.tap('#track-next')
     await page.tap('#car-paint')
     const toggle = page.getByRole('switch', { name: 'Global livery' })

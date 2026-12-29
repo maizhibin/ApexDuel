@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { openTracks } from './navigation.ts'
 
 const confirm = 0
 const back = 1
@@ -8,12 +9,13 @@ const down = 13
 const left = 14
 const right = 15
 
-async function load(page: Page) {
+async function load(page: Page, guide = false) {
   await page.addInitScript(() => {
     const slots: (Gamepad | null)[] = []
     Object.defineProperty(navigator, 'getGamepads', { value: () => slots })
   })
   await page.goto('/')
+  if (!guide) await openTracks(page)
   await expect(page.locator('#track-next')).toBeVisible({ timeout: 20000 })
 }
 
@@ -47,6 +49,38 @@ async function press(page: Page, index: number, button: number) {
   await input(page, index, { [button]: 1 })
   await input(page, index, { [button]: 0 })
 }
+
+test('the guide accepts both controllers, reads the triggers and leaves saved input choices alone', async ({
+  page,
+}) => {
+  await load(page, true)
+  await input(page, 0, {})
+  await input(page, 2, {})
+  const opt = page.locator('#brief-opt')
+  await press(page, 0, left)
+  await expect(opt).toBeFocused()
+  await press(page, 0, confirm)
+  await expect(opt).toBeChecked()
+  await press(page, 0, right)
+  await press(page, 0, confirm)
+  await expect(page.locator('[data-device=pad]')).toHaveAttribute('aria-pressed', 'true')
+  await input(page, 0, { 7: 0.75 })
+  await expect(page.locator('#brief-bindings .held')).toHaveText('RT')
+  await input(page, 0, { 7: 0 })
+  await input(page, 2, { 6: 0.6 })
+  await expect(page.locator('#brief-bindings .held')).toHaveText('LT')
+  await input(page, 2, { 6: 0 })
+  await expect(page.locator('#brief-bindings .held')).toHaveCount(0)
+  await press(page, 2, start)
+  await expect(page.locator('#brief-speeds')).toBeVisible()
+  await press(page, 2, back)
+  await expect(page.locator('#dialog')).toBeHidden()
+  await expect(page.locator('#track-next')).toBeFocused()
+  await page.reload()
+  await expect(page.locator('#track-next')).toBeVisible()
+  await expect(page.locator('#dialog')).toBeHidden()
+  expect(await page.evaluate(() => localStorage.getItem('apex.input.0'))).toBeNull()
+})
 
 test('a held Start advances one screen and preview inputs must be released before driving', async ({
   page,

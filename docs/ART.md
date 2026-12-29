@@ -8,6 +8,12 @@
 
 驾驶舱的方向盘、手套、仪表、挡风玻璃、立柱和防滚架是独立的近景几何体。前方视野由赛车上的驾驶位相机提供。每辆使用车内视角的赛车还有一台朝后的相机，后视镜从同一场比赛的三维场景取景，最高每秒更新 30 次。每块屏幕分别控制自己的相机和仪表。
 
+[座舱配置](../src/render/cockpit-layout.ts)按车型组合仪表罩、风口、中控、方向盘和仪表布局。造型参考了 [BMW M4 GT3 座舱照片](https://www.press.bmwgroup.com/global/photo/detail/P90424789/Maisach-GER-2nd-June-2021-BMW-M4-GT3-photoshoot-livery-BMW-M-Motorsport-design-presentation-launch)和[法拉利 296 GT3 车型资料](https://www.ferrari.com/en-EN/competizioni-gt/296-gt3)等厂商公开材料。零件和屏幕均在游戏内绘制，尺寸、开关位置和仪表样式按驾驶视野估算。
+
+方程式和 Orion P1 的仪表跟随方向盘转动，其余车型的仪表固定在转向柱上方。车速、挡位、转速、踏板和换挡提示取自当前玩家的模拟数据。M4、296 和 GT-R 的副屏还显示轮胎、灯光、驾驶辅助状态和前后制动盘的相对热量。其余开关和拉柄为造型细节。
+
+![左屏 BMW M4 采用独立换挡灯，车速为 83 km/h。右屏 Huracán 采用六边形仪表，车速为 90 km/h。](cockpit-models.webp)
+
 远景、树木图集和西湖环线贴图使用内置 image_gen 生成，转换为 WebP 后放在项目内。游戏运行时不调用生成服务。
 
 选赛道和选车页使用的场景插画、车辆缩略图及生成提示见[选赛道与选车美术](SELECTION-ART.md)。

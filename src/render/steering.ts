@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Model } from '../game/vehicles.ts'
+import { layouts, type Rim } from './cockpit-layout.ts'
 import { hands } from './gloves.ts'
 import type { XYZ } from './graphics.ts'
 import { attach, box, combine, type Material, rod } from './parts.ts'
@@ -116,8 +117,15 @@ function badge(g: THREE.Group, m: Trim, model: Model) {
       ctx.fillText('LAMBORGHINI', 0, -35, 132)
       ctx.font = 'italic 900 59px Barlow, sans-serif'
       ctx.fillText('GT3', 0, 25, 103)
+    } else if (model === 'gt3r' || model === 'f296' || model === 'gtr') {
+      ctx.font = 'italic 900 74px Barlow, sans-serif'
+      ctx.fillStyle = model === 'f296' ? '#ffcf31' : '#f3f4fa'
+      ctx.fillText(model === 'gt3r' ? '911' : model === 'f296' ? '296' : 'GT', 0, 6)
+      ctx.fillStyle = model === 'gt3r' ? '#fff' : '#ff453a'
+      ctx.font = 'italic 900 52px Barlow, sans-serif'
+      ctx.fillText(model === 'gtr' ? 'R' : model === 'gt3r' ? 'GT3 R' : 'GT3', 0, 56)
     } else {
-      ctx.font = model === 'formula' ? 'italic 900 66px Barlow, sans-serif' : 'bold 44px Arial'
+      ctx.font = 'bold 45px Arial'
       ctx.letterSpacing = '4px'
       ctx.fillText(brand[model], 0, 16, 287)
       ctx.fillStyle = dialAccent[model]
@@ -126,22 +134,35 @@ function badge(g: THREE.Group, m: Trim, model: Model) {
   })
 }
 
-function controls(g: THREE.Group, m: Trim, model: Model) {
-  const h = ['huracan', 'c8', 'f296', 'nova', 'vela'].includes(model)
-    ? 0.073
-    : ['amg', 'm720', 'r8', 'orion'].includes(model)
-      ? 0.061
-      : 0.054
+// Keep all grips coincident at the driver's thumbs. The shoulders, bridge,
+// bottom rail and control plate change around those two fixed contact points.
+const shoulders: Record<Rim, number> = {
+  butterfly: 0.064,
+  d: 0.052,
+  horn: 0.08,
+  bridge: 0.058,
+  round: 0.036,
+  wing: 0.075,
+  display: 0.079,
+}
+function rimShape(g: THREE.Group, m: Trim, model: Model) {
+  const { rim } = layouts[model]
+  const h = shoulders[rim]
+  const screen = rim === 'display'
+  const wing = rim === 'wing'
+  const round = rim === 'round'
+  const centre = screen ? 0.073 : wing ? 0.048 : rim === 'horn' ? 0.012 : 0.026
+  const bottom = round ? 0.061 : rim === 'bridge' ? 0.075 : 0.088
   const half: Vertex[] = [
-    [0, 0.021],
-    [0.041, 0.025],
-    [0.072, h],
-    [0.092, h],
-    [0.11, h - 0.022],
-    [0.103, -0.022],
-    [0.067, -0.077],
-    [0.043, -0.088],
-    [0, -0.088],
+    [0, centre],
+    [screen ? 0.071 : 0.04, centre + (wing ? -0.009 : 0.004)],
+    [0.073, h],
+    [0.095, h],
+    [0.111, h - 0.02],
+    [0.105, -0.027],
+    [0.077, -bottom + 0.014],
+    [wing ? 0.026 : 0.053, -bottom],
+    [0, -bottom],
   ]
   const outline: Vertex[] = [
     ...half,
@@ -153,132 +174,203 @@ function controls(g: THREE.Group, m: Trim, model: Model) {
   plate(g, m.rubber, outline, -0.023, 0.03)
   plate(g, m.carbon, outline, 0.008, 0.004)
   for (const s of [-1, 1]) {
-    const inner = s * 0.061
+    // Paddles behind the fingertips, clear of the upper edge of the rim.
     plate(
       g,
       m.gunmetal,
       [
-        [0.086, 0.075],
-        [0.124, 0.08],
-        [0.134, 0.054],
-        [0.123, -0.051],
+        [0.086, 0.064],
+        [0.125, 0.069],
+        [0.133, 0.054],
+        [0.121, -0.051],
         [0.092, -0.048],
         [0.082, 0.028],
       ].map(([x, y]) => [s * x, y]),
       -0.051,
       0.005,
     )
-    for (let i = 0; i < 3; i++) disc(g, m.deep, [0.105 * s, 0.056 - 0.023 * i, -0.044], 0.007, 0.002)
+    for (let i = 0; i < 3; i++) disc(g, m.deep, [0.105 * s, 0.05 - 0.023 * i, -0.044], 0.007, 0.002)
+    if (round) {
+      rod(g, m.carbon, [0.045 * s, -0.044, 0], [0.067 * s, -0.101, 0], 0.015)
+      continue
+    }
     const grip: XYZ[] = [
-      [0.062 * s, -0.075, 0.001],
-      [0.091 * s, -0.088, 0.002],
-      [0.13 * s, -0.063, 0.003],
+      [0.057 * s, -bottom + 0.012, 0.001],
+      [0.093 * s, -0.083, 0.002],
+      [0.132 * s, -0.064, 0.003],
       [0.144 * s, -0.025, 0.005],
       [0.145 * s, 0.035, 0.004],
-      [0.133 * s, 0.073, 0],
-      [0.106 * s, h + 0.015, -0.003],
-      [0.085 * s, h - 0.009, 0.001],
+      [0.134 * s, h + 0.004, 0],
+      [(wing ? 0.122 : 0.109) * s, h + (wing ? 0.021 : 0.013), 0],
+      [0.093 * s, h + 0.003, -0.002],
     ]
-    tube(g, m.cloth, grip, 0.0178, 16, 34)
-    tube(g, m.leather, grip.slice(0, 4), 0.0182, 16, 14)
-    rod(g, m.trim, [s * 0.129, h + 0.017, -0.001], [s * 0.12, h + 0.018, -0.002], 0.019)
-    const row = s === -1 ? [m.red, m.green, m.yellow] : [m.blue, m.yellow, m.red]
-    const legends = s === -1 ? ['PIT', 'RADIO', 'WIPER'] : ['FLASH', 'N', 'DRINK']
-    for (let i = 0; i < 3; i++) {
-      const x = s * [0.084, 0.087, 0.059][i],
-        y = [h - 0.018, 0.001, -0.004][i]
-      disc(g, m.alloy, [x, y, 0.0145], 0.011, 0.004)
-      disc(g, m.rubber, [x, y, 0.017], 0.0095, 0.005)
-      disc(g, row[i], [x, y, 0.0205], 0.0075, 0.006)
-      disc(g, row[i], [x, y, 0.024], 0.0068, 0.0015)
-    }
-    inscription(g, [0.069 * s, 0.012, 0.016], 0.083, 0.126, (ctx) => {
-      ctx.scale(768 / 0.083, 192 / 0.126)
-      ctx.fillStyle = '#e5e8ea'
-      ctx.textAlign = 'center'
-      for (let i = 0; i < 3; i++) {
-        ctx.save()
-        ctx.translate(
-          0.0415 + s * ([0.084, 0.087, 0.059][i] - 0.069),
-          0.075 - [h - 0.018, 0.001, -0.004][i],
-        )
-        ctx.scale(0.00002, 0.00002)
-        ctx.font = 'bold 335px Arial'
-        ctx.fillText(legends[i], 0, -565, 1240)
-        ctx.restore()
+    tube(g, m.cloth, grip, 0.0178, 16, 32)
+    tube(g, m.leather, grip.slice(0, 4), 0.0181, 14, 14)
+    const end = wing ? 0.121 : 0.109
+    if (rim === 'horn' || wing || screen)
+      rod(
+        g,
+        m.trim,
+        [s * end, h + (wing ? 0.021 : 0.013), 0],
+        [s * (end - 0.009), h + (wing ? 0.018 : 0.012), 0],
+        0.0185,
+      )
+    if (rim === 'butterfly') {
+      // Knurled thumb rollers tucked into the cut-outs above the button banks.
+      rod(g, m.black, [s * 0.042, 0.037, 0.01], [s * 0.063, 0.056, 0.01], 0.01)
+      for (let i = 0; i < 6; i++) {
+        const x = 0.044 + i * 0.003
+        rod(g, m.trim, [s * x, x - 0.006, 0.01], [s * (x + 0.0012), x - 0.0048, 0.01], 0.0104)
       }
-      ctx.save()
-      ctx.translate(0.0415 - 0.008 * s, 0.034)
-      ctx.scale(0.00002, 0.00002)
-      ctx.font = 'bold 430px Arial'
-      ctx.fillText(s === -1 ? 'ABS' : 'TC', 0, 2320)
-      ctx.restore()
+    }
+  }
+  if (round) {
+    const ring: XYZ[] = Array.from({ length: 49 }, (_, i) => {
+      const a = (i * Math.PI) / 24
+      return [0.146 * Math.sin(a), 0.123 * Math.cos(a) - 0.007, 0.002]
     })
-    rotary(g, m, inner, -0.047, 0.017, s === -1 ? m.blue : m.red, 0.7 * s)
+    tube(g, m.cloth, ring, 0.017, 16, 72)
+    rod(g, model === 'gtr' ? m.red : m.trim, [-0.009, 0.116, 0.002], [0.009, 0.116, 0.002], 0.0175)
+  } else if (rim === 'd' || rim === 'bridge') {
+    const y = rim === 'd' ? 0.103 : 0.067
+    const crown: XYZ[] = [
+      [-0.124, h + 0.008, 0],
+      [-0.093, y - 0.009, 0],
+      [-0.056, y, 0.003],
+      [0, y, 0.004],
+      [0.056, y, 0.003],
+      [0.093, y - 0.009, 0],
+      [0.124, h + 0.008, 0],
+    ]
+    tube(g, m.cloth, crown, 0.016, 16, 38)
+    rod(g, model === 'gt3r' ? m.yellow : m.trim, [-0.008, y, 0.004], [0.008, y, 0.004], 0.0166)
+    tube(
+      g,
+      m.leather,
+      [
+        [-0.107, -0.079, 0.003],
+        [-0.074, -0.099, 0.003],
+        [0, -0.101, 0.003],
+        [0.074, -0.099, 0.003],
+        [0.107, -0.079, 0.003],
+      ],
+      0.015,
+      16,
+    )
+  }
+}
+
+function controls(g: THREE.Group, m: Trim, model: Model) {
+  const { rim } = layouts[model]
+  const h = shoulders[rim]
+  const screen = rim === 'display'
+  const round = rim === 'round'
+  const wing = rim === 'wing'
+  const buttons: Vertex[] = screen
+    ? [
+        [0.09, 0.05],
+        [0.092, 0.014],
+        [0.087, -0.02],
+      ]
+    : round
+      ? [
+          [0.085, 0.012],
+          [0.054, 0.009],
+          [0.082, -0.019],
+        ]
+      : rim === 'horn' || wing
+        ? [
+            [0.08, h - 0.022],
+            [0.089, 0.021],
+            [0.059, 0.021],
+            [0.076, -0.011],
+          ]
+        : [
+            [0.082, h - 0.021],
+            [0.085, 0],
+            [0.055, -0.003],
+          ]
+  for (const s of [-1, 1]) {
+    const { red, green, yellow, blue } = m.buttons
+    const colors = s < 0 ? [red, green, yellow, blue] : [blue, yellow, red, green]
+    const legends =
+      s < 0
+        ? ['PIT', 'RADIO', 'WIPER', model === 'huracan' ? 'TIMER' : 'FCY']
+        : ['FLASH', 'N', 'DRINK', 'START']
+    for (const [i, [x, y]] of buttons.entries()) {
+      const color = colors[i]
+      disc(g, m.rim, [s * x, y, 0.0145], 0.011, 0.004)
+      disc(g, m.black, [s * x, y, 0.017], 0.0095, 0.005)
+      disc(g, color, [s * x, y, 0.0205], 0.0075, 0.006)
+      disc(g, model === 'm4' ? m.black : color, [s * x, y, 0.024], 0.0059, 0.0015)
+    }
+    const x = screen ? 0.056 : round ? 0.05 : wing ? 0.045 : 0.061
+    const y = round ? -0.03 : screen || wing ? -0.054 : -0.046
+    const r = round ? 0.012 : 0.016
+    const ring = wing ? m.rim : s < 0 ? blue : red
+    rotary(g, m, s * x, y, r, ring, 0.7 * s)
     for (let i = 0; i <= 10; i++) {
       const a = (i - 5) * 0.46
       box(
         g,
         i === 5 ? m.yellow : m.white,
-        [inner + 0.024 * Math.sin(a), -0.047 + 0.024 * Math.cos(a), 0.014],
-        [0.00075, 0.0027, 0.0006],
+        [s * x + r * 1.43 * Math.sin(a), y + r * 1.43 * Math.cos(a), 0.014],
+        [0.0009, 0.0029, 0.0006],
       ).rotation.z = -a
     }
-    screw(g, m, [0.031 * s, 0.012, 0.014])
-    screw(g, m, [0.035 * s, -0.061, 0.014])
-    rod(g, m.black, [0.052 * s, -0.083, -0.005], [0, -0.089, -0.004], 0.011)
+    if (!screen) screw(g, m, [0.031 * s, 0.012, 0.014])
+    screw(g, m, [0.028 * s, -0.041, 0.014])
+    inscription(g, [0.069 * s, 0, 0.0195], 0.088, 0.172, (ctx) => {
+      // Work in millimetres so the legends follow their physical buttons.
+      ctx.scale(768 / 88, 192 / 172)
+      ctx.fillStyle = '#eff4f7'
+      ctx.textAlign = 'center'
+      ctx.font = 'bold 6.5px Arial'
+      for (const [i, [bx, by]] of buttons.entries())
+        ctx.fillText(legends[i], 44 + s * (bx * 1000 - 69), 86 - by * 1000 - 12, 26)
+      if (!round) ctx.fillText(s < 0 ? 'ABS' : 'TC', 44 + s * (x * 1000 - 69), 86 - y * 1000 + 26, 25)
+    })
   }
-  if (['amg', 'gt3r', 'gtr', 'vantage', 'mustang', 'rcf', 'lyra'].includes(model)) {
-    // Offset the upper rim toward the driver to leave the fixed dash readable.
-    const y = model === 'amg' || model === 'vantage' ? 0.04 : 0.049
-    const crown: XYZ[] = [
-      [-0.117, h + 0.014, 0],
-      [-0.096, y + 0.013, 0.002],
-      [-0.061, y + 0.004, 0.004],
-      [0, y, 0.006],
-      [0.061, y + 0.004, 0.004],
-      [0.096, y + 0.013, 0.002],
-      [0.117, h + 0.014, 0],
-    ]
-    tube(g, m.cloth, crown, 0.013, 16, 42)
-    rod(g, model === 'gt3r' ? m.yellow : m.trim, [-0.006, y, 0.006], [0.006, y, 0.006], 0.0136)
-    for (const s of [-1, 1]) {
-      rod(g, m.black, [0.008 * s, y + 0.0002, 0.006], [0.01 * s, y + 0.0002, 0.006], 0.0135)
-    }
-    tube(
-      g,
-      m.leather,
-      [
-        [-0.107, -0.085, 0.003],
-        [-0.074, -0.1, 0.003],
-        [0, -0.102, 0.003],
-        [0.074, -0.1, 0.003],
-        [0.107, -0.085, 0.003],
-      ],
-      0.014,
-      16,
-    )
-  }
-  rotary(g, m, 0, -0.057, 0.017, m.yellow, 0)
-  badge(g, m, model)
+  if (screen) {
+    inscription(g, [0, -0.037, 0.016], 0.061, 0.013, (ctx) => {
+      ctx.fillStyle = '#eceff6'
+      ctx.font = 'italic 900 131px Barlow, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText(brand[model], 384, 139, 721)
+    })
+  } else badge(g, m, model)
+  if (!round)
+    rotary(g, m, 0, screen ? -0.066 : -0.056, 0.016, wing ? m.buttons.red : m.buttons.yellow, 0)
 }
 
 export function steering(parent: THREE.Group, m: Trim, model: Model) {
   const wheel = new THREE.Group()
   parent.add(wheel)
   const arms = hands(parent, wheel, m)
-  rod(wheel, m.rubber, [0, 0, -0.169], [0, 0, -0.02], 0.046, 0.036)
+  const { rim } = layouts[model]
+  const moving = rim === 'display'
+  rod(wheel, m.rubber, [0, 0, -0.269], [0, 0, -0.02], 0.046, 0.036)
   rod(wheel, m.rim, [0, 0, -0.071], [0, 0, -0.027], 0.04)
+  rimShape(wheel, m, model)
   controls(wheel, m, model)
   combine(wheel)
-  // Keep the top glove below the speed and gear digits at high lock.
-  wheel.position.set(0, -0.322, -0.508)
-  wheel.scale.setScalar(0.84)
-  wheel.rotation.x = -0.12
-  return (rack: number) => {
+  const y = {
+    round: -0.305,
+    d: -0.299,
+    wing: -0.29,
+    bridge: -0.278,
+    butterfly: -0.271,
+    horn: -0.275,
+    display: -0.224,
+  }[rim]
+  wheel.position.set(0, y, moving ? -0.49 : -0.526)
+  wheel.scale.setScalar(moving ? 0.94 : 0.86)
+  wheel.rotation.x = moving ? -0.19 : -0.14
+  function turn(rack: number) {
     // Smoothly compress the last part of the steering range at parking speed.
     wheel.rotation.z = -1.4 * Math.tanh(rack * 5)
     wheel.updateMatrix()
     for (const pose of arms) pose()
   }
+  return { wheel, turn }
 }

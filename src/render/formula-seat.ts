@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { clamp } from '../game/circuit.ts'
 import type { Car, Race } from '../game/race.ts'
 import type { Tyre } from '../game/setup.ts'
+import { wheelScale } from './cockpit-layout.ts'
 import { glass } from './dashboard.ts'
 import type { XYZ } from './graphics.ts'
 import { body, box, combine, paints, rod, wheel } from './parts.ts'
@@ -19,8 +20,8 @@ export function openCabin(
   // Wheel rims use the same accent as the exterior. No body wrap is needed.
   const exterior = paints(id, compound, { ...m.livery, pattern: 0 })
   const front = new THREE.Group()
-  const shell = new THREE.Group()
-  g.add(front, shell)
+  const tub = new THREE.Group()
+  g.add(front, tub)
   const tyres = [-1, 1].map((side) => {
     const tyre = wheel(side, true, exterior)
     tyre.position.z -= seat[2]
@@ -33,7 +34,7 @@ export function openCabin(
     rod(front, m.gunmetal, [0.186 * side, -0.225, -1.47], [0.77 * side, -0.597, -1.85], 0.018)
     rod(front, m.rim, [0.137 * side, -0.405, -1.34], [0.75 * side, -0.429, -1.783], 0.011)
     const mirror = new THREE.Group()
-    shell.add(mirror)
+    front.add(mirror)
     mirror.position.set(side * 0.636, -0.023, -0.938)
     mirror.rotation.y = -0.28 * side
     box(mirror, m.paint, [0, 0, -0.016], [0.197, 0.097, 0.053], 0.02)
@@ -42,34 +43,25 @@ export function openCabin(
     rod(mirror, m.carbon, [0, -0.027, -0.022], [-side * 0.19, -0.247, 0.097], 0.013)
     rod(mirror, m.black, [side * 0.058, -0.033, -0.025], [-side * 0.175, -0.247, 0.087], 0.007)
     combine(mirror)
+    const sill: XYZ[] = [
+      [side * 0.254, -0.245, -1.12],
+      [side * 0.272, -0.222, -0.799],
+      [side * 0.298, -0.187, -0.41],
+      [side * 0.234, -0.163, -0.13],
+      [side * 0.247, -0.121, 0.06],
+      [side * 0.245, -0.086, 0.32],
+    ]
+    tube(tub, m.paint, sill, 0.054, 16, 38)
     tube(
-      shell,
-      m.paint,
-      [
-        [side * 0.254, -0.198, -1.12],
-        [side * 0.272, -0.222, -0.799],
-        [side * 0.298, -0.187, -0.41],
-        [side * 0.234, -0.163, -0.13],
-        [side * 0.247, -0.121, 0.06],
-        [side * 0.245, -0.086, 0.32],
-      ],
-      0.054,
-    )
-    tube(
-      shell,
+      tub,
       m.rubber,
-      [
-        [side * 0.233, -0.208, -1.04],
-        [side * 0.224, -0.212, -0.729],
-        [side * 0.24, -0.181, -0.34],
-        [side * 0.208, -0.16, -0.09],
-        [side * 0.201, -0.111, 0.07],
-        [side * 0.198, -0.078, 0.29],
-      ],
+      sill.map(([x, y, z]) => [x - side * 0.049, y - 0.016, z]),
       0.029,
+      16,
+      38,
     )
     tube(
-      shell,
+      tub,
       m.carbon,
       [
         [side * 0.42, -0.328, -1.08],
@@ -98,16 +90,17 @@ export function openCabin(
   for (const s of [-1, 1])
     rod(front, m.white, [0.063 * s, -0.19, -1.115], [0.045 * s, -0.32, -2.29], 0.012)
   // The monocoque continues all the way to the seat under the arms.
-  box(shell, m.deep, [0, -0.675, -0.56], [1.37, 0.115, 1.28], 0.035)
+  box(tub, m.deep, [0, -0.675, -0.56], [1.37, 0.115, 1.28], 0.035)
   for (const side of [-1, 1]) {
-    box(shell, m.carbon, [side * 0.36, -0.478, -0.39], [0.212, 0.474, 1.5], 0.035).rotation.z =
+    box(tub, m.carbon, [side * 0.36, -0.478, -0.39], [0.212, 0.474, 1.5], 0.035).rotation.z =
       -side * 0.135
-    box(shell, m.cloth, [side * 0.257, -0.255, 0.065], [0.147, 0.237, 0.44], 0.04)
-    rod(shell, m.carbon, [side * 0.312, -0.079, -0.173], [side * 0.295, -0.15, -0.124], 0.035, 0.046)
-    box(shell, m.rubber, [side * 0.522, -0.481, -0.738], [0.177, 0.4, 0.52], 0.042)
+    box(tub, m.cloth, [side * 0.257, -0.255, 0.065], [0.147, 0.237, 0.44], 0.04)
+    rod(tub, m.carbon, [side * 0.319, -0.058, -0.187], [side * 0.295, -0.15, -0.124], 0.042, 0.046)
+    rod(tub, m.gunmetal, [side * 0.319, -0.059, -0.186], [side * 0.311, -0.086, -0.159], 0.044)
+    box(tub, m.rubber, [side * 0.522, -0.481, -0.738], [0.177, 0.4, 0.52], 0.042)
   }
-  box(shell, m.carbon, [0, -0.45, -0.824], [0.681, 0.609, 0.143], 0.046)
-  box(shell, m.deep, [0, -0.553, -0.757], [0.47, 0.605, 0.12], 0.042)
+  box(front, m.carbon, [0, -0.45, -0.824], [0.681, 0.609, 0.143], 0.046)
+  box(front, m.deep, [0, -0.553, -0.757], [0.47, 0.605, 0.12], 0.042)
   // Open cockpit protection ring. A narrow centre spar leaves the apex visible.
   const ring: [number, number, number][] = [
     [-0.312, -0.079, -0.173],
@@ -120,29 +113,32 @@ export function openCabin(
     [0.372, 0.092, -0.342],
     [0.312, -0.079, -0.173],
   ]
-  tube(shell, m.carbon, ring, 0.035, 16, 56)
+  tube(tub, m.carbon, ring, 0.035, 16, 56)
   tube(
-    shell,
+    tub,
     m.paint,
     ring.map(([x, y, z]) => [x, y + 0.011, z + 0.012]),
     0.03,
     14,
     56,
   )
-  const post = rod(shell, m.carbon, [0, -0.186, -1.07], [0, 0.218, -0.684], 0.014, 0.018)
+  // Keep the central post narrow relative to the road in each viewport.
+  const post = rod(front, m.carbon, [0, -0.186, -1.07], [0, 0.218, -0.684], 0.014, 0.018)
   post.scale.x = 0.52
-  inscription(shell, [0, 0.207, -0.635], 0.158, 0.025, (ctx) => {
+  inscription(tub, [0, 0.207, -0.635], 0.158, 0.025, (ctx) => {
     ctx.font = 'italic 900 166px Barlow, sans-serif'
     ctx.textAlign = 'center'
     ctx.fillStyle = '#fafafa'
     ctx.fillText('APEX', 384, 149)
   })
   combine(front)
-  combine(shell)
+  combine(tub)
   return (aspect: number, car: Car, _placement: unknown, race: Race) => {
     updateDiscs(exterior.discs, car, race.sky)
     const width = clamp(aspect / 1.68, 0.135, 1.15)
-    shell.scale.x = width
+    // The hoop and its mounting feet must stay attached even when the
+    // mirrors and front wheels move inward for a split-screen viewport.
+    tub.scale.x = Math.max(width, 0.96 * wheelScale(aspect))
     front.scale.x = width
     const ride = suspension(race.circuit, car.distance + car.coast, car.offset, false)
     const radius = tyreRadius(undefined, true)

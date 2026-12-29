@@ -24,6 +24,8 @@ export default defineConfig({
             // Venue-independent lighting can stay cached across game updates.
             { name: 'lighting', test: /[\\/]render[\\/](?:daylight|scenery-shadow|track-[a-z]+)\.ts$/ },
             // Let the detailed lakeside meshes and lighting cache independently.
+            // Cache the cockpit shells and steering separately from the live instruments.
+            { name: 'cockpit', test: /[\\/]render[\\/](?:dashboard|formula-seat|steering)\.ts$/ },
             { name: 'beishan', test: /[\\/]render[\\/]beishan(?:-[a-z]+)?\.ts$/ },
           ],
         },

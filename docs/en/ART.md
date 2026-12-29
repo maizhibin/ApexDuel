@@ -8,6 +8,12 @@ Paint, glass and metal reflect the track environment. The garage uses a separate
 
 The steering wheel, gloves, instruments, windshield, pillars and roll cage are separate pieces of foreground geometry. A camera at the driver's seat provides the forward view. Each car in cockpit view also has a rear-facing camera that renders the same 3D race scene for the mirror up to 30 times per second. Each player controls their own cameras and instruments in split-screen mode.
 
+[Per-car layouts](../../src/render/cockpit-layout.ts) combine instrument hoods, vents, switch panels, steering wheels and displays. Visual references include [BMW’s M4 GT3 cockpit photograph](https://www.press.bmwgroup.com/global/photo/detail/P90424789/Maisach-GER-2nd-June-2021-BMW-M4-GT3-photoshoot-livery-BMW-M-Motorsport-design-presentation-launch) and [Ferrari’s 296 GT3 overview](https://www.ferrari.com/en-EN/competizioni-gt/296-gt3). The game builds the parts and screen graphics locally. Dimensions, switch positions and instrument layouts are approximations tuned for visibility.
+
+Formula and Orion P1 carry the display on the wheel. The other cars use a fixed cluster above the steering column. Speed, gear, engine revs, pedal inputs and shift cues come from each driver’s simulation. The M4, 296 and GT-R also show tire selection, lights, driver aids and relative brake heat by axle on a second display. Other switches and pull handles are visual details.
+
+![The BMW M4 on the left has a separate shift light bar and reads 83 km/h. The Huracán on the right has a hexagonal display and reads 90 km/h.](cockpit-models.webp)
+
 The distant panorama, tree atlas and West Lake loop textures were generated with the built-in `image_gen` tool, converted to WebP and bundled with the game. The game makes no calls to the generation service at runtime.
 
 See [Track and car selection art](SELECTION-ART.md) for the menu illustrations, car thumbnails and original prompts.

@@ -1,0 +1,799 @@
+/* Keep the briefing inside the game's modal focus and input boundary. */
+#review-briefing {
+  color: var(--yellow);
+  font-weight: 700;
+  min-height: 44px;
+  margin-bottom: 10px;
+}
+:where(#review-briefing) svg {
+  width: 18px;
+}
+#review-briefing:hover {
+  color: white;
+}
+#dialog[data-mode="briefing"] {
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #070f1a;
+  animation: none;
+}
+#dialog[data-mode="briefing"]::backdrop {
+  background: #070f1a;
+  backdrop-filter: none;
+}
+#briefing {
+  --inset: clamp(24px, 6vw, 140px);
+  --type: clamp(16px, min(1.35vw, 2.3dvh), 26px);
+  --gap: clamp(16px, 3.6dvh, 56px);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100%;
+  font-size: var(--type);
+  padding: env(safe-area-inset-top) max(var(--inset), env(safe-area-inset-right))
+    env(safe-area-inset-bottom) max(var(--inset), env(safe-area-inset-left));
+}
+.brief-art {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.brief-art::before,
+.brief-art::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+}
+.brief-art::before {
+  width: 67%;
+  background: center / cover no-repeat;
+  mask-image: linear-gradient(to right, transparent, #000 35%);
+}
+[data-step="1"] .brief-art::before {
+  top: 48%;
+  bottom: auto;
+  width: 92%;
+  aspect-ratio: 1672 / 941;
+  translate: 0 -50%;
+  background-image: url("./art/briefing.webp");
+  mask-image: linear-gradient(transparent, #000 17% 81%, transparent);
+}
+[data-step="2"] .brief-art::before {
+  background-image: url("./art/briefing-cockpit.webp");
+}
+[data-step="3"][data-example="green"] .brief-art::before {
+  background-image: url("./art/briefing-green.webp");
+}
+[data-step="3"][data-example="yellow"] .brief-art::before {
+  background-image: url("./art/briefing-yellow.webp");
+}
+[data-step="3"][data-example="red"] .brief-art::before {
+  background-image: url("./art/briefing-red.webp");
+}
+.brief-art::after {
+  left: 0;
+  background:
+    linear-gradient(90deg, #060e19 4%, #060e19d9 22%, #060e1940 44%, transparent 59%),
+    linear-gradient(#070f1ada, transparent 22% 69%, #070f1ade 94%, #070f1a);
+}
+.brief-top,
+.brief-bottom {
+  display: flex;
+  align-items: center;
+  gap: 1.35em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.brief-top {
+  min-height: clamp(76px, 11dvh, 150px);
+}
+#briefing .brand {
+  margin-right: auto;
+  display: flex;
+  font-size: clamp(25px, 2.25vw, 43px);
+}
+#briefing .brand img {
+  display: block;
+}
+.brief-top button,
+#brief-prev {
+  height: 44px;
+  font-size: 0.94em;
+  text-shadow: 0 2px 7px #050b14;
+}
+#brief-language {
+  min-width: 46px;
+  padding: 0 0.5em;
+  font:
+    700 0.8em var(--display),
+    "PingFang SC",
+    sans-serif;
+  border: 1px solid #ffffff6b;
+  border-radius: 5px;
+  background: #0913216b;
+}
+:where(#briefing) button svg,
+.brief-hint svg {
+  height: 1.23em;
+  width: 1.23em;
+  transform: none;
+}
+.brief-copy {
+  align-self: center;
+  margin: var(--gap) 0;
+  width: min(38.5vw, 740px);
+  text-shadow: 0 2px 12px #0007;
+}
+.brief-index {
+  display: flex;
+  align-items: center;
+  gap: 0.34em;
+  font-size: 0.88em;
+  text-transform: uppercase;
+}
+.brief-index b {
+  font-weight: 700;
+  color: var(--yellow);
+  letter-spacing: 0.14em;
+  margin-right: 0.65em;
+}
+#brief-count {
+  margin-right: 0.45em;
+  font: italic 700 1.16em var(--digits);
+  letter-spacing: 0.05em;
+}
+.brief-index i {
+  height: 0.26em;
+  width: 2em;
+  background: #7b86965e;
+  transform: skewX(-22deg);
+}
+.brief-index i:first-of-type,
+[data-step="3"] .brief-index i,
+[data-step="2"] .brief-index i:nth-of-type(2) {
+  background: var(--yellow);
+}
+#brief-heading {
+  margin: 0.21em 0 0;
+  font:
+    800 clamp(46px, min(5.68vw, 9.5dvh), 120px) / 1.18 "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  letter-spacing: -0.045em;
+  transform: skewX(-9deg);
+  white-space: nowrap;
+}
+#brief-heading em {
+  font-style: inherit;
+  color: var(--yellow);
+}
+:lang(en) #brief-heading {
+  font-family: var(--display);
+  font-weight: 900;
+  font-style: italic;
+  font-size: clamp(42px, min(4.92vw, 8.8dvh), 108px);
+  text-transform: uppercase;
+  transform: skewX(-4deg);
+}
+#brief-step {
+  margin-top: var(--gap);
+}
+.brief-tips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.8em;
+}
+.brief-tips li {
+  display: flex;
+  align-items: flex-start;
+  gap: 1em;
+}
+.brief-tips svg {
+  width: 1.6em;
+  height: 1.6em;
+  color: var(--yellow);
+  flex: none;
+  stroke-width: 1.65;
+}
+.brief-tips b {
+  font-size: 1.12em;
+  line-height: 1.4;
+}
+.brief-tips span,
+.brief-hint,
+.brief-demo {
+  display: block;
+  font-size: 0.96em;
+  line-height: 1.5;
+  font-weight: 500;
+  color: #ced8e7;
+}
+.brief-tips span {
+  margin-top: 0.25em;
+}
+.brief-tips li + li {
+  padding-top: 0.95em;
+  border-top: 1px solid #d5e8ff26;
+}
+.brief-bottom {
+  border-top: 1px solid #d5e8ff36;
+  min-height: clamp(90px, 13dvh, 165px);
+  padding: 0.8em 0;
+}
+.brief-pref {
+  margin-right: auto;
+}
+#briefing label {
+  justify-content: flex-start;
+  gap: 0.65em;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 0.95em;
+  line-height: 1.3;
+  min-height: 40px;
+  cursor: pointer;
+  width: fit-content;
+  border-radius: 2px;
+}
+#brief-opt {
+  position: static;
+  margin: 0;
+  width: 1.24em;
+  height: 1.24em;
+  font-size: inherit;
+  opacity: 1;
+  pointer-events: auto;
+  cursor: inherit;
+  accent-color: var(--yellow);
+}
+#brief-note {
+  display: block;
+  margin-left: 2.15em;
+  color: #afbed3;
+  font-size: 0.8em;
+  font-weight: 500;
+  white-space: normal;
+}
+#brief-next {
+  overflow: hidden;
+  border-radius: 0;
+  transform: none;
+  height: clamp(48px, 6.9dvh, 84px);
+  font-size: 1.1em;
+  min-width: 10em;
+  padding: 0 1.7em;
+}
+
+#brief-devices,
+#brief-speeds {
+  display: flex;
+  line-height: 1.18;
+  font-weight: 700;
+  width: min(100%, 26em);
+}
+#brief-devices {
+  gap: 1.35em;
+  border-bottom: 1px solid #ffffff40;
+}
+#brief-devices button {
+  min-height: 42px;
+  font-size: 0.93em;
+  color: #c7d2e4;
+  gap: 0.35em;
+  border-bottom: 3px solid transparent;
+}
+#brief-devices button[aria-pressed="true"] {
+  color: var(--yellow);
+  border-color: currentColor;
+}
+#brief-bindings table {
+  width: min(100%, 26em);
+  margin: 0.55em 0;
+  text-align: center;
+  border-collapse: collapse;
+  line-height: 1.15;
+}
+#brief-bindings th,
+#brief-bindings td {
+  padding: 0;
+  font: inherit;
+}
+#brief-bindings thead th {
+  color: inherit;
+  padding-bottom: 0.25em;
+}
+#brief-bindings tbody tr {
+  height: 2.75em;
+}
+#brief-bindings tbody tr + tr {
+  border-top: 1px solid #ffffff20;
+}
+#brief-bindings tbody th {
+  font-weight: 700;
+  width: 31%;
+  text-align: left;
+}
+#brief-bindings thead {
+  font: italic 700 0.95em var(--digits);
+  color: var(--yellow);
+}
+#brief-bindings td {
+  width: 34%;
+  font-size: 0.95em;
+  font-weight: 500;
+}
+#brief-bindings kbd {
+  display: inline-flex;
+  justify-content: center;
+  border: 1px solid #b1c4d984;
+  border-radius: 0.26em;
+  background: #1a2838;
+  padding: 0.23em 0.5em;
+  min-width: 2em;
+  margin: 0 0.15em;
+  color: white;
+  font:
+    700 1em / 1.15 var(--display),
+    "PingFang SC",
+    sans-serif;
+  box-shadow: 0 2px #435469;
+}
+#brief-bindings kbd.held {
+  background: var(--yellow);
+  color: #060e19;
+  border-color: var(--yellow);
+  box-shadow: none;
+  translate: 0 2px;
+}
+.brief-hint {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+}
+#brief-speeds {
+  flex-direction: column;
+  margin: 1em 0;
+  gap: 0.45em;
+}
+#brief-speeds button {
+  --cue: #59f6a0;
+  gap: 0.6em;
+  justify-content: start;
+  border: 1px solid transparent;
+  border-bottom-color: #ffffff38;
+  padding: 0 0.8em;
+  min-height: max(3.3em, 44px);
+}
+#brief-speeds [data-line="yellow"] {
+  --cue: var(--yellow);
+}
+#brief-speeds [data-line="red"] {
+  --cue: #ff5967;
+}
+#brief-speeds i {
+  width: 1.1em;
+  height: 1.15em;
+  clip-path: polygon(0 42%, 50% 0, 100% 42%, 100% 100%, 50% 60%, 0 100%);
+  background: var(--cue);
+}
+#brief-speeds span {
+  color: var(--cue);
+  font-size: 0.9em;
+}
+#brief-speeds b {
+  font-size: 0.96em;
+}
+#brief-speeds strong {
+  margin-left: auto;
+  font: italic 700 1.3em var(--digits);
+}
+#brief-speeds small {
+  font-size: 0.66em;
+  font-weight: 600;
+}
+#brief-speeds button[aria-pressed="true"] {
+  border-color: var(--cue);
+  background: #b3d2ff12;
+}
+#briefing button:focus-visible,
+[data-pad-nav] #briefing button:focus,
+#briefing label:has(:focus-visible),
+[data-pad-nav] #briefing label:has(:focus) {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+#briefing #brief-next:focus-visible,
+[data-pad-nav] #briefing #brief-next:focus {
+  background: var(--yellow);
+  outline: none;
+  box-shadow: inset 0 -4px #dea312;
+}
+@media (hover: hover) {
+  #briefing button:not(.action):hover {
+    color: var(--yellow);
+  }
+  #briefing button.action:hover {
+    background: #ffe374;
+  }
+  #briefing #brief-speeds button:hover {
+    border-color: var(--cue);
+    color: white;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #brief-step {
+    animation: brief-in 0.3s ease-out;
+  }
+  .brief-art::before {
+    animation: brief-in 0.4s ease-out;
+  }
+}
+@keyframes brief-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Short screens keep the whole lesson beside the image, above the action bar. */
+@media (orientation: landscape) and (max-height: 690px), (orientation: landscape) and (max-width: 940px) {
+  #briefing {
+    --inset: 4.2vw;
+    --type: clamp(13px, min(1.85vw, 3.4dvh), 16px);
+    --gap: clamp(6px, 2.3dvh, 15px);
+  }
+  .brief-copy {
+    width: min(45vw, 480px);
+  }
+  .brief-top {
+    min-height: clamp(48px, 12dvh, 72px);
+  }
+  #brief-language {
+    height: 36px;
+    min-width: 40px;
+  }
+  #briefing .brand {
+    font-size: clamp(19px, 3.5vw, 26px);
+  }
+  .brief-bottom {
+    min-height: clamp(56px, 15dvh, 80px);
+    padding: 4px 0;
+  }
+  .brief-index {
+    font-size: 1em;
+  }
+  .brief-tips {
+    gap: 0.5em;
+  }
+  .brief-tips li + li {
+    padding-top: 0.5em;
+  }
+  .brief-tips span {
+    margin-top: 0.12em;
+    line-height: 1.35;
+  }
+  #brief-next {
+    height: 44px;
+  }
+  #brief-speeds {
+    margin: 0.5em 0;
+    gap: 0.18em;
+  }
+  #brief-speeds button {
+    min-height: 3em;
+    padding: 0 0.45em;
+  }
+  #brief-bindings table {
+    margin: 0.3em 0;
+  }
+  #brief-bindings tbody tr {
+    height: 2.15em;
+  }
+  #brief-bindings kbd {
+    padding: 0.12em 0.35em;
+  }
+  #brief-devices button {
+    min-height: 36px;
+  }
+  #brief-heading,
+  :lang(en) #brief-heading {
+    font-size: clamp(28px, min(6.7vw, 8.6dvh), 50px);
+    margin-top: 0.1em;
+  }
+  .brief-art::after {
+    background:
+      linear-gradient(90deg, #060e19 6%, #060e19dc 33%, #060e1966 48%, transparent 62%),
+      linear-gradient(#070f1afc, transparent 25% 67%, #070f1afb);
+  }
+}
+@media (orientation: landscape) and (max-height: 490px) {
+  #briefing {
+    --gap: 6px;
+  }
+  #briefing[data-step="2"] #brief-heading {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  #brief-devices button {
+    min-height: 33px;
+  }
+  #brief-note {
+    margin: -5px 0 4px 2.2em;
+  }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  #briefing {
+    --gap: 4px;
+  }
+  #briefing[data-step="3"] #brief-heading {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  #brief-speeds {
+    gap: 0;
+    margin: 0.2em 0;
+  }
+  .brief-tips {
+    gap: 0.32em;
+  }
+  .brief-tips li {
+    gap: 0.55em;
+  }
+  .brief-tips li + li {
+    padding-top: 0.32em;
+  }
+  #brief-step {
+    margin-top: 0.18em;
+  }
+  .brief-tips b {
+    line-height: 1.2;
+  }
+  .brief-tips span {
+    margin: 0;
+  }
+  .brief-top {
+    min-height: 44px;
+  }
+  #briefing label {
+    min-height: 34px;
+  }
+  .brief-bottom {
+    min-height: 52px;
+    padding-block: 2px;
+  }
+  #brief-devices button {
+    min-height: 32px;
+  }
+  .brief-copy {
+    margin-block: 2px;
+  }
+  #brief-bindings tbody tr {
+    height: 2em;
+  }
+  #brief-bindings table {
+    margin: 0;
+  }
+  .brief-hint,
+  .brief-demo {
+    line-height: 1.25;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 335px) {
+  #brief-bindings tbody tr {
+    height: 1.85em;
+  }
+  #briefing[data-step="2"] .brief-hint {
+    display: none;
+  }
+  .brief-top {
+    min-height: 40px;
+  }
+  #brief-note {
+    margin-bottom: 0;
+  }
+  #briefing label {
+    min-height: 32px;
+  }
+  .brief-bottom {
+    min-height: 48px;
+  }
+  #brief-devices button {
+    min-height: 30px;
+  }
+}
+
+/* In portrait the image and text have separate rows. Keep the car and
+ * the braking arrows centred even when browser chrome changes height. */
+@media (orientation: portrait) {
+  #briefing {
+    --inset: 6vw;
+    --type: clamp(14px, min(4.15vw, 2dvh), 24px);
+    --gap: clamp(10px, 2dvh, 25px);
+    grid-template-rows: minmax(64px, 1fr) auto auto;
+    padding: 0;
+  }
+  .brief-art,
+  .brief-top {
+    grid-area: 1 / 1;
+  }
+  .brief-art {
+    position: relative;
+    margin-bottom: -1.5em;
+  }
+  .brief-art::before {
+    width: 100%;
+    mask-image: none;
+    background-position: 50% 58%;
+  }
+  [data-step="1"] .brief-art::before {
+    top: 52%;
+    height: min(100%, 88vw);
+    aspect-ratio: auto;
+    width: 100%;
+    background-position: 88% 54%;
+    mask-image: linear-gradient(transparent, #000 16% 84%, transparent);
+  }
+  .brief-art::after {
+    background: linear-gradient(#070f1afa, transparent 35% 63%, #070f1a);
+  }
+  .brief-top,
+  .brief-copy,
+  .brief-bottom {
+    margin-inline: var(--inset);
+  }
+  .brief-top {
+    align-self: start;
+    padding-top: env(safe-area-inset-top);
+    height: calc(env(safe-area-inset-top) + 4.5em);
+    min-height: 0;
+    gap: 1em;
+  }
+  #briefing .brand {
+    font-size: 1.44em;
+  }
+  #brief-skip {
+    gap: 0.25em;
+  }
+  #brief-language {
+    min-width: 2.75em;
+    height: 2.8em;
+  }
+  .brief-copy {
+    width: auto;
+    margin-block: 0 var(--gap);
+  }
+  #brief-heading,
+  :lang(en) #brief-heading {
+    font-size: 2.75em;
+    margin-top: 0.12em;
+  }
+  .brief-tips {
+    gap: 0.65em;
+  }
+  .brief-tips li {
+    gap: 0.8em;
+  }
+  .brief-tips span {
+    margin-top: 0.15em;
+  }
+  .brief-tips li + li {
+    padding-top: 0.65em;
+  }
+  #brief-bindings table,
+  #brief-devices,
+  #brief-speeds {
+    width: 100%;
+  }
+  #brief-speeds {
+    margin: 0.5em 0 0.8em;
+  }
+  #brief-speeds button {
+    padding: 0 0.5em;
+    gap: 0.45em;
+  }
+  .brief-bottom {
+    min-height: 0;
+    gap: 0.8em;
+    padding: 0.72em 0 max(0.72em, env(safe-area-inset-bottom));
+  }
+  #brief-next {
+    min-width: 7em;
+    padding: 0 1.3em;
+    gap: 0.6em;
+    font-size: 1em;
+  }
+  #brief-prev {
+    gap: 0.25em;
+  }
+  #brief-note {
+    font-size: 0.76em;
+  }
+}
+@media (orientation: portrait) and (max-width: 565px) {
+  .brief-bottom {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0;
+    padding-top: 0;
+  }
+  .brief-pref {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+  #briefing label {
+    min-height: 44px;
+    font-size: 0.88em;
+  }
+  #brief-note {
+    margin-left: 0.3em;
+    text-align: right;
+  }
+  #brief-next {
+    grid-column: 2;
+    justify-self: end;
+    min-width: min(45vw, 12em);
+  }
+}
+@media (orientation: portrait) and (max-height: 700px) {
+  #briefing {
+    --inset: 5vw;
+    --gap: 8px;
+  }
+  #briefing .brand {
+    font-size: 1.3em;
+  }
+  .brief-top {
+    height: calc(env(safe-area-inset-top) + 3.5em);
+  }
+  .brief-tips {
+    gap: 0.45em;
+  }
+  .brief-tips li + li {
+    padding-top: 0.45em;
+  }
+  .brief-tips span {
+    margin: 0;
+    line-height: 1.36;
+  }
+  #brief-heading,
+  :lang(en) #brief-heading {
+    font-size: 2.25em;
+  }
+  #brief-next {
+    height: 44px;
+  }
+  #brief-bindings table {
+    margin: 0.35em 0;
+  }
+  #brief-bindings tbody tr {
+    height: 2.18em;
+  }
+  #brief-bindings kbd {
+    padding-block: 0.12em;
+  }
+  #brief-speeds {
+    gap: 0.18em;
+  }
+}

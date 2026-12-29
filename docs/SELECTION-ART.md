@@ -18,7 +18,25 @@
 | [frontiers.webp](../src/art/selection/frontiers.webp) | 1870 × 841 | 星港、赤岩、镜湖、极光冰湾 |
 | [pit.webp](../src/art/selection/pit.webp) | 1881 × 836 | 车库背景 |
 
+## 新手引导
+
+[首屏插画](../src/art/briefing.webp)由内置 `image_gen` 生成，尺寸为 1672 × 941，提示词见下文。[驾驶舱](../src/art/briefing-cockpit.webp)和引导线的[绿色](../src/art/briefing-green.webp)、[黄色](../src/art/briefing-yellow.webp)、[红色](../src/art/briefing-red.webp)画面均由游戏的 Three.js 渲染器在云峰国际赛道生成，离线版内嵌相同图片。
+
+引导线示例把 GT3 R 放在起点后 151 米的同一位置，分别以 120、150、180 km/h 的速度绘制前车窗视图。车速仅用于对比这一个弯。比赛中，车辆、弯道和路面状况都会影响提示。
+
 ## 生成提示原文
+
+### briefing.webp
+
+```text
+Use case: stylized-concept. A single pristine widescreen 16:9 cinematic motorsport photograph, full bleed, original key art for the first drive screen of the racing game Apex Duel. Landscape, maximum quality. No text or user interface.
+
+Art direct a low, fast, front three-quarter panning shot of one spectacular unbranded modern GT endurance race coupe tearing around a slight left bend at Yunfeng, an alpine racing circuit. The hero car is completely contained in the RIGHT HALF: centre at x=73%, y=56%, nose pointing forward and left toward the viewer, tail to the right. Width about 47% of frame. See both the fierce front and the sculpted near flank. It must all fit between 46 and 96 percent of frame width, with air above the rear wing and asphalt below the wheels. LEFT 43% is uninterrupted very dark low-contrast shadowy pine forest and dark grey empty motion-blurred tarmac for the game to put instructions on later.
+
+Car is rich lacquered racing sunflower yellow over black carbon fibre, confident asymmetric diagonal black livery cuts, clear white racing square with single clean black "01" on the door, wide fenders, functional GT air intakes and carbon front splitter, black mesh grilles, flared hood vents, broad slick black tyres with blurred dark racing wheels, large proper black rear wing, bright crisp white LED headlights turned on. No badge, no manufacturer, no sponsor logos, no other decals. Strong sensation of speed and weight. The car stays extremely sharp with realistic details and reflections. One small out-of-focus dark blue rival further back around the curve, behind the yellow car on the right, if space permits.
+
+On the right, a streaking red and white kerb, dark pine forest and guardrail, a sliver of grandstand at speed, distant snowcapped mountain peaks against a painterly sky. A low amber sun breaking over the mountain shoulder just above the car creates a warm rim of light, dramatic long shadows and late afternoon haze. Dark cool blue tones in shadows. Dry charcoal asphalt with authentic aggregate. Crisp modern sports photography, sophisticated color grading, natural proportions, premium and exhilarating. Keep all bright and detailed elements right of centre. No border, no layout, no additional lettering, no watermarks, no flags, no giant flares.
+```
 
 ### yunfeng.webp
 

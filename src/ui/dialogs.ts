@@ -13,6 +13,7 @@ import {
 } from '../game/vehicles.ts'
 import { english, lapCount, pick, tr, trackText } from '../i18n.ts'
 import { finishPanel, schemeBar } from './appearance.ts'
+import { briefingTitle } from './briefing.ts'
 import { cityChoices, mapTitle, tourMap, tourTitle } from './city.ts'
 import { finishStatus, resultGap } from './finish-board.ts'
 import { keySet, mapPath } from './hud.ts'
@@ -187,7 +188,9 @@ function guide(race: Race) {
     <div class="${solo ? 'p1' : 'p2'}"><strong>${solo ? tr('或') : 'P2'}</strong>${keySet(1, false)}</div>
    </div>
    <p>${solo ? pick('单人可任选一组按键。', 'In solo play, use either set of keys. ') : ''}${tr('按住 W 或 ↑ 加速，用 A / D 或 ← / → 转向。按 S 或 ↓ 刹车，停车后继续按住可倒车。')}</p>`
-  return `${closeBtn}${title(tr('操作说明'))}${driving}
+  return `${closeBtn}${title(tr('操作说明'))}
+   <button id="review-briefing" type="button" data-cmd="briefing">${icon('race')}${briefingTitle}${icon('right')}</button>
+   ${driving}
    ${race.tour ? `<p><b>${tourTitle}</b>　${pick('在路口转入支路，或沿西湖继续开。点击小地图或按键盘 B，选择景点和车辆。按 R（P1）或 T（P2）返回附近环线，也可在暂停菜单操作。', 'Turn down side streets or follow the lake. Tap the map or press B on the keyboard to pick a car and a scenic stop. Press R (P1) or T (P2) to rejoin the loop nearby, or use the pause menu.')}</p>` : ''}
    ${spotterOption()}
    <p><b>${tr('操控设置')}</b>　${tr('娱乐模式下松开方向，车头会逐渐对齐赛道。拟真模式只回正前轮。倒车和自由巡游时均可自由转向。')}</p>

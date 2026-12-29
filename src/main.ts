@@ -21,6 +21,7 @@ import './city.css'
 import './atlas.css'
 import './selection.css'
 import './finish.css'
+import './briefing.css'
 import { type CameraMode, isCamera, nextCamera } from './game/camera.ts'
 import { type Circuit, circuitFor } from './game/circuit.ts'
 import { returnToRing } from './game/city-drive.ts'
@@ -49,6 +50,7 @@ import { type Model, type Rules, vehicles } from './game/vehicles.ts'
 import { makeStudio } from './render/showroom.ts'
 import { makeView } from './render/view.ts'
 import { bindSchemes, changeSection, updateFinish } from './ui/appearance.ts'
+import { briefingHidden, showBriefing } from './ui/briefing.ts'
 import { forModel, liveryDraft, modelScheme, rememberLivery, withLivery } from './ui/car-liveries.ts'
 import { dismissPhoto, mapAction } from './ui/city.ts'
 import { controls } from './ui/controls.ts'
@@ -119,7 +121,8 @@ async function run() {
   let syncColors: ReturnType<typeof bindFinish>
   let slot: Player = 0
   let studio: ReturnType<typeof makeStudio> | undefined
-  let modal: Modal | 'cup' | null = null
+  let modal: Modal | 'cup' | 'briefing' | null = null
+  let briefing: ReturnType<typeof showBriefing> | undefined
   let stopTrailer: (() => void) | undefined
   const trailer = el<HTMLButtonElement>('trailer')
   let accumulator = 0
@@ -302,7 +305,7 @@ async function run() {
     const target = event.state?.screen
     if (location.hash || (target !== 'tracks' && target !== 'cars' && target !== 'grid')) return
     if (race.phase !== 'grid') return pauseOnLeave()
-    if (modal) closeMenu()
+    if (modal) closeMenu('navigate')
     changePage(target, true)
   })
   document.addEventListener('fullscreenchange', syncTools)
@@ -376,18 +379,26 @@ async function run() {
     }
   }
   function openMenu(
-    name: Modal | 'cup',
+    name: Modal | 'cup' | 'briefing',
     driver: Player = 0,
     tab: 'models' | 'tuning' | 'appearance' = 'models',
   ) {
     cancelAnimationFrame(frame)
-    returnToPause =
-      (name === 'help' || name === 'fullscreen' || name === 'inputs' || name === 'atlas') &&
-      modal === 'pause'
+    const prior = modal
+    // Help can detour through the guide without losing the paused race underneath.
+    if (name !== 'briefing' && prior !== 'briefing') {
+      returnToPause =
+        (name === 'help' || name === 'fullscreen' || name === 'inputs' || name === 'atlas') &&
+        prior === 'pause'
+    }
     modal = name
     release()
     if (name !== 'result' || !race.ending) audio.update(race, true, views)
     dialog.dataset.mode = name
+    if (name === 'briefing') {
+      briefing = showBriefing(dialog, prior === 'help', inputs.active[0], closeMenu)
+      return
+    }
     dialog.innerHTML =
       name === 'cup'
         ? cupMenu(cups, race.rules)
@@ -435,9 +446,11 @@ async function run() {
     // WebKit can scroll the focused action back into view after a tap.
     // Keep the driving controls visible when the device panel is taller than the screen.
     const primary =
-      name === 'inputs' && dialog.scrollHeight > dialog.clientHeight
-        ? '[data-driving][aria-pressed="true"]'
-        : '.action'
+      name === 'help'
+        ? '#review-briefing'
+        : name === 'inputs' && dialog.scrollHeight > dialog.clientHeight
+          ? '[data-driving][aria-pressed="true"]'
+          : '.action'
     dialog
       .querySelector<HTMLElement>(
         name === 'garage' && tab !== 'models'
@@ -453,8 +466,11 @@ async function run() {
       ?.focus({ preventScroll: true })
     dialog.scrollTop = 0
   }
-  function closeMenu() {
+  function closeMenu(reason: 'dismiss' | 'navigate' = 'dismiss') {
     if (modal === 'atlas' && dismissPhoto(dialog)) return
+    const wasBriefing = briefing
+    briefing = undefined
+    if (wasBriefing?.review && reason === 'dismiss') return openMenu('help')
     if (returnToPause) {
       openMenu('pause')
       return
@@ -475,7 +491,8 @@ async function run() {
     stopTrailer = undefined
     modal = null
     dialog.close()
-    if (wasTrailer) trailer.focus({ preventScroll: true })
+    if (wasBriefing && screen !== 'grid') pages.primary().focus({ preventScroll: true })
+    else if (wasTrailer) trailer.focus({ preventScroll: true })
     else if (screen === 'grid') canvas.focus({ preventScroll: true })
     if (wasGarage && screen === 'cars') pages.update(screen, race)
     pads.resumeCameras()
@@ -584,6 +601,7 @@ async function run() {
     const shared = daily ?? readShare(location.hash)
     const visit = visitMode(location.hash)
     if (!shared && !visit) return
+    if (briefing && race.phase === 'grid' && !cup) closeMenu('navigate')
     // Consume once, so refresh after either choice returns to the saved grid.
     try {
       history.replaceState(history.state, '', location.href.split('#')[0])
@@ -626,7 +644,10 @@ async function run() {
       return navigate(command)
     }
     if (command === 'menu') {
-      if (modal === 'setup' || modal === 'garage') dialog.querySelector('form')?.requestSubmit()
+      if (briefing) {
+        document.body.setAttribute('data-pad-nav', '')
+        el('brief-next').click()
+      } else if (modal === 'setup' || modal === 'garage') dialog.querySelector('form')?.requestSubmit()
       else if (modal === 'inputs' || modal === 'atlas') closeMenu()
       else if (modal === 'cup' || modal === 'shared')
         dialog.querySelector<HTMLButtonElement>('.action')?.click()
@@ -798,6 +819,7 @@ async function run() {
     }
     if (cmd === 'grid') prepare('grid')
     if (cmd === 'help') openMenu('help')
+    if (cmd === 'briefing' && modal === 'help') openMenu('briefing')
     if (cmd === 'inputs') openMenu('inputs')
     if (cmd === 'f1' || cmd === 'original' || cmd === 'ring' || cmd === 'city') showLayouts(cmd)
     if (button && cmd === 'return-road' && modal === 'pause' && race.tour) {
@@ -931,6 +953,10 @@ async function run() {
   window.addEventListener('keydown', (event) => {
     if (event.metaKey || event.altKey || event.ctrlKey) return
     if (replay.active) return replay.active.keyboard(event)
+    if (briefing) {
+      if (event.repeat && ['Enter', 'Space', 'Escape'].includes(event.code)) event.preventDefault()
+      return
+    }
     if (event.key === 'Enter' && !event.isComposing) {
       // Holding skip must not activate the newly focused rematch or next round.
       if (modal === 'result' && event.repeat) return event.preventDefault()
@@ -1018,6 +1044,7 @@ async function run() {
   render()
   window.addEventListener('hashchange', receiveShare)
   receiveShare()
+  if (screen === 'tracks' && !briefingHidden()) openMenu('briefing')
   warmCameras()
   // Static screens don't redraw the 3D scene. Keep the menus usable by
   // controller, and sample just before physics on live racing frames.
@@ -1039,6 +1066,7 @@ async function run() {
       }
       replay.active?.tick(now)
       updatePanel?.()
+      briefing?.pad(pads.slots[0]?.input, pads.slots[1]?.input)
     }
     requestAnimationFrame(menuFrame)
   }
@@ -1047,7 +1075,7 @@ async function run() {
   // warming in the background, never when the user actively chooses a car.
   void lettering.then(() => {
     window.requestIdleCallback?.(() => {
-      if (studio || modal || race.phase !== 'grid' || document.hidden) return
+      if (studio || (modal && !briefing) || race.phase !== 'grid' || document.hidden) return
       studio = makeStudio()
       const car = race.cars[0]
       void studio.warm(view.preview(0, car.model, car.kit.tyre, car))

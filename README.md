@@ -36,7 +36,11 @@ Pass the Expo Museum and Baoqing Villa along the [Beishan waterfront](docs/en/BE
 
 ## Quick start
 
-[Launch the game](https://maizhibin.github.io/ApexDuel/?lang=en) to open track selection. To play offline, unzip the download and open `APEX-DUEL.html`. You can move that single file to another computer. It contains the code, fonts and textures. Both versions require WebGL 2 and hardware acceleration.
+[Launch the game](https://maizhibin.github.io/ApexDuel/?lang=en) and follow [Quick start](docs/en/briefing.webp) to learn the controls and see how the racing line changes at three speeds through the same bend.
+
+The guide opens on each visit. **Skip guide** dismisses it for this visit. Check **Don’t show on startup** to go straight to track selection in this browser. Open **? How to play → Quick start** to review it or uncheck the box to bring it back. Shared races, daily challenges and West Lake links take you straight to their destinations.
+
+To play offline, unzip the download and open `APEX-DUEL.html`. You can move that single file to another computer. It contains the code, fonts and textures. Both versions require WebGL 2 and hardware acceleration.
 
 1. **Choose a track.** Filter by Originals, F1 tracks, Nordschleife or City. Swipe the cards or press ← and → to browse. Pick Forward or Reverse and check the route, length and elevation. Use the mode bar for Solo, Split Screen or Time Trial. The first visit defaults to a three-lap duel at Yunfeng International.
 2. **Set up the race.** Open **Race setup** to change the lap count (1, 3 or 5), AI field and difficulty, weather or time of day. Confirm to save these settings. Solo and split-screen remember separate AI counts.

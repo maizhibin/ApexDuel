@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { expect, type Page, type Route, test } from '@playwright/test'
 import { circuits } from '../src/game/circuit.ts'
 import { garage } from '../src/game/vehicles.ts'
+import { openTracks } from './navigation.ts'
 
 const screen = (page: Page, name: 'tracks' | 'cars' | 'grid') =>
   expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 20000 })
@@ -31,7 +32,7 @@ test('slow scenery does not block track selection, the garage or a race start', 
   })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await expect.poll(() => held.length).toBe(2)
-  await screen(page, 'tracks')
+  await openTracks(page)
   // WebKit also holds document.fonts.ready while the main page is loading.
   // The picker should finish loading even with both scenery requests stalled.
   await page.waitForLoadState('load', { timeout: 8000 })
@@ -57,11 +58,11 @@ test('slow scenery does not block track selection, the garage or a race start', 
   expect(errors).toEqual([])
 })
 
-test('first visit opens two full pages, then starts the chosen split-screen race directly', async ({
+test('the guide leads to two full selection pages, then starts the chosen split-screen race directly', async ({
   page,
 }) => {
   await page.goto('/')
-  await screen(page, 'tracks')
+  await openTracks(page)
   await expect(page.locator('#selection')).toBeVisible()
   await expect(page.locator('main')).toBeHidden()
   await expect(page.locator('dialog, #start, #track, #setup').filter({ visible: true })).toHaveCount(0)
@@ -106,7 +107,7 @@ test('first visit opens two full pages, then starts the chosen split-screen race
   await selected(page, 'data-track="5"')
   await selected(page, 'data-reverse=true')
   await page.reload()
-  await screen(page, 'tracks')
+  await openTracks(page)
   await selected(page, 'data-track="5"')
   await selected(page, 'data-reverse=true')
   expect((await setup(page)).vehicles).toEqual(['amg', 'nova'])
@@ -114,7 +115,7 @@ test('first visit opens two full pages, then starts the chosen split-screen race
 
 test('setup and livery dialogs are optional and return to the same selection', async ({ page }) => {
   await page.goto('/')
-  await screen(page, 'tracks')
+  await openTracks(page)
   await page.click('#solo')
   await page.click('[data-filter=ring]')
   await expect(page.locator('[data-track]:visible')).toHaveCount(1)
@@ -156,7 +157,7 @@ test('setup and livery dialogs are optional and return to the same selection', a
 
 test('a daily pick previews the changed track and saves only on confirmation', async ({ page }) => {
   await page.goto('/?lang=en')
-  await screen(page, 'tracks')
+  await openTracks(page)
   await page.click('[data-filter=ring]')
   const name = await page.locator('.track-info h2').innerText()
   await page.click('#event-options')
@@ -177,7 +178,7 @@ test('keyboard, history and model rotation do not drive or start a race in the b
   page,
 }) => {
   await page.goto('/?lang=en')
-  await screen(page, 'tracks')
+  await openTracks(page)
   await page.keyboard.press('ArrowRight')
   await selected(page, 'data-track="1"')
   await page.keyboard.press('Enter')
@@ -217,7 +218,7 @@ test.describe('touch navigation', () => {
     test.skip(browserName !== 'chromium', 'CDP touch injection requires Chrome')
     const client = await page.context().newCDPSession(page)
     await page.goto('/')
-    await screen(page, 'tracks')
+    await openTracks(page)
     for (const step of ['tracks', 'cars']) {
       if (step === 'cars') await page.tap('#track-next')
       const rail = page.locator('#choice-rail')
@@ -238,7 +239,7 @@ test.describe('touch navigation', () => {
     page,
   }) => {
     await page.goto('/?lang=en')
-    await screen(page, 'tracks')
+    await openTracks(page)
     await page.tap('#trial')
     await page.tap('[data-filter=city]')
     await expect(page.locator('.track-info h2')).toContainText('West Lake')
@@ -266,7 +267,7 @@ test('the offline HTML includes the scene art and every car thumbnail', async ({
     if (/^https?:/.test(request.url())) requests.push(request.url())
   })
   await page.goto(file.href)
-  await screen(page, 'tracks')
+  await openTracks(page)
   await expect(page.locator('#trailer')).toBeHidden()
   await expect(page.locator('#stage-art')).toBeVisible()
   expect(

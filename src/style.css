@@ -12,6 +12,7 @@
   --red: #f32b3c;
   --blue: #1477ff;
   --muted: #acb5c7;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --space: clamp(18px, 2vw, 42px);
   --bar: clamp(58px, 7.5vh, 76px);
   --bottom: clamp(24px, 4.5vh, 70px);
@@ -63,7 +64,7 @@ button {
   transition:
     background 0.14s,
     color 0.14s,
-    scale 0.14s;
+    scale 140ms var(--ease-out);
   touch-action: none;
 }
 
@@ -664,18 +665,22 @@ dialog::backdrop {
   background: #0409179e;
   backdrop-filter: blur(6px);
 }
-dialog[open] {
-  animation: pop 0.2s ease-out;
+@media (prefers-reduced-motion: no-preference) {
+  :where(body:not([data-key-nav])) dialog[open]:not([data-mode="briefing"]) {
+    transition:
+      opacity 200ms var(--ease-out),
+      transform 200ms var(--ease-out);
+    @starting-style {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
 }
-@keyframes pop {
-  from {
-    opacity: 0;
-    scale: 0.96;
-  }
-  to {
-    opacity: 1;
-    scale: 1;
-  }
+.scene-out {
+  pointer-events: none;
+}
+[data-key-nav] .scene-out {
+  display: none;
 }
 .close {
   position: absolute;
@@ -1415,6 +1420,9 @@ tbody tr:last-child {
   button {
     transition: none;
   }
+  .scene-out {
+    display: none;
+  }
   .countdown-digit,
   dialog[open] {
     animation: none;
@@ -1449,6 +1457,8 @@ button:focus-visible {
   outline: 3px solid var(--yellow);
   outline-offset: 4px;
 }
-button:active:enabled {
-  scale: 0.97;
+@media (prefers-reduced-motion: no-preference) {
+  :where(body:not([data-key-nav])) button:active:enabled {
+    scale: 0.97;
+  }
 }

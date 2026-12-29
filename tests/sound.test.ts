@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { asphaltEdge, circuits } from '../src/game/circuit.ts'
-import { combustion, finishEffects, sampleRate } from '../src/game/engine-samples.ts'
+import { combustion, finishEffects, menuSample, sampleRate } from '../src/game/engine-samples.ts'
 import { makeRace } from '../src/game/race.ts'
 import { conditions } from '../src/game/setup.ts'
 import { engineMix, impact, kerbContact, rival, roadMix } from '../src/game/sound-mix.ts'
@@ -9,6 +9,21 @@ import { defaults, garage, vehicles } from '../src/game/vehicles.ts'
 
 const track = circuits[0]
 const dry = conditions('clear', 'day', 0)
+
+test('menu foley is short, reproducible and leaves headroom for the race mix', () => {
+  const durations = new Set<number>()
+  for (const name of ['tick', 'select', 'forward', 'back', 'confirm', 'start'] as const) {
+    const sample = menuSample(name)
+    assert.deepEqual(sample, menuSample(name))
+    assert.ok(sample.length <= sampleRate * 0.27)
+    assert.equal(sample[0], 0)
+    assert.equal(sample.at(-1), 0)
+    assert.ok(sample.every((x) => Math.abs(x) < 0.4))
+    assert.ok(sample.some((x) => Math.abs(x) > 0.06))
+    durations.add(sample.length)
+  }
+  assert.equal(durations.size, 6)
+})
 
 test('the finish pass and three shell reports have finite stereo headroom and silent edges', () => {
   const left = finishEffects(-1)

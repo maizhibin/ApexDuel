@@ -40,12 +40,14 @@ Pass the Expo Museum and Baoqing Villa along the [Beishan waterfront](docs/en/BE
 
 The guide opens on each visit. **Skip guide** dismisses it for this visit. Check **Don’t show on startup** to go straight to track selection in this browser. Open **? How to play → Quick start** to review it or uncheck the box to bring it back. Shared races, daily challenges and West Lake links take you straight to their destinations.
 
+The speaker in the top right of Quick start controls both menu sounds and race audio. The page opens silently and remembers your mute choice in this browser. To limit movement, turn on Reduce Motion in your system settings. Arrow keys switch tracks and cars immediately.
+
 To play offline, unzip the download and open `APEX-DUEL.html`. You can move that single file to another computer. It contains the code, fonts and textures. Both versions require WebGL 2 and hardware acceleration.
 
 1. **Choose a track.** Filter by Originals, F1 tracks, Nordschleife or City. Swipe the cards or press ← and → to browse. Pick Forward or Reverse and check the route, length and elevation. Use the mode bar for Solo, Split Screen or Time Trial. The first visit defaults to a three-lap duel at Yunfeng International.
 2. **Set up the race.** Open **Race setup** to change the lap count (1, 3 or 5), AI field and difficulty, weather or time of day. Confirm to save these settings. Solo and split-screen remember separate AI counts.
 3. **Choose your car.** Select **Choose car** to enter the 3D garage. Switch between P1 and P2 for split-screen. Drag to rotate the model. Try three schemes for the selected model in [Livery](docs/en/LIVERY.md), mix 12 paints and six patterns, or customize the [base color, accent and number](docs/en/livery.webp) (01–99). Select **Tune** for tires, assists, headlights, speed limits and steering lock. Confirm to apply edits to that driver. Closing an editor discards its draft.
-4. **Start the race.** Select **Start Race** on the car page or press Menu on the controller. Hold the throttle through the countdown to launch on green. Space or Menu pauses and resumes. Exit to the car page to try another car, or select **Back to tracks** to change the route.
+4. **Start the race.** Select **Start Race** on the car page or press Menu on the controller. While the track loads, [check the route and cars](docs/en/grid-intro.webp). Reversed routes are marked **Reverse**. Hold the throttle through the countdown to launch on green. Space or Menu pauses and resumes. Exit to the car page to try another car, or select **Back to tracks** to change the route.
 
 ![Choosing a car in the 3D garage](docs/en/choose-car.webp)
 

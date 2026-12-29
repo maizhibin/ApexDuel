@@ -128,6 +128,12 @@ async function run() {
   let accumulator = 0
   let previous = performance.now()
   let frame = 0
+  let intro: HTMLElement | undefined
+  function stopFrame() {
+    cancelAnimationFrame(frame)
+    intro?.remove()
+    intro = undefined
+  }
   let returnToPause = false
   const hud = makeHUD()
   // Keep each local driver's view independent of car selection and race restarts.
@@ -152,7 +158,6 @@ async function run() {
   guideState()
   const homeScreen = matchMedia('(display-mode: standalone), (display-mode: fullscreen)')
   const appleMobile = 'standalone' in navigator || /iPhone|iPad|iPod/.test(navigator.userAgent)
-  let soundEnabled = true
   function syncTools() {
     const full = !!document.fullscreenElement
     const installed = homeScreen.matches || ('standalone' in navigator && navigator.standalone === true)
@@ -177,10 +182,10 @@ async function run() {
         }
       }
     }
-    for (const button of document.querySelectorAll<HTMLElement>('#sound, #pause-sound')) {
-      setIcon(button, soundEnabled ? 'volume' : 'mute', soundEnabled ? tr('关闭声音') : tr('开启声音'))
+    for (const button of document.querySelectorAll<HTMLElement>('#sound, #pause-sound, #brief-sound')) {
+      setIcon(button, audio.enabled ? 'volume' : 'mute', audio.enabled ? tr('关闭声音') : tr('开启声音'))
       button.onclick = () => {
-        soundEnabled = audio.toggle()
+        audio.toggle()
         syncTools()
         audio.update(race, !!modal, views)
       }
@@ -206,7 +211,12 @@ async function run() {
     area = undefined
     drawRace()
   })
-  const navigate = padNavigation(dialog, el('start'))
+  const navigatePad = padNavigation(dialog, el('start'))
+  function navigate(command: Command) {
+    const before = document.activeElement
+    navigatePad(command)
+    if (command !== 'confirm' && document.activeElement !== before) audio.cue('tick')
+  }
   const main = el('race-view')
   const home = el<HTMLButtonElement>('selection-home')
   home.title = pick('返回选赛道', 'Back to tracks')
@@ -282,6 +292,7 @@ async function run() {
     if (race.phase !== 'grid' || modal || replay.active || screen === next) return
     release()
     if (!restore) {
+      audio.cue(next === 'tracks' ? 'back' : 'forward')
       try {
         const state = history.state
         if (state?.screen === screen && state.from === next) history.back()
@@ -323,7 +334,7 @@ async function run() {
       const result = measureSetup(model, race.rules.weather, draft)
       const { info, bars } = vehicleInfo(kit.profile(race.sky), result)
       el('vehicle-info').innerHTML = info
-      el('performance').innerHTML = bars
+      bars(el('performance'))
     }
     studio ??= makeStudio()
     studio.show(
@@ -383,8 +394,15 @@ async function run() {
     driver: Player = 0,
     tab: 'models' | 'tuning' | 'appearance' = 'models',
   ) {
-    cancelAnimationFrame(frame)
+    stopFrame()
     const prior = modal
+    // Automatic pauses, startup, shared links and results stay silent.
+    if (
+      (name === 'briefing' && prior === 'help') ||
+      (name === 'help' && prior !== 'briefing') ||
+      ['inputs', 'garage', 'setup', 'record', 'cup', 'atlas', 'fullscreen'].includes(name)
+    )
+      audio.cue('forward')
     // Help can detour through the guide without losing the paused race underneath.
     if (name !== 'briefing' && prior !== 'briefing') {
       returnToPause =
@@ -396,7 +414,8 @@ async function run() {
     if (name !== 'result' || !race.ending) audio.update(race, true, views)
     dialog.dataset.mode = name
     if (name === 'briefing') {
-      briefing = showBriefing(dialog, prior === 'help', inputs.active[0], closeMenu)
+      briefing = showBriefing(dialog, prior === 'help', inputs.active[0], () => closeMenu('done'))
+      syncTools()
       return
     }
     dialog.innerHTML =
@@ -439,7 +458,7 @@ async function run() {
       preview()
     }
     if (name === 'trailer') {
-      stopTrailer = playTrailer(!soundEnabled)
+      stopTrailer = playTrailer(!audio.enabled)
       el('film').focus({ preventScroll: true })
       return
     }
@@ -466,11 +485,12 @@ async function run() {
       ?.focus({ preventScroll: true })
     dialog.scrollTop = 0
   }
-  function closeMenu(reason: 'dismiss' | 'navigate' = 'dismiss') {
+  function closeMenu(reason: 'dismiss' | 'navigate' | 'done' = 'dismiss') {
+    if (reason !== 'navigate') audio.cue(reason === 'done' ? 'confirm' : 'back')
     if (modal === 'atlas' && dismissPhoto(dialog)) return
     const wasBriefing = briefing
     briefing = undefined
-    if (wasBriefing?.review && reason === 'dismiss') return openMenu('help')
+    if (wasBriefing?.review && reason !== 'navigate') return openMenu('help')
     if (returnToPause) {
       openMenu('pause')
       return
@@ -508,8 +528,9 @@ async function run() {
     laps = race.raceLaps,
     rules: Rules = race.rules,
   ) {
-    cancelAnimationFrame(frame)
-    if (phase === 'countdown') audio.unlock()
+    stopFrame()
+    if (phase === 'countdown') audio.cue('start')
+    const coldStart = phase === 'countdown' && screen === 'cars' && !view.hasCourse(circuit)
     const resetInputs = !!modal || phase === 'grid' || screen !== 'grid'
     if (resetInputs) release()
     modal = null
@@ -537,10 +558,24 @@ async function run() {
     pads.assign()
     if (resetInputs) pads.resumeCameras()
     accumulator = 0
-    render()
-    previous = performance.now()
-    if (phase === 'countdown') frame = requestAnimationFrame(loop)
-    else warmCameras()
+    function firstFrame() {
+      intro?.remove()
+      intro = undefined
+      render()
+      previous = performance.now()
+      if (phase === 'countdown') frame = requestAnimationFrame(loop)
+      else warmCameras()
+    }
+    if (!coldStart) return firstFrame()
+    // Let the browser paint once before compiling the circuit and cockpit.
+    // Pause or a new session cancels either frame. The countdown clock
+    // starts only after the actual grid has been drawn.
+    intro = pages.gridIntro(race)
+    hud(race, keys, cup)
+    home.hidden = true
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(firstFrame)
+    })
   }
   function runRound(reset = false) {
     regularGrid ??= { circuit: race.circuit, laps: race.raceLaps, rules: race.rules }
@@ -586,7 +621,10 @@ async function run() {
     if (modal === 'pause') closeMenu()
     else if (modal === 'result') advance()
     else if (!modal && race.phase === 'grid') prepare('countdown')
-    else if (!modal) openMenu('pause')
+    else if (!modal) {
+      audio.cue('tick')
+      openMenu('pause')
+    }
   }
   function remember(edit: GridEdit) {
     el('save-warning').hidden = writeSettings(edit)
@@ -623,6 +661,7 @@ async function run() {
     el('shared-info').innerHTML = sharePreview(shared)
     el('apply-race').onclick = () => {
       if (modal !== 'shared') return
+      audio.cue('confirm')
       const grid = sharedGrid(race, shared)
       configure(grid.rules, grid.circuit, grid.laps)
     }
@@ -779,6 +818,19 @@ async function run() {
   }
   el('map').onclick = openAtlas
   el('start').onclick = toggle
+  // Capture only discrete choices. The rail arrows and gamepads activate
+  // the same buttons, while driving, dragging and replay stay out of this path.
+  document.addEventListener(
+    'click',
+    (event) => {
+      const button = (event.target as Element).closest('button')
+      if (!button?.closest('#dialog, #selection, .modes')) return
+      if (button.id === 'brief-prev') audio.cue('back')
+      else if (button.id === 'brief-next' && !button.closest('[data-step="3"]')) audio.cue('forward')
+      else if (button.matches('[aria-pressed="false"]')) audio.cue('select')
+    },
+    true,
+  )
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault()
     closeMenu()
@@ -809,7 +861,7 @@ async function run() {
     if (cmd === 'cup-next' || cmd === 'cup-home') return advance()
     if (cmd === 'skip-finish' && modal === 'pause') return skip()
     if (cmd === 'atlas') return openAtlas()
-    if (cmd === 'close') closeMenu()
+    if (cmd === 'close') closeMenu(button?.classList.contains('action') ? 'done' : 'dismiss')
     if (cmd === 'start') prepare('countdown')
     if (cmd === 'end-trial' && modal === 'pause' && race.trial) {
       race.phase = 'finished'
@@ -817,7 +869,10 @@ async function run() {
       openMenu('result')
       return
     }
-    if (cmd === 'grid') prepare('grid')
+    if (cmd === 'grid') {
+      audio.cue('back')
+      prepare('grid')
+    }
     if (cmd === 'help') openMenu('help')
     if (cmd === 'briefing' && modal === 'help') openMenu('briefing')
     if (cmd === 'inputs') openMenu('inputs')
@@ -889,6 +944,11 @@ async function run() {
   })
   dialog.addEventListener('change', (event) => {
     const target = event.target
+    if (
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLInputElement && ['radio', 'checkbox', 'range'].includes(target.type))
+    )
+      audio.cue('tick')
     if (modal === 'cup' && target instanceof HTMLSelectElement) {
       cups.choose({ ...cups.choice, difficulty: target.value as Rules['difficulty'] })
       return redrawCup(target.id)
@@ -920,6 +980,7 @@ async function run() {
   })
   dialog.addEventListener('submit', (event) => {
     event.preventDefault()
+    audio.cue('confirm')
     const data = new FormData(event.target as HTMLFormElement)
     const rules: Rules = {
       ...race.rules,
@@ -1008,7 +1069,7 @@ async function run() {
     if (event.code === 'Escape' && !modal && !event.repeat) {
       event.preventDefault()
       if (race.phase === 'grid') changePage('tracks')
-      else openMenu('pause')
+      else toggle()
     }
     if (event.code !== 'Space') return
     // Space belongs to the game after a dialog restores focus to its opener.
@@ -1032,7 +1093,7 @@ async function run() {
   }
   new ResizeObserver(() => {
     view.resize()
-    if (screen === 'grid') reframe()
+    if (screen === 'grid' && !intro) reframe()
   }).observe(canvas)
   const resizeBoard = new ResizeObserver(() => {
     if (show && document.body.dataset.finish && !replay.active) reframe()

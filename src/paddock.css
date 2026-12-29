@@ -482,6 +482,7 @@ dialog[data-mode="garage"] {
 }
 #performance i {
   position: relative;
+  overflow: hidden;
   background: #353d4e;
   flex: 1;
   height: 6px;
@@ -491,6 +492,23 @@ dialog[data-mode="garage"] {
   background: var(--yellow);
   display: block;
   height: 100%;
+}
+:is(#performance, .vehicle-bars) b {
+  transform: translateX(var(--offset));
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(body:not([data-key-nav])) :is(#performance, .vehicle-bars) b {
+    transition: transform 200ms var(--ease-out);
+    @starting-style {
+      transform: translateX(-100%);
+    }
+  }
+  :where(body:not([data-key-nav])) #garage-options :is(#models, #appearance, #tuning, #presets) {
+    transition: opacity 150ms var(--ease-out);
+    @starting-style {
+      opacity: 0.45;
+    }
+  }
 }
 
 @media (max-width: 1200px) {

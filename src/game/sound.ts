@@ -1,6 +1,13 @@
 import type { CameraMode } from './camera.ts'
 import { clamp } from './circuit.ts'
-import { combustion, effects, finishEffects, sampleRate } from './engine-samples.ts'
+import {
+  combustion,
+  effects,
+  finishEffects,
+  type MenuCue,
+  menuSample,
+  sampleRate,
+} from './engine-samples.ts'
 import type { Broadcast } from './finish-line.ts'
 import type { Car, Race } from './race.ts'
 import { enclosed, engineMix, impact, rival, roadMix } from './sound-mix.ts'
@@ -352,11 +359,37 @@ export function makeSound() {
   let context: AudioContext | undefined
   let update: ReturnType<typeof raceMixer> | undefined
   let enabled = true
+  try {
+    enabled = localStorage.getItem('apex.sound') !== 'off'
+  } catch {
+    // A standalone copy may have no storage.
+  }
   let sleep: number | undefined
-  function unlock() {
-    if (!enabled || !window.AudioContext) return
+  let racing = false
+  let parked = false
+  const samples = new Map<MenuCue, AudioBuffer>()
+  let menu: { sound: AudioBufferSourceNode; level: GainNode } | undefined
+  let last: { name: MenuCue; time: number } | undefined
+
+  function keepAwake() {
+    if (sleep === undefined) return
     window.clearTimeout(sleep)
     sleep = undefined
+  }
+  function rest(delay = 86) {
+    if (racing || menu || sleep !== undefined) return
+    // Leave time for the output envelope to fade before idling the thread.
+    sleep = window.setTimeout(() => {
+      sleep = undefined
+      if (context?.state === 'running') {
+        parked = true
+        void context.suspend().catch(() => {})
+      }
+    }, delay)
+  }
+  function openContext() {
+    if (!enabled || !window.AudioContext) return
+    keepAwake()
     if (!context || context.state === 'closed') {
       try {
         context = new AudioContext()
@@ -364,14 +397,102 @@ export function makeSound() {
         // The device may have temporarily exhausted its audio sessions.
         return
       }
-      update = raceMixer(context)
+      parked = false
+      menu = undefined
+      update = undefined
+      racing = false
     }
-    if (context.state !== 'running') void context.resume().catch(() => {})
+    return context
+  }
+  function fade() {
+    if (!menu) return
+    const { currentTime, state } = menu.sound.context
+    if (state === 'running') {
+      menu.level.gain.setTargetAtTime(0, currentTime, 0.003)
+      menu.sound.stop(currentTime + 0.016)
+    } else {
+      menu.level.disconnect()
+      menu.sound.stop()
+    }
+    menu = undefined
+  }
+  // One short voice, outside the paused race bus. Repeated key presses
+  // replace a fading hit rather than stacking or queuing a burst.
+  function cue(name: MenuCue) {
+    if (!enabled || document.hidden) return
+    if (
+      (name === 'select' || name === 'tick') &&
+      last?.name === name &&
+      performance.now() - last.time < 65
+    )
+      return
+    const ctx = openContext()
+    if (!ctx) return
+    const request = { name, time: performance.now() }
+    last = request
+    const play = () => {
+      keepAwake()
+      let sample = samples.get(name)
+      if (!sample) {
+        const data = menuSample(name)
+        sample = ctx.createBuffer(1, data.length, sampleRate)
+        sample.getChannelData(0).set(data)
+        samples.set(name, sample)
+      }
+      fade()
+      const sound = ctx.createBufferSource()
+      const level = ctx.createGain()
+      sound.buffer = sample
+      sound.connect(level).connect(ctx.destination)
+      menu = { sound, level }
+      sound.onended = () => {
+        level.disconnect()
+        if (menu?.sound === sound) {
+          menu = undefined
+          // Keep the device warm between closely spaced menu gestures.
+          rest(650)
+        }
+      }
+      sound.start()
+    }
+    if (ctx.state === 'running') return play()
+    // Our own idle suspension is safe to schedule against immediately.
+    // Waiting on the JS thread here can miss the entire launch as WebGL
+    // prepares the grid. Never queue old taps behind a browser audio lock.
+    const waking = parked && ctx.state === 'suspended'
+    parked = false
+    if (waking) {
+      void ctx.resume().catch(() => {
+        if (last === request) {
+          fade()
+          rest()
+        }
+      })
+      play()
+    } else {
+      void ctx
+        .resume()
+        .then(() => {
+          if (ctx !== context || last !== request || !enabled) return
+          if (ctx.state !== 'running' || document.hidden || performance.now() - request.time > 200)
+            return rest()
+          play()
+        })
+        .catch(() => rest())
+    }
   }
   return {
-    unlock,
+    cue,
+    get enabled() {
+      return enabled
+    },
+    unlock() {
+      parked = false
+      const ctx = openContext()
+      if (ctx && ctx.state !== 'running') void ctx.resume().catch(() => {})
+    },
     update(race: Race, paused: boolean, views: readonly CameraMode[], feed?: Broadcast) {
-      if (!update || !context || context.state === 'closed') return
+      if (!context || context.state === 'closed') return
       // Avoid queuing countdown beeps and transients at a frozen clock
       // during a system interruption. Pause must still close the gates.
       const muted = paused || !enabled
@@ -381,23 +502,27 @@ export function makeSound() {
         (race.phase === 'countdown' || race.phase === 'racing')
       )
         return
-      const playing = update(race, muted, views, context.currentTime, feed)
-      if (playing && sleep !== undefined) {
-        window.clearTimeout(sleep)
-        sleep = undefined
-      }
-      if (!playing && sleep === undefined) {
-        // Give the output envelope time to fade before idling the audio
-        // thread. Resume only from unlock() in the next user gesture.
-        sleep = window.setTimeout(() => {
-          void context?.suspend().catch(() => {})
-        }, 86)
-      }
+      // Do not build the full race graph on the first menu gesture.
+      if (!update && (muted || race.phase === 'grid')) return rest()
+      update ??= raceMixer(context)
+      racing = update(race, muted, views, context.currentTime, feed)
+      if (racing) keepAwake()
+      else rest()
     },
     toggle() {
       enabled = !enabled
-      if (enabled) unlock()
-      return enabled
+      try {
+        if (enabled) localStorage.removeItem('apex.sound')
+        else localStorage.setItem('apex.sound', 'off')
+      } catch {
+        // The switch still works in this session.
+      }
+      if (enabled) cue('confirm')
+      else {
+        last = undefined
+        fade()
+        rest()
+      }
     },
   }
 }

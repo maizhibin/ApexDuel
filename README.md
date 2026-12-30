@@ -18,7 +18,7 @@ The game uses your browser language on the first visit. Select **EN** or **ä¸­æ–
 
 Select **Trailer** in the game for the 60-second cut with English subtitles. Follow the [20.832 km Nordschleife](docs/en/NORDSCHLEIFE.md) from Flugplatz to the banked Karussell and the final sprint. Select **Race the Ring** on the [end card](docs/en/trailer-player.jpg) or scan the code to preview one lap against three adaptive AI drivers.
 
-Phones start in portrait, computers in landscape and tablets follow the screen orientation. Playback starts in HD (720p60). If it stalls, the player switches to a smaller SD cut (540p30, about 10 MB). You can also choose the quality at the top of the player. Switching quality or orientation keeps your place. The video loads on demand and is omitted from the offline ZIP.
+Phones start in portrait, computers in landscape and tablets follow the screen orientation. Playback starts in HD (720p60). If it stalls, the player switches to a smaller SD cut (540p30, about 7.6 MB). Both can start playing while the video downloads. You can also choose the quality at the top of the player. Switching quality or orientation keeps your place. The video loads on demand and is omitted from the offline ZIP.
 
 The screenshots in this guide use the English interface. The original video clips below use the Chinese interface.
 

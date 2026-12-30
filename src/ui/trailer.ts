@@ -41,8 +41,8 @@ export function trailerPanel() {
   </section>`
 }
 
-// Start HD directly in the play gesture. On slow connections a single, smaller
-// download avoids repeated range requests, even when changing the playhead.
+// Start both qualities in the native player so it can decode the first frames
+// before the rest of the movie arrives.
 export function playTrailer(muted: boolean) {
   const film = el<HTMLVideoElement>('film')
   const format = el<HTMLButtonElement>('film-format')
@@ -79,20 +79,21 @@ export function playTrailer(muted: boolean) {
     if (automatic && quality.value === 'hd') {
       quality.value = 'lite'
       play()
+    } else if (quality.value === 'lite' && film.hasAttribute('src') && !localSource) {
+      // A proxy can fail range requests yet serve a single ordinary GET.
+      play(true)
     } else message.hidden = false
   }
   function waiting() {
-    if (quality.value !== 'hd' || film.paused || timer !== undefined) return
+    if (film.paused || timer !== undefined || localSource || download) return
     if (film.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return ready()
     buffer.hidden = false
-    if (!automatic) return
-    timer = window.setTimeout(
-      () => {
-        if (film.paused || film.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) ready()
-        else recover()
-      },
-      film.readyState ? 3500 : 6000,
-    )
+    if (quality.value !== 'hd' || !automatic) return
+    const delay = film.readyState ? 3500 : 6000
+    timer = window.setTimeout(() => {
+      if (film.paused || film.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) ready()
+      else recover()
+    }, delay)
   }
   function release() {
     ready()
@@ -112,7 +113,7 @@ export function playTrailer(muted: boolean) {
       if (film.paused && film.getAttribute('src') === url) ready()
     })
   }
-  function play() {
+  function play(wholeFile = false) {
     if (film.readyState && subtitles) mode = subtitles.mode
     if (film.ended) position = 0
     else if (film.readyState) position = film.currentTime
@@ -126,11 +127,13 @@ export function playTrailer(muted: boolean) {
     film.poster = `./trailer/${version}.jpg?v=nordschleife`
     cinema.style.setProperty('--film-poster', `url("${film.poster}")`)
     if (quality.value === 'hd') return start(`./trailer/${version}.mp4?v=nordschleife`)
+    const lite = `./trailer/${version}-lite.mp4?v=stream`
+    if (!wholeFile) return start(lite)
 
     buffer.hidden = false
     const request = new XMLHttpRequest()
     download = request
-    request.open('GET', `./trailer/${version}-lite.mp4`)
+    request.open('GET', lite)
     request.responseType = 'blob'
     request.timeout = 120000
     request.onprogress = (event) => {
@@ -166,7 +169,7 @@ export function playTrailer(muted: boolean) {
     portrait = !portrait
     play()
   }
-  el<HTMLButtonElement>('film-retry').onclick = play
+  el<HTMLButtonElement>('film-retry').onclick = () => play()
   play()
   return () => {
     film.onerror = null

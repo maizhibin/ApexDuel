@@ -5,10 +5,11 @@ import type { Tyre } from '../game/setup.ts'
 import { teams } from '../game/vehicles.ts'
 import { finishBody } from './finish.ts'
 import { paintTexture, type XYZ } from './graphics.ts'
-import { patch } from './gt-body.ts'
+import { lightStrip, patch } from './gt-body.ts'
 import { wingGraphic } from './livery.ts'
 import {
   attach,
+  blade,
   body,
   bodyPoint,
   box,
@@ -17,7 +18,9 @@ import {
   type Material,
   type Paints,
   paints,
+  rainLamp,
   rod,
+  tailpipe,
   wheel,
 } from './parts.ts'
 
@@ -149,8 +152,11 @@ function plates(parent: THREE.Group, m: Paints, s: number) {
   ])
 }
 
-function aero(g: THREE.Group, m: Paints, id: number) {
-  // Floor, rear diffuser, rain-light housing and twin pylons.
+export function formulaDiffuser(
+  g: THREE.Group,
+  m: Pick<Paints, 'carbon' | 'metal' | 'black'>,
+  lit: Material,
+) {
   box(g, m.carbon, [0, 0.091, 0.264], [1.86, 0.102, 2.25], 0.042)
   body(
     g,
@@ -164,17 +170,50 @@ function aero(g: THREE.Group, m: Paints, id: number) {
     0.38,
   )
   box(g, m.carbon, [0, 0.104, 1.987], [1.086, 0.054, 0.64]).rotation.x = -0.21
-  for (let j = -5; j <= 5; j++) {
-    box(g, m.carbon, [j * 0.104, 0.16, 2.081], [0.018, 0.19, 0.488]).rotation.x = -0.18
-  }
-  box(g, m.black, [0, 0.245, 2.237], [0.216, 0.296, 0.137], 0.027)
-  box(g, m.carbon, [0, 0.409, 2.195], [1.314, 0.046, 0.246], 0.018).rotation.x = -0.19
-  rod(g, m.metal, [0, 0.516, 1.654], [0, 0.573, 2.258], 0.095, 0.105)
-  rod(g, m.black, [0, 0.57, 2.208], [0, 0.578, 2.265], 0.085)
+  // Keep a true opening between the two inner fences. A continuous row
+  // would cut into the rain light when seen from below the beam wing.
   for (const s of [-1, 1]) {
-    box(g, m.carbon, [s * 0.175, 0.562, 2.121], [0.038, 0.564, 0.164], 0.014).rotation.x = 0.23
-    rod(g, m.metal, [s * 0.13, 0.473, 2.02], [s * 0.13, 0.502, 2.207], 0.028)
+    for (const x of [0.129, 0.252, 0.378, 0.524]) {
+      blade(g, m.carbon, s * x, 0.01, [
+        [1.834, 0.064],
+        [1.838, 0.178],
+        [2.215, 0.287],
+        [2.31, 0.277],
+        [2.337, 0.217],
+        [2.309, 0.111],
+        [2.158, 0.073],
+      ])
+    }
+  }
+  rainLamp(g, m, lit, [0, 0.248, 2.339], true)
+  box(g, m.carbon, [0, 0.409, 2.195], [1.314, 0.046, 0.246], 0.018).rotation.x = -0.19
+  tailpipe(g, m, [0, 0.516, 1.654], [0, 0.573, 2.265], 0.105, 0.095)
+  for (const s of [-1, 1]) tailpipe(g, m, [s * 0.13, 0.473, 2.02], [s * 0.13, 0.502, 2.207], 0.028)
+}
+
+function aero(g: THREE.Group, m: Paints, id: number, lit: Material) {
+  formulaDiffuser(g, m, lit)
+  for (const s of [-1, 1]) {
+    blade(g, m.carbon, s * 0.175, 0.032, [
+      [1.991, 0.245],
+      [2.112, 0.368],
+      [2.118, 0.669],
+      [2.034, 0.793],
+      [2.224, 0.803],
+      [2.21, 0.686],
+      [2.174, 0.298],
+    ])
     plates(g, m, s)
+    box(g, m.black, [s * 0.729, 0.752, 2.458], [0.043, 0.263, 0.021])
+    for (let i = 0; i < 6; i++) {
+      lightStrip(
+        g,
+        lit,
+        1,
+        (u, v) => [s * 0.729 + (u - 0.5) * 0.032, 0.65 + i * 0.041 + (v - 0.5) * 0.032, 2.472],
+        true,
+      )
+    }
   }
   const mainWing = box(g, m.carbon, [0, 0.799, 2.18], [1.472, 0.073, 0.549], 0.026)
   mainWing.rotation.x = -0.21
@@ -310,20 +349,11 @@ export function makeFormula(id: number, tyre: Tyre, livery: Livery) {
   const decal = cockpit(frame, m, id)
   sidepod(frame, m, -1, decal)
   sidepod(frame, m, 1, decal)
-  aero(frame, m, id)
+  const light = new THREE.MeshBasicMaterial({ color: '#ee0a19', vertexColors: true })
+  aero(frame, m, id, light)
   combine(frame)
   finishBody(frame, 'formula')
   const wheels = [-1, 1].flatMap((s) => [wheel(s, true, m), wheel(s, false, m)])
-  const light = new THREE.MeshBasicMaterial({ color: '#ee0a19' })
-  const lamps = new THREE.Group()
-  for (let i = 0; i < 5; i++) {
-    for (let j = 0; j < 4; j++)
-      box(lamps, light, [(j - 1.5) * 0.04, 0.176 + i * 0.044, 2.309], [0.032, 0.035, 0.012])
-  }
-  for (const s of [-1, 1]) {
-    box(lamps, light, [s * 0.728, 0.752, 2.459], [0.035, 0.243, 0.017])
-  }
-  combine(lamps)
   const glowMap = paintTexture(96, 96, (ctx) => {
     const g = ctx.createRadialGradient(48, 48, 1, 48, 48, 47)
     g.addColorStop(0, '#ff431d')
@@ -342,11 +372,12 @@ export function makeFormula(id: number, tyre: Tyre, livery: Livery) {
   )
   glow.position.set(0, 0.27, 2.389)
   glow.scale.set(0.72, 0.69, 1)
-  lamps.add(glow)
-  frame.add(lamps)
-  group.add(frame, ...wheels, carShadow())
+  frame.add(glow)
+  const { shadow, fit } = carShadow()
+  group.add(frame, ...wheels, shadow)
   return {
     group,
+    fitShadow: fit,
     frame,
     wheels,
     discs: m.discs,

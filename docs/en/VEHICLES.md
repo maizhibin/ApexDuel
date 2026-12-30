@@ -98,6 +98,8 @@ The next test uses the same BMW M4 and the same straight-line method with full b
 
 ## Cornering and passing
 
+- At low speeds on Skywing’s banking, gravity pulls you toward the inside. At speed it helps you turn. When the car slides across the track, the load from the banking depends on the speed along the course.
+- Each wheel follows the surface independently on the original circuits. Watch a curb strike in slow motion to see the front and rear wheels lift in sequence while the suspension absorbs part of the step.
 - Acceleration, braking and steering all draw on the same tire grip. Brake in a straight line before the corner and ease off as you turn in. Holding full brake while steering makes it harder to point the nose toward the apex.
 - Cornering shifts load onto the outside tires. Their extra grip cannot fully offset the loss on the inside. As lateral acceleration rises, less grip remains for braking or accelerating. Lifting off gives you engine braking. Squeeze LT gently to add braking force smoothly.
 - Controller steering adjusts to speed. Small stick movements give finer control at high speed. Releasing the stick centers the front wheels. Steer to align the car with the road and countersteer when needed. The garage steering angle still sets the low-speed limit. Sensitivity in [Controls](gamepad.webp) changes how the stick responds.

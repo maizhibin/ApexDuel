@@ -1,5 +1,9 @@
 import type { RoadSample, Sample } from './circuit.ts'
 
+// Metres out from the edge of the asphalt. The wheel contact calculation
+// and both faces of the striped kerb follow the same cross-section.
+export const kerbProfile = { lip: 0.009, crest: 0.82, height: 0.072, end: 0.93 } as const
+
 // On the Nordschleife straights meet the verge directly. No striped
 // kerb, vibration or painted runoff on the concrete side of a Karussell.
 export function hasKerb(p: Sample, lateral: number) {

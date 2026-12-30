@@ -12,6 +12,10 @@ Start at **Skywing Speedway** to practice launches and passing. Once you know wh
 
 ![Skywing Turn 1, with the outer barrier high on the left and the cars leaning into the right-hander](../skywing-banking.webp)
 
+Skywing’s grandstands mark turns T1 through T4 in the order you drive them. At Yunfeng, the twin domes of the observatory mark the approach to the crest. At Silver Fir, look for the cable car line above the bend in the forest.
+
+All seven original circuits have braking boards on the track side of the fence. The white boards count down to a yellow 50 m board. Distances continue across the start/finish line, so you can pick an earlier braking point in rain or snow.
+
 | Circuit | Lap length | Elevation range | Forward | Reverse |
 | --- | ---: | ---: | --- | --- |
 | Yunfeng International | 2.132 km | 30 m | Climb from Turn 1 and crest in the third right-hander. Prepare early for the downhill left. | Pass through the dip, climb to the highest point, then follow the long descent to the grid. |

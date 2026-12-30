@@ -7,6 +7,7 @@ import { maxTurnRate } from '../src/game/dynamics.ts'
 import { type Car, idleControls, makeRace, type Race, stepRace, timeStep } from '../src/game/race.ts'
 import type { Weather } from '../src/game/setup.ts'
 import { defaults, garage, isGT, type Model, type Rules } from '../src/game/vehicles.ts'
+import { stepFullField } from './field-run.ts'
 
 const neutral = [idleControls(), idleControls()] as const
 
@@ -262,7 +263,7 @@ test('a player hundreds of metres ahead or behind cannot change the controls or 
 // very light side touches. drive() writes distance once per step. Each
 // additional write before finish is one half of a corrected pair. City
 // traffic advances after those pairs and only corrects the racer's distance.
-function observeContacts(race: Race, controls: () => typeof neutral = () => neutral) {
+function observeContacts(race: Race, step = () => stepRace(race, neutral)) {
   const n = race.cars.length
   const writes = new Uint8Array(n)
   const last = new Float64Array((n + race.traffic.length) * n).fill(-1)
@@ -303,7 +304,7 @@ function observeContacts(race: Race, controls: () => typeof neutral = () => neut
   return () => {
     writes.fill(0)
     traffic = -1
-    stepRace(race, controls())
+    step()
     assert.equal(first, -1)
     return contacts
   }
@@ -347,7 +348,9 @@ function closeOnCruiser(
   Object.assign(player, { distance: start + gap, offset: side * 2.5, speed: 20, cruising: true })
   Object.assign(rival, { distance: start, offset: side * 2.8, speed: 43 })
   r.brains[1] = makeAI(r.circuit, rival, 'hard', 0)
-  const advance = observeContacts(r, () => [laneSteering(r, player, side * 2.5), idleControls()])
+  const advance = observeContacts(r, () =>
+    stepRace(r, [laneSteering(r, player, side * 2.5), idleControls()]),
+  )
   const scenario = JSON.stringify({ start, weather, gap, reverse, side, model: rival.model })
   let braked = false,
     peakDirt = 0,
@@ -444,9 +447,15 @@ if (process.env.APEX_AI_REPORT === '1')
             vehicles: mode === 'solo' ? ['mustang', 'huracan'] : ['m4', 'formula'],
           })
           const ai = r.cars.slice(r.humans)
-          const advance = observeContacts(r)
+          // A mixed field on the Ring can be split by more than the
+          // finish grace period. Keep timing each car for this report.
+          const advance = observeContacts(r, () => stepFullField(r))
           let contacts = 0
-          while (r.elapsed < Math.max(150, track.length / 16) && ai.some((c) => c.finish === null)) {
+          while (
+            r.phase === 'racing' &&
+            r.elapsed < Math.max(150, track.length / 16) &&
+            ai.some((c) => c.finish === null)
+          ) {
             contacts = advance()
             for (const c of ai) if (c.finish === null && c.dirt > 0) offTrack += timeStep
           }

@@ -207,7 +207,10 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number, a
   const a = wheelbase * (1 - s.frontWeight)
   const b = wheelbase * s.frontWeight
   const height = specFormula ? 0.245 : prototype ? 0.292 : 0.385
-  const load = wheelLoad(forces, squared)
+  // Only motion along the course traces its crests, dips and banked arcs.
+  // A car crossing the track still has drag and downforce at its full speed.
+  const along = v * cos - car.slip * sin
+  const load = wheelLoad(forces, along * along)
   const vertical = 9.81 * load + s.aero * squared * 0.73
   const transfer = clamp((car.accel * height) / (wheelbase * vertical), -0.18, 0.16)
   // Outside tyres gain less grip than the unloaded inside tyres lose. Use
@@ -239,9 +242,11 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number, a
     airDrag * (1 - car.draft * 0.29) +
     dirt * (0.5 + 0.055 * speed + 0.0058 * squared) +
     gravel * Math.min(3.5, speed * 0.14)
-  // The circuit grade is rise per horizontal metre. Project gravity along
-  // the car, outside the tyre friction budget. Maintain the low-speed hold.
-  const slope = slopeAcceleration(section.grade) * cos * clamp(speed / 1.5, 0, 1)
+  // Rotate gravity from road to body axes. At a quarter turn the bank
+  // runs along the car, and the grade across it. Keep the low-speed hold.
+  const climb = slopeAcceleration(section.grade)
+  const bank = forces?.side ?? 0
+  const slope = (climb * cos - bank * sin) * clamp(speed / 1.5, 0, 1)
   let fxFront = 0,
     fxRear = 0
   car.abs = 0
@@ -307,7 +312,7 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number, a
   }
   const scale = 1 / (1 - car.offset * section.bend)
   stepBrakeHeat(car, braking ? fxFront : 0, braking ? fxRear : 0, dt)
-  const roadTurn = (v * cos - car.slip * sin) * section.bend * scale
+  const roadTurn = along * section.bend * scale
   // A keyboard input asks for a turn rate. A damped steering rack translates
   // the demand to a wheel angle; lateral motion still comes from the tyres.
   const steering =
@@ -366,8 +371,15 @@ export function drive(circuit: Circuit, car: Car, input: Controls, dt: number, a
   const fyRear =
     tyre(slipRear, rearLimit, fxRear / traction, normal * (1 - frontLoad) * (12.5 - 4.2 * drift)) *
     (1 - Math.max(0.97 * car.rearLock, 0.73 * car.wheelspin))
-  const lateral = fyFront + fyRear + (forces?.side ?? 0) * cos * clamp(speed / 3, 0, 1)
-  const angular = (a * fyFront - b * fyRear) / yawInertia(car)
+  const lateral = fyFront + fyRear + (bank * cos + climb * sin) * clamp(speed / 3, 0, 1)
+  // When both axles roll straight, distribute their response to gravity
+  // through the mass centre. The slight difference in tyre stiffness must
+  // not steer the car downhill. Keep the full moment for a slide or lock.
+  const balanced =
+    slipFront === slipRear &&
+    Math.abs(fyFront + fyRear) <= Math.hypot(bank, climb) &&
+    !(dirt || car.frontLock || car.rearLock || car.wheelspin)
+  const angular = balanced ? 0 : (a * fyFront - b * fyRear) / yawInertia(car)
   const yawDamping = clamp((Math.abs(car.slip) - 1.8) * 1.3, 0, 6) + 0.32
   car.yawRate += (angular - car.yawRate * yawDamping) * dt
   car.yawRate = clamp(car.yawRate, -1.6, 1.6)

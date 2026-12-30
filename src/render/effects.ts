@@ -4,7 +4,9 @@ import { driverPose } from '../game/city-drive.ts'
 import { wheelAngle } from '../game/dynamics.ts'
 import type { Race } from '../game/race.ts'
 import { paintTexture, seeded } from './graphics.ts'
-import { halfTrack, tyreWidth } from './wheels.ts'
+import { tyreRadius, tyreWidth } from './wheels.ts'
+
+type WheelRig = { group: THREE.Object3D; wheels: readonly THREE.Object3D[] }
 
 function tyreMarks(scene: THREE.Group) {
   // Both cameras share one bounded, indexed batch. A pair of vertices at
@@ -201,10 +203,12 @@ export function carEffects(scene: THREE.Scene, map: THREE.Texture = mistTexture(
   const spray = new THREE.Color('#b5cbdf')
   const soil = new THREE.Color('#deba82')
   const mud = new THREE.Color('#967d67')
+  const patch = new THREE.Vector3()
+  const across = new THREE.Vector3()
   let current: Race | undefined
   let previous = 0
   let lastPuff = 0
-  return (race: Race, canAnimate: boolean, replay = false) => {
+  return (race: Race, models: readonly WheelRig[], canAnimate: boolean, replay = false) => {
     // Seeking must neither carry future skid marks into the past nor
     // reset the live particle buffers when the paused race returns.
     layer.visible = !replay
@@ -231,8 +235,7 @@ export function carEffects(scene: THREE.Scene, map: THREE.Texture = mistTexture(
       const heading = Math.atan2(p.tx, -p.tz) + car.yaw
       const co = Math.cos(heading),
         si = Math.sin(heading)
-      const sin = Math.sin(car.yaw),
-        cos = Math.cos(car.yaw)
+      const { wheels, group } = models[car.id]
       const speed = Math.abs(car.speed)
       const roll = clamp((speed - 5) / 15, 0, 1)
       const spraySpeed = clamp((speed - 8) / 36, 0, 1)
@@ -240,8 +243,7 @@ export function carEffects(scene: THREE.Scene, map: THREE.Texture = mistTexture(
       for (let axle = 0; axle < 2; axle++) {
         const front = axle === 0
         const width = tyreWidth(body, front)
-        const track = halfTrack(body, front)
-        const forward = front ? car.spec.front : -car.spec.rear
+        const radius = tyreRadius(body, front)
         const locked = front ? car.frontLock : car.rearLock
         const scrub = front ? car.frontScrub : car.rearScrub
         // Neither brake lights nor ABS intervention alone imply sliding.
@@ -255,13 +257,16 @@ export function carEffects(scene: THREE.Scene, map: THREE.Texture = mistTexture(
         for (let i = 0; i < 2; i++) {
           const id = car.id * 4 + axle * 2 + i
           const side = i * 2 - 1
-          const lateral = track * side
-          const offset = car.offset + lateral * cos + forward * sin
+          // Use the posed hub, including yaw, bank and suspension travel.
+          // Flat offsets can miss the centre of a sliding tyre by 9 cm.
+          const hub = wheels[2 * i + axle].position
+          patch.set(hub.x, hub.y - radius, hub.z).applyQuaternion(group.quaternion)
+          const offset = car.offset + patch.z * p.tx - patch.x * p.tz
           const edge = car.street ? asphaltEdge + car.street.edge : Math.abs(offset)
           const paint = edge + width * 0.5 < car.roadEdge && mark > 0.012
           if (!paint) tracks.stop(id)
           if (!paint && !puff) continue
-          const along = (forward * cos - lateral * sin) / (1 - p.bend * offset)
+          const along = (patch.x * p.tx + patch.z * p.tz) / (1 - p.bend * offset)
           const progress = wrap(car.distance + along, circuit.length)
           const verge =
             grassy &&
@@ -278,17 +283,22 @@ export function carEffects(scene: THREE.Scene, map: THREE.Texture = mistTexture(
               ? 0.36 * spraySpeed + 0.16 * slip
               : Math.max(wet * 0.56 * spraySpeed, 0.68 * slip ** 1.55 * (1 - wet) ** 3)
           if (!paint && plume < 0.036) continue
-          const x = p.x + co * lateral + si * forward
-          const z = p.z + si * lateral - co * forward
-          const road = circuit.surveyed || circuit.banking ? circuit.at(progress, offset) : undefined
-          const y = car.street
-            ? p.height + p.grade * along
-            : (road?.height ?? circuit.heightAt(progress))
+          const x = p.x + patch.x
+          const z = p.z + patch.z
+          // Surveyed joints may cut across the axle. Follow the apron under
+          // that tyre instead of extending the axle chord across it.
+          const road = circuit.surveyed ? circuit.at(progress, offset) : undefined
+          const y = road?.height ?? group.position.y + patch.y
           if (paint) {
-            const angle = heading + (front ? wheelAngle(car.rack, car.spec, lateral) : 0)
-            const dx = Math.cos(angle) * width * 0.46
-            const dz = Math.sin(angle) * width * 0.46
-            const dy = (dx * p.tx + dz * p.tz) * p.grade + (dz * p.tx - dx * p.tz) * (road?.bank ?? 0)
+            const angle = front ? wheelAngle(car.rack, car.spec, hub.x) : 0
+            across
+              .set(Math.cos(angle), 0, Math.sin(angle))
+              .applyQuaternion(group.quaternion)
+              .multiplyScalar(width * 0.46)
+            const { x: dx, z: dz } = across
+            const dy = road
+              ? (dx * p.tx + dz * p.tz) * p.grade + (dz * p.tx - dx * p.tz) * (road.bank ?? 0)
+              : across.y
             tracks.mark(id, x, y + 0.023, z, dx, dy, dz, mark)
           }
           if (puff && plume >= 0.036) {

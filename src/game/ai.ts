@@ -164,8 +164,7 @@ export function makeAI(
     emergency = pass.urgent && (emergency || !avoiding)
     avoiding = pass.hazard
     const rate = pass.urgent ? 55 : pass.hazard ? 9 : 4.9
-    const bound = car.roadEdge - 1.25
-    const intent = time < 1.6 ? lane : clamp(pass.line, -bound, bound)
+    const intent = time < 1.6 ? lane : pass.line
     aim = smooth(aim ?? car.offset, intent, rate, dt)
 
     // Feed in the road curvature and steer towards the requested lateral

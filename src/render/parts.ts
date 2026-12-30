@@ -5,6 +5,7 @@ import { mix } from '../game/circuit.ts'
 import { liveryFor } from '../game/livery.ts'
 import { compounds, type Tyre } from '../game/setup.ts'
 import type { Model, Vehicle } from '../game/vehicles.ts'
+import { contactShadow } from './contact-shadow.ts'
 import { paintTexture, seeded, type XYZ } from './graphics.ts'
 import { bodyPaint, projectWrap, trimColor } from './livery.ts'
 import { brakeDiscs, halfTrack, tyreRadius, tyreWidth } from './wheels.ts'
@@ -31,6 +32,98 @@ export function attach<G extends THREE.BufferGeometry>(
 export function box(group: THREE.Group, m: Material, center: XYZ, size: XYZ, rounding = 0) {
   const g = rounding > 0 ? new RoundedBoxGeometry(...size, 2, rounding) : new THREE.BoxGeometry(...size)
   return attach(group, g, m, center)
+}
+
+// Extrude the longitudinal outline of an aero fence, including a small edge
+// bevel that picks up highlights from the chase and showroom cameras.
+export function blade(
+  g: THREE.Group,
+  mat: Material,
+  x: number,
+  width: number,
+  points: [number, number][],
+) {
+  const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(-z, y)))
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: width,
+    bevelSize: 0.004,
+    bevelThickness: 0.003,
+    bevelSegments: 1,
+  })
+  const part = attach(g, geometry, mat, [x - width / 2, 0, 0])
+  part.rotation.y = Math.PI / 2
+}
+
+type TailTrim = Pick<Paints, 'metal' | 'black' | 'carbon'>
+
+// The lip rolls back into the tapered bore so the inside wall catches
+// highlights at oblique viewing angles.
+export function tailpipe(g: THREE.Group, m: TailTrim, start: XYZ, end: XYZ, r: number, base = r) {
+  const axis = new THREE.Vector3(...end).sub(new THREE.Vector3(...start))
+  const length = axis.length()
+  const rotation = new THREE.Quaternion().setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    axis.normalize(),
+  )
+  const slices = r < 0.05 ? 12 : 24
+  // The first part of a short barrel runs through the curved bodywork.
+  // Keep the visible end of the bore clear of any vents and diffuser panels.
+  const depth = Math.min(0.33 * length, 0.83 * r)
+  const section = (material: Material, profile: [radius: number, inset: number][]) => {
+    const points = profile.map(([radius, inset]) => new THREE.Vector2(radius, length - inset))
+    attach(g, new THREE.LatheGeometry(points, slices), material, start).quaternion.copy(rotation)
+  }
+  section(m.metal, [
+    [base, length],
+    [r, 0.16 * r],
+    [r * 0.98, 0.04 * r],
+    [r * 0.93, 0],
+    [r * 0.86, 0.036 * r],
+    [r * 0.84, 0.12 * r],
+  ])
+  section(m.carbon, [
+    [r * 0.84, 0.12 * r],
+    [r * 0.69, depth],
+  ])
+  const bottom = new THREE.CircleGeometry(r * 0.7, slices).rotateX(-Math.PI / 2)
+  const p = new THREE.Vector3(...end).addScaledVector(axis, -depth)
+  attach(g, bottom, m.black, p.toArray()).quaternion.copy(rotation)
+}
+
+// The centre of each emitter is brighter than the perimeter of the lens.
+// The race can still switch the whole cluster to its braking colour in one go.
+export function lensOptics(geometry: THREE.BufferGeometry, core: (i: number) => boolean) {
+  const count = geometry.getAttribute('position').count
+  const colors = new THREE.BufferAttribute(new Float32Array(count * 3), 3)
+  for (let i = 0; i < count; i++) {
+    if (core(i)) colors.setXYZ(i, 1.55, 0.79, 0.7)
+    else colors.setXYZ(i, 0.41, 0.045, 0.07)
+  }
+  geometry.setAttribute('color', colors)
+}
+
+// Place the flush lenses on the rear face so they stay separated at an angle.
+export function rainLamp(g: THREE.Group, m: TailTrim, lit: Material, [x, y, z]: XYZ, tall = false) {
+  const [w, h, depth] = tall ? [0.216, 0.288, 0.136] : [0.186, 0.082, 0.064]
+  const [cols, rows] = tall ? [4, 5] : [7, 2]
+  const [dx, dy] = tall ? [0.042, 0.045] : [0.021, 0.027]
+  const shell = new RoundedBoxGeometry(w, h, depth, 1, 0.012)
+  attach(g, shell, m.carbon, [x, y, z - depth / 2])
+  box(g, m.black, [x, y, z], [w - 0.021, h - 0.018, 0.005])
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < cols; j++) {
+      const cx = x + (j - (cols - 1) / 2) * dx
+      const cy = y + (i - (rows - 1) / 2) * dy
+      const lens = attach(g, new THREE.CircleGeometry(1, 8, Math.PI / 8), lit, [cx, cy, z + 0.004])
+      lensOptics(lens.geometry, (index) => index === 0)
+      lens.scale.set(dx * 0.46, dy * 0.46, 1)
+    }
+  }
+  for (const s of [-1, 1]) {
+    const cx = x + s * (w / 2 - 0.016)
+    for (const cy of tall ? [y - 0.122, y + 0.122] : [y])
+      attach(g, new THREE.CircleGeometry(0.005, 6), m.metal, [cx, cy, z + 0.004])
+  }
 }
 
 function fairing(sections: Section[]) {
@@ -487,12 +580,13 @@ export function carShadow(spec?: Vehicle) {
       }
     }
   })
+  const { geometry, fit } = contactShadow()
   const shadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(5, 7.5),
+    geometry,
     new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
   )
   shadow.rotation.x = -Math.PI / 2
   shadow.position.y = 0.042
   shadow.renderOrder = 1
-  return shadow
+  return { shadow, fit }
 }

@@ -3,7 +3,7 @@ import { mix } from '../game/circuit.ts'
 import type { XYZ } from './graphics.ts'
 import type { Bumper } from './gt.ts'
 import { type GT, patch, type Shell } from './gt-body.ts'
-import { attach, type Material, type Paints } from './parts.ts'
+import { attach, lensOptics, type Material, type Paints } from './parts.ts'
 import { tube } from './trim.ts'
 
 type Sport = Exclude<GT, 'm4' | 'amg' | 'gt3r' | 'huracan'>
@@ -549,6 +549,7 @@ export function taillight(
         y,
         center[2] + 0.015,
       ])
+      lensOptics(ring.geometry, (i) => ring.geometry.attributes.normal.getZ(i) > 0.7)
       ring.rotation.y = s * x * x * 0.79
     }
   } else {
@@ -556,8 +557,8 @@ export function taillight(
     for (const [i, rail] of rails.entries()) {
       const width = model === 'mustang' ? 0.025 : i === 0 ? 0.022 : model === 'c8' ? 0.019 : 0.012
       if (i < 2 || model === 'mustang') line(smoked, rail, width * 2.72, 0.031, s)
-      if (model === 'm720' || model === 'vantage' || model === 'lyra')
-        tube(
+      if (model === 'm720' || model === 'vantage' || model === 'lyra') {
+        const { geometry } = tube(
           g,
           lit,
           rail.map(([x, y]) => face(x * s, y, 0.045)),
@@ -565,7 +566,8 @@ export function taillight(
           6,
           24,
         )
-      else line(lit, rail, width, 0.047, s)
+        lensOptics(geometry, (j) => geometry.attributes.normal.getZ(j) > 0.7)
+      } else bumper.rail(lit, rail, width, 0.047, s)
     }
   }
   if (model === 'f296' || model === 'c8' || model === 'mustang')

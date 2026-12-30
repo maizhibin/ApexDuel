@@ -1,8 +1,10 @@
 import type { Circuit, Point, Sample } from '../game/circuit.ts'
+import { classicVenue, clearMountainSites } from './classic-scenery.ts'
 import { terrace } from './crowd.ts'
 import { standSites } from './gp-grounds.ts'
 import type { Batch, XYZ } from './graphics.ts'
 import { ringClearings } from './ring-venue.ts'
+import { speedwayStands } from './skywing.ts'
 
 type Zone = Point & { radius: number }
 export type Stand = { point: Sample; depth: number; bays: number }
@@ -59,6 +61,8 @@ export function venueLayout(circuit: Circuit) {
   const { samples, length, at, country, series, vergeAt, groundAt, elevated, theme, reversed } = circuit
   const gp = series === 'f1' ? gpGrid(circuit) : undefined
   const direction = gp?.sign ?? 1
+  const sign = reversed ? -1 : 1
+  const classic = classicVenue(circuit)
   const cells = new Map<string, Zone[]>()
   function* nearby({ x, z }: Point, radius: number) {
     const x1 = Math.floor((x + radius) / 24),
@@ -145,7 +149,6 @@ export function venueLayout(circuit: Circuit) {
   }
   const ring = series === 'ring'
   if (ring) {
-    const sign = reversed ? -1 : 1
     for (const [start, end, left, right] of ringClearings) {
       for (let s = start; s <= end; s += 9) {
         for (let d = left; d <= right; d += 10) {
@@ -159,11 +162,13 @@ export function venueLayout(circuit: Circuit) {
   const pit = gp
     ? building({ ...at(0), z: 7 * direction }, direction, 72, true)
     : !ring && building(at(-7), 1, 72)
-  const wheel = country || theme ? undefined : { x: -44, z: -137, radius: 23 }
+  const wheel = country || theme ? undefined : { x: -44 * sign, z: -137 * sign, radius: 23 }
   if (wheel) {
-    while (intersects(wheel, wheel.radius)) wheel.x -= 18
+    while (intersects(wheel, wheel.radius)) wheel.x -= 18 * sign
     reserve(wheel)
   }
+  const speedway = classic?.site === 'speedway' ? speedwayStands(circuit, reserve) : []
+  if (classic) clearMountainSites(circuit, reserve)
 
   const straights: Straight[] = []
   if (gp) {
@@ -178,17 +183,20 @@ export function venueLayout(circuit: Circuit) {
     }
   }
   const spacing = Math.max(162, length / 13)
+  // The timing grid always faces -Z. Away from it, keep the same
+  // spectator banks, flags and tree clearings on a reverse lap.
+  const straightSign = classic ? sign : direction
   let last = 0
   for (let progress = 128; !ring && progress < length - 133; progress += 54) {
-    const s = progress * direction
+    const s = progress * straightSign
     const standSite = !gp && progress % 162 < 54
     if ([s, s - 22, s + 22].some((d) => Math.abs(at(d).bend) >= 0.003)) continue
     // Leave room for the bridge cables and an open view of the docks.
     if (theme && Math.abs(at(s).x) < 38) continue
-    const side = direction * (Math.floor(progress / 54) % 2 === 0 ? 1 : -1)
+    const side = straightSign * (Math.floor(progress / 54) % 2 === 0 ? 1 : -1)
     const flags: Sample[] = []
     for (let i = -2; i <= 2; i++) {
-      const pole = at(s + 8 * i * direction, side * 14.52)
+      const pole = at(s + 8 * i * straightSign, side * 14.52)
       if (!intersects(pole, 2.07)) flags.push(pole)
     }
     const stand =
@@ -217,8 +225,7 @@ export function venueLayout(circuit: Circuit) {
     return !intersects(p, radius + 1.6)
   }
   function canBuild(x: number, z: number, radius: number) {
-    const sign = reversed ? -1 : 1
     return !intersects({ x: x * sign, z: z * sign }, radius + 3)
   }
-  return { main, pit, wheel, straights, canPlant, canBuild, gp }
+  return { main, pit, wheel, straights, straightSign, canPlant, canBuild, gp, speedway }
 }

@@ -5,6 +5,10 @@
 .pedals {
   display: contents;
 }
+[data-touch] :is(#race-view, #track) {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
 [data-touch] #start kbd,
 [data-virtual] .key:where(.left, .right),
 [data-virtual] .key .kbd {
@@ -20,6 +24,9 @@
   --edge: clamp(10px, min(4.5cqw, 7cqh), 56px);
   --stick: clamp(74px, min(28cqw, 31cqh), 158px);
   --pedal: clamp(46px, min(16cqw, 18cqh), 94px);
+  --pedal-gap: clamp(6px, 2cqw, 14px);
+  --pad-left: max(var(--edge), env(safe-area-inset-left));
+  --pad-right: max(var(--edge), env(safe-area-inset-right));
   --pad-bottom: var(--footroom);
 }
 body[data-touch][data-status]:not([data-status="finished"]) .player:where([data-virtual]) .keys {
@@ -27,8 +34,8 @@ body[data-touch][data-status]:not([data-status="finished"]) .player:where([data-
   display: flex;
   justify-content: space-between;
   align-items: center;
-  left: max(var(--edge), env(safe-area-inset-left));
-  right: max(var(--edge), env(safe-area-inset-right));
+  left: var(--pad-left);
+  right: var(--pad-right);
   bottom: var(--pad-bottom);
   transform: none;
   touch-action: none;
@@ -97,7 +104,7 @@ body[data-touch][data-status]:not([data-status="finished"]) .player:where([data-
 [data-virtual] .pedals {
   display: flex;
   align-items: end;
-  gap: clamp(6px, 2cqw, 14px);
+  gap: var(--pedal-gap);
 }
 [data-virtual] .pedals .key {
   --accent: var(--yellow);
@@ -161,11 +168,48 @@ body[data-touch][data-status]:not([data-status="finished"]) .player:where([data-
   right: max(var(--space), env(safe-area-inset-right));
   width: clamp(78px, min(14vw, 21dvh), 162px);
 }
-[data-touch] .player .feedback {
-  bottom: calc(var(--pad-bottom) + var(--stick) + 10px);
-  font-size: clamp(11px, 3.1cqw, 18px);
+[data-touch] .player .feedback:where(:not(.parked)) {
+  font-size: clamp(11px, min(3.1cqw, 3.6cqh), 16px);
+  padding: 0.38em 0.62em;
+  line-height: 1.2;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  width: max-content;
+  translate: none;
+  bottom: var(--pad-bottom);
+  left: var(--pad-left);
+  pointer-events: none;
+}
+/* Fit the message between the controls without moving either thumb. */
+[data-touch][data-mode="solo"] .player:where([data-virtual]) .feedback:where(:not(.parked)) {
+  --gap: clamp(6px, 2cqw, 22px);
+  --start: calc(var(--pad-left) + var(--stick) + var(--gap));
+  --end: calc(var(--pad-right) + 2 * var(--pedal) + var(--pedal-gap) + var(--gap));
+  left: var(--start);
+  max-width: calc(100% - var(--start) - var(--end));
+}
+/* Each driver gets the outer edge of their pane, away from the shared map. */
+[data-touch][data-mode="duel"] .player .feedback {
+  --outer: var(--pad-left);
+  --inset: calc(var(--outer) + var(--signal-gap, 0px));
+  bottom: calc(var(--pad-bottom) + var(--stick) + 8px);
+  left: var(--inset);
+  max-width: max(50px, 34cqw - var(--inset));
+}
+[data-touch][data-mode="duel"] .p2 .feedback {
+  --outer: var(--pad-right);
+  left: auto;
+  right: var(--inset);
+}
+[data-touch][data-mode="duel"] .player[data-manual][data-virtual] .feedback {
+  bottom: calc(var(--pad-bottom) + var(--stick) + max(50px, 11cqh));
 }
 @media (orientation: landscape) {
+  /* Shift paddles raise alerts into the blind-spot indicators on short screens. */
+  [data-touch][data-spotter][data-mode="duel"] .player[data-manual][data-virtual] {
+    --signal-gap: calc(var(--spotter-width) + 4px);
+  }
   /* Only the outer edges of the two views border the display cutout. */
   [data-touch] .p1 :is(.top-info, .position, #order) {
     left: max(var(--space), env(safe-area-inset-left) + 4px);
@@ -204,7 +248,7 @@ body[data-touch][data-status]:not([data-status="finished"]) .player:where([data-
   [data-touch] .player:not([data-view="cockpit"]) .speedo {
     bottom: calc(var(--pad-bottom) + var(--stick) + 8px);
   }
-  [data-touch] .player:not([data-view="cockpit"]) .feedback {
+  [data-touch][data-mode="duel"] .player:not([data-view="cockpit"]) .feedback {
     bottom: calc(var(--pad-bottom) + var(--stick) + max(50px, 9cqh));
   }
   [data-touch][data-mode="solo"] #start {
@@ -231,6 +275,19 @@ body[data-touch][data-status]:not([data-status="finished"]) .player:where([data-
   [data-touch] .player .speedo,
   [data-touch] .player .feedback {
     --stick: clamp(96px, calc(14cqh + 8px), 128px);
+  }
+}
+@container (max-width: 380px) {
+  body[data-touch][data-mode="duel"] .player .feedback {
+    font: 600 11px / 1.1 var(--digits);
+    padding: 0.3em;
+  }
+}
+/* In short portrait splits the map and stacked pedals take up the lower
+   half. Leave room for a multi-line alert above the paddles. */
+@media (orientation: portrait) and (max-height: 540px) {
+  [data-touch][data-mode="duel"] .player .spotter {
+    top: 30%;
   }
 }
 @media (orientation: landscape) and (max-width: 520px) {

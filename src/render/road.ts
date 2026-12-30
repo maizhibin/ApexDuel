@@ -6,8 +6,9 @@ import {
   grid as gridDistance,
   type Point,
   type Sample,
+  wrap,
 } from '../game/circuit.ts'
-import { concreteJoint, crossHeight, hasKerb } from '../game/cross-section.ts'
+import { concreteJoint, crossHeight, hasKerb, kerbProfile } from '../game/cross-section.ts'
 import type { Race } from '../game/race.ts'
 import { terrainSpan, terrainStep } from '../game/terrain.ts'
 import { localLighting } from './daylight.ts'
@@ -142,7 +143,28 @@ function gridPaint(b: Batch, mat: Surfaces, circuit: Circuit) {
 
 const brakingBoards = [200, 150, 100, 50]
 
-function sideSigns() {
+// A distance board must fit between the preceding turn and this entry.
+// On the original circuits the start line often bisects the straight.
+export function brakingMarkers(circuit: Circuit) {
+  const { samples, length, step } = circuit
+  const bend = (p: Sample) => Math.abs(p.bend) > 0.004
+  let last = circuit.series === 'original' ? samples.findLastIndex(bend) - samples.length : 0
+  const markers: { distance: number; side: number; metres: number }[] = []
+  for (let i = 1; i < samples.length; i++) {
+    const p = samples[i]
+    if (!bend(p)) continue
+    const approach = (i - last) * step
+    last = i
+    if (approach < 50) continue
+    for (const metres of brakingBoards) {
+      if (approach < metres || (metres > 100 && approach < 250)) continue
+      markers.push({ distance: wrap(i * step - metres, length), side: -Math.sign(p.bend), metres })
+    }
+  }
+  return markers
+}
+
+function sideSigns(original: boolean) {
   const chevron = solid(
     paintTexture(128, 128, (ctx) => {
       ctx.fillStyle = '#141921'
@@ -158,6 +180,26 @@ function sideSigns() {
       ctx.fill()
     }),
   )
+  // Four faces share one texture and draw call. The dark gutter around
+  // each board keeps adjacent numerals apart in the distant mip levels.
+  if (original) {
+    const atlas = solid(
+      paintTexture(1024, 160, (ctx) => {
+        ctx.fillStyle = '#101726'
+        ctx.fillRect(0, 0, 1024, 160)
+        ctx.font = 'italic 900 133px Barlow, Arial, sans-serif'
+        ctx.textAlign = 'center'
+        for (const [i, n] of brakingBoards.entries()) {
+          const x = i * 256
+          ctx.fillStyle = n === 50 ? '#ffcc22' : '#ffffff'
+          ctx.fillRect(x + 8, 8, 240, 144)
+          ctx.fillStyle = '#070d19'
+          ctx.fillText(String(n), x + 126, 127, 218)
+        }
+      }),
+    )
+    return { chevron, atlas }
+  }
   const distances = brakingBoards.map((n) =>
     solid(
       paintTexture(256, 160, (ctx) => {
@@ -175,37 +217,65 @@ function sideSigns() {
   return { chevron, distances }
 }
 
-function sign(
+// Mount the face on the track side of the barrier so the wire mesh and
+// hoardings never pass through the digits. Keep the bottom level above
+// the high edge on a bank, and the support outside the drivable verge.
+function mountedBoard(
   b: Batch,
   pt: Sample,
   side: number,
-  width: number,
-  height: number,
+  wall: number,
   mat: THREE.Material,
-  flip = false,
-  wall = barrier,
+  index?: number,
 ) {
-  // On narrow forest runs put the brake board just ahead of the mesh
-  // fence. The wire would otherwise run straight through its numbers.
-  const ring = !!pt.halfWidth
-  const x = (-pt.tz * width) / 2,
-    z = (pt.tx * width) / 2
-  const xOffset = side * (wall + (ring ? -0.21 : width / 2 + 0.23))
-  // Boards outside the wall need a footing in the sloping verge.
-  const pole = place(pt, xOffset, ring ? 1.74 : 0.65)
-  b.box(pole, 0.1, ring ? 1.48 : 2.5, 0.1, '#7a8699')
-  const start = place(pt, xOffset, ring ? 2.26 : 1.42, -0.08)
+  const arrow = index === undefined
+  const width = arrow ? 1.3 : 2.64
+  const height = arrow ? 1.3 : 1.64
+  const middle = side * (wall - 0.22 - width / 2)
+  const angle = Math.atan2(pt.tx, -pt.tz)
+  const base = (pt.height ?? 0) + crossHeight(pt, side * wall)
+  const level = (arrow ? 2.28 : 2.52) + Math.max(0, -(pt.bank ?? 0) * side * (width + 0.22))
+  function at(x: number, y: number, s = 0): XYZ {
+    return [pt.x - pt.tz * x + pt.tx * s, base + y, pt.z + pt.tx * x + pt.tz * s]
+  }
+  const post = side * (wall + 0.07)
+  const centre = level + height / 2
+  const top = level + height - 0.13
+  b.box(at(post, (1 + top) / 2, 0.12), 0.14, top - 1, 0.14, '#a7b2bb', angle)
+  b.beam(at(post, centre, 0.18), at(middle, centre, 0.18), 0.11, '#8b929b')
+  // An opaque back also hides mirrored text in the rear-view camera.
+  b.box(at(middle, centre, 0.09), width + 0.04, height + 0.04, 0.13, '#273244', angle)
+  const left = middle - width / 2
+  const right = middle + width / 2
+  const u = arrow ? Number(side > 0) : index / brakingBoards.length
   b.quad(
-    [start[0] - x, start[1], start[2] - z],
-    [start[0] + x, start[1], start[2] + z],
-    [start[0] + x, start[1] + height, start[2] + z],
-    [start[0] - x, start[1] + height, start[2] - z],
+    at(left, level),
+    at(right, level),
+    at(right, level + height),
+    at(left, level + height),
+    lit('#fff', arrow ? 1.33 : 1.6),
+    mat,
+    u,
+    0,
+    arrow ? 1 - u : (index + 1) / brakingBoards.length,
+    1,
+  )
+}
+
+function surveyedBoard(b: Batch, pt: Sample, side: number, wall: number, mat: THREE.Material) {
+  // The short post is directly in front of the mesh on the narrow courses.
+  const x = -pt.tz * 1.08
+  const z = pt.tx * 1.08
+  const offset = side * (wall - 0.21)
+  b.box(place(pt, offset, 1.74), 0.1, 1.48, 0.1, '#7a8699')
+  const [px, y, pz] = place(pt, offset, 2.26, -0.08)
+  b.quad(
+    [px - x, y, pz - z],
+    [px + x, y, pz + z],
+    [px + x, y + 1.35, pz + z],
+    [px - x, y + 1.35, pz - z],
     '#ffffff',
     mat,
-    flip ? 1 : 0,
-    0,
-    flip ? 0 : 1,
-    1,
   )
 }
 
@@ -282,7 +352,7 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
   const paved = circuit.theme === 'harbor' || circuit.theme === 'canyon'
   const verge = paved ? mat.gravel : mat.grass
   const infield = circuit.theme === 'canyon' ? lit('#ffc68e', 3.85) : new THREE.Color(0xffffff)
-  const { chevron, distances } = sideSigns()
+  const { chevron, distances, atlas } = sideSigns(circuit.series === 'original')
   const grid = batch(mat.base)
   gridPaint(grid, mat, circuit)
   grid.addTo(parent)
@@ -387,26 +457,27 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
         mat.paint,
       )
       if (kerb) {
+        const { lip, crest, height, end } = kerbProfile
         b.quad(
-          p(edge, 0.009),
-          p(edge + 0.82, 0.072),
-          far(next + 0.82, 0.072),
-          far(next, 0.009),
+          p(edge, lip),
+          p(edge + crest, height),
+          far(next + crest, height),
+          far(next, lip),
           stripe,
           mat.paint,
         )
         b.quad(
-          p(edge + 0.82, 0.072),
-          p(edge + 0.93),
-          far(next + 0.93),
-          far(next + 0.82, 0.072),
+          p(edge + crest, height),
+          p(edge + end),
+          far(next + end),
+          far(next + crest, height),
           lit(stripe, 0.65),
         )
         b.quad(
-          p(edge + 0.93),
+          p(edge + end),
           p(edge + (gravelGap ?? 1.23)),
           far(next + (gravelGap ?? 1.23)),
-          far(next + 0.93),
+          far(next + end),
           ring ? '#99958c' : blue ? '#1a7fe9' : (style?.wall ?? '#058964'),
           mat.paint,
         )
@@ -535,7 +606,7 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
         b.quad(p(w, 0.009), q(w, 0.009), q(w - 1.02, 0.009), p(w - 1.02, 0.009), '#1a2236', mat.shadow)
       }
       if (!ring && !gp && !straight && side * start.bend < -0.005 && i % 4 === 0) {
-        sign(b, start, side, 1.58, 1.58, chevron, side === 1, w)
+        mountedBoard(b, start, side, w, chevron)
       }
     }
   }
@@ -545,30 +616,11 @@ export function addRoad(parent: THREE.Group, circuit: Circuit, mat: Surfaces) {
     for (let i = first; i < Math.min(first + chunkSize, pieces); i++) panel(i)
     b.addTo(group)
   }
-  // A board must have a clear run up to its corner. Don't mark the next
-  // turn of a chicane from the straight ahead of its first turn.
-  let lastBend = 0
-  for (let i = 1; i < circuit.samples.length; i++) {
-    const sample = circuit.samples[i]
-    if (Math.abs(sample.bend) <= 0.004) continue
-    const approach = (i - lastBend) * circuit.step
-    lastBend = i
-    if (approach < 50) continue
-    for (const [index, n] of brakingBoards.entries()) {
-      if (approach < n || (n > 100 && approach < 250)) continue
-      const distance = i * circuit.step - n
-      const side = -Math.sign(sample.bend)
-      sign(
-        b,
-        at(distance),
-        side,
-        2.16,
-        1.35,
-        distances[index],
-        false,
-        circuit.vergeAt(distance, side).wall,
-      )
-    }
+  for (const { distance, side, metres } of brakingMarkers(circuit)) {
+    const index = brakingBoards.indexOf(metres)
+    const wall = circuit.vergeAt(distance, side).wall
+    if (atlas) mountedBoard(b, at(distance), side, wall, atlas, index)
+    else surveyedBoard(b, at(distance), side, wall, distances[index])
   }
   b.addTo(parent)
   // Cover every camera position plus the entire visible verge. Keep grass

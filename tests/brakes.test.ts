@@ -4,12 +4,14 @@ import * as THREE from 'three'
 import { stepBrakeHeat } from '../src/game/brake-heat.ts'
 import { asphaltEdge, circuitFor, circuits } from '../src/game/circuit.ts'
 import { wheelAngle } from '../src/game/dynamics.ts'
-import { idleControls, makeRace, stepRace, timeStep } from '../src/game/race.ts'
+import { idleControls, makeRace, type Race, stepRace, timeStep } from '../src/game/race.ts'
 import { raceRecorder, replayStep } from '../src/game/replay.ts'
 import { conditions, type Weather } from '../src/game/setup.ts'
 import { defaults, type Model } from '../src/game/vehicles.ts'
 import { carEffects } from '../src/render/effects.ts'
-import { brakeDiscs, halfTrack, updateDiscs } from '../src/render/wheels.ts'
+import { placeCar } from '../src/render/ride.ts'
+import { brakeDiscs, halfTrack, tyreRadius, tyreWidth, updateDiscs } from '../src/render/wheels.ts'
+import { rig } from './wheel-rig.ts'
 
 function scenario(model: Model = 'm4', weather: Weather = 'clear', abs = true, index = 8) {
   const race = makeRace(circuits[index], 1, {
@@ -29,7 +31,16 @@ function scenario(model: Model = 'm4', weather: Weather = 'clear', abs = true, i
 
 function batch() {
   const scene = new THREE.Scene()
-  const draw = carEffects(scene, new THREE.Texture())
+  const update = carEffects(scene, new THREE.Texture())
+  function draw(race: Race, animate: boolean, replay = false) {
+    const models = race.cars.map((car) => {
+      const model = rig(car.model)
+      placeCar(race.circuit, race.circuit.at(car.distance, car.offset), model, car)
+      return model
+    })
+    update(race, models, animate, replay)
+    return models
+  }
   const layer = scene.children[0]
   assert.equal(layer.children.length, 2)
   const [marks, cloud] = layer.children
@@ -82,7 +93,8 @@ test('individual tyre patches match the front and rear widths, axle centres and 
     assert.ok(Math.abs(l.distanceTo(r) - 0.92 * (front ? 0.353 : 0.46)) < 0.001)
     const centre = l.lerp(r, 0.5)
     const p = race.circuit.at(500, front ? -0.863 : -0.833)
-    const d = front ? 1.55 : -1.64
+    // The wheelbase is measured up the hill, not on a horizontal map.
+    const d = (front ? 1.55 : -1.64) / Math.hypot(1, p.grade)
     assert.ok(Math.abs(centre.x - p.x - d * p.tx) < 0.001)
     assert.ok(Math.abs(centre.z - p.z - d * p.tz) < 0.001)
     assert.ok(Math.abs(centre.y - race.circuit.heightAt(500 + d) - 0.023) < 0.002)
@@ -121,22 +133,66 @@ test('steered tyre marks follow the banked concrete and speedway in either direc
     }
     assert.equal(fx.count(), 2)
     const points = fx.marks.geometry.getAttribute('position')
+    const chassis = circuit.at(distance, car.offset)
+    const pitch = Math.atan(chassis.grade)
+    const tilt = Math.atan(chassis.bank ?? 0)
+    const orientation = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(pitch, -Math.atan2(p.tx, -p.tz), tilt, 'YXZ'),
+    )
     for (const i of [0, 1]) {
       const hub = (i * 2 - 1) * halfTrack(car.spec, true)
-      const offset = car.offset + hub
-      const s = distance + car.spec.front / (1 - p.bend * offset)
-      const road = circuit.at(s, offset)
+      const lane = car.offset + hub * Math.cos(tilt)
+      const run = car.spec.front * Math.cos(pitch) - hub * Math.sin(tilt) * Math.sin(pitch)
+      const s = distance + run / (1 - p.bend * lane)
       const a = new THREE.Vector3().fromBufferAttribute(points, 4 * i)
       const b = new THREE.Vector3().fromBufferAttribute(points, 4 * i + 1)
+      const centre = a.clone().lerp(b, 0.5)
+      const q = circuit.at(s)
+      const offset = circuit.banking ? (centre.z - q.z) * q.tx - (centre.x - q.x) * q.tz : lane
+      const road = circuit.at(s, offset)
       assert.ok(Math.abs((a.y + b.y) * 0.5 - road.height - 0.023) < 0.001)
-      const angle = Math.atan2(a.z - b.z, a.x - b.x) - Math.atan2(p.tx, -p.tz)
-      assert.ok(Math.abs(Math.sin(angle - wheelAngle(car.rack, car.spec, hub))) < 0.003)
+      // The local apron changes the two edge heights independently, but
+      // the horizontal footprint must retain the steered axle projection.
+      const angle = wheelAngle(car.rack, car.spec, hub)
+      const axis = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle))
+        .applyQuaternion(orientation)
+        .multiplyScalar(0.92 * tyreWidth(car.spec, true))
+      assert.ok(Math.abs(a.x - b.x - axis.x) < 0.001)
+      assert.ok(Math.abs(a.z - b.z - axis.z) < 0.001)
       const dx = (a.x - b.x) / 2
       const dz = (a.z - b.z) / 2
       const ds = (dx * road.tx + dz * road.tz) / (1 - road.bend * offset)
       const dw = dz * road.tx - dx * road.tz
       assert.ok(Math.abs(a.y - circuit.at(s + ds, offset + dw).height - 0.023) < 0.012)
       assert.ok(Math.abs(b.y - circuit.at(s - ds, offset - dw).height - 0.023) < 0.012)
+    }
+  }
+})
+
+test('a sliding car leaves its four tracks under the posed hubs through the speedway transitions', () => {
+  for (const model of ['m4', 'formula'] as const) {
+    for (const distance of [180, 242, 304]) {
+      const { car, race } = scenario(model, 'snow', true, 1)
+      Object.assign(car, { distance, offset: 4.3, yaw: -0.98, rack: 0.17 })
+      const fx = batch()
+      race.elapsed = 1
+      const [first] = fx.draw(race, true)
+      first.group.updateMatrixWorld()
+      race.elapsed += 0.04
+      car.distance++
+      fx.draw(race, true)
+      assert.equal(fx.count(), 4)
+      const points = fx.marks.geometry.getAttribute('position')
+      for (const [i, index] of [0, 2, 1, 3].entries()) {
+        const hub = first.wheels[index]
+        const contact = hub.position.clone()
+        contact.y -= tyreRadius(first.body, i < 2)
+        contact.applyMatrix4(first.group.matrixWorld)
+        contact.y += 0.023
+        const a = new THREE.Vector3().fromBufferAttribute(points, i * 4)
+        const b = new THREE.Vector3().fromBufferAttribute(points, i * 4 + 1)
+        assert.ok(a.lerp(b, 0.5).distanceTo(contact) < 0.001, `${model} at ${distance}, tyre ${i}`)
+      }
     }
   }
 })

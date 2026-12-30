@@ -66,9 +66,6 @@ body[data-status="racing"] .player[data-view="cockpit"][data-manual] .speedo {
   color: white;
 }
 @media (orientation: portrait) {
-  [data-touch] .player[data-manual][data-virtual] .feedback {
-    bottom: calc(var(--pad-bottom) + var(--stick) + max(54px, 9cqh));
-  }
   [data-touch] .player[data-manual][data-virtual]:not([data-view="cockpit"]) .speedo {
     left: 50%;
     right: auto;
@@ -85,12 +82,5 @@ body[data-status="racing"] .player[data-view="cockpit"][data-manual] .speedo {
   }
   [data-manual] .aid-badge {
     font-size: 10px;
-  }
-}
-@media (orientation: landscape) {
-  @container (max-width: 364px) {
-    [data-touch] .player[data-manual][data-virtual] .feedback {
-      bottom: calc(var(--pad-bottom) + var(--stick) + 46px);
-    }
   }
 }

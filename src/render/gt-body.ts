@@ -5,7 +5,7 @@ import { isPrototype, type Prototype, teams, vehicles } from '../game/vehicles.t
 import type { XYZ } from './graphics.ts'
 import { type GT, type Slice, shapes } from './gt-shapes.ts'
 import { lettering, lightPaint, trimColor } from './livery.ts'
-import { attach, box, type Material, type Paints, rod, standard } from './parts.ts'
+import { attach, box, lensOptics, type Material, type Paints, rod, standard } from './parts.ts'
 
 export { type GT, shapes } from './gt-shapes.ts'
 
@@ -42,6 +42,12 @@ export function patch(
   mesh.setIndex(indices)
   mesh.computeVertexNormals()
   return attach(g, mesh, m, [0, 0, 0])
+}
+
+export function lightStrip(g: THREE.Group, m: Material, steps: number, surface: Surface, flip: boolean) {
+  const { geometry } = patch(g, m, steps, 2, surface, flip)
+  const uv = geometry.getAttribute('uv')
+  lensOptics(geometry, (i) => uv.getY(i) === 0.5)
 }
 
 export function sample(table: Slice[], z: number, col: number) {

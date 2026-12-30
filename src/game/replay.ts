@@ -16,12 +16,14 @@ const motion = [
   'frontHeat',
   'rearHeat',
   'speed',
+  'slip',
   'accel',
   'lateral',
   'jolt',
   'skid',
 ] as const
-const perCar = motion.length + 2 // brake and headlight switches
+// Store the two switches together so lateral speed costs no extra space.
+const perCar = motion.length + 1
 
 const freeMotion = ['relocations', 'x', 'z', 'y', 'heading', 'grade', 'travel'] as const
 const trafficMotion = ['distance', 'offset', 'speed', 'yaw'] as const
@@ -48,8 +50,7 @@ export function raceRecorder(source: Race) {
     buffer[i++] = Number(source.sky.lights)
     for (const car of source.cars) {
       for (const field of motion) buffer[i++] = car[field]
-      buffer[i++] = Number(car.braking)
-      buffer[i++] = Number(car.lights)
+      buffer[i++] = Number(car.braking) | (Number(car.lights) << 1)
       if (car.street) for (const field of freeMotion) buffer[i++] = car.street[field]
     }
     for (const vehicle of source.traffic) {
@@ -168,8 +169,9 @@ function playback(source: Race, frames: Float64Array, stride: number, span: numb
         car[field] = mix(frames[a + i], frames[b + i], fraction)
         i++
       }
-      car.braking = !!frames[a + i++]
-      car.lights = !!frames[a + i++]
+      const switches = frames[a + i++]
+      car.braking = !!(switches & 1)
+      car.lights = !!(switches & 2)
       if (car.street) {
         for (const field of freeMotion) {
           car.street[field] = mix(frames[a + i], frames[b + i], fraction)

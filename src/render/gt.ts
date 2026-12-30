@@ -6,19 +6,22 @@ import { isPrototype, type Prototype, vehicles } from '../game/vehicles.ts'
 import { occupant } from './driver.ts'
 import { finishBody } from './finish.ts'
 import { paintTexture, tile, type XYZ } from './graphics.ts'
-import { type GT, patch, type Shell, sculpt, shapes, shell } from './gt-body.ts'
+import { type GT, lightStrip, patch, type Shell, sculpt, shapes, shell } from './gt-body.ts'
 import { hasFascia, headlamp, rears, taillight, wingEnd } from './gt-fascia.ts'
 import { darkLettering, wingGraphic } from './livery.ts'
 import {
   attach,
+  blade,
   box,
   carShadow,
   combine,
   type Material,
   type Paints,
   paints,
+  rainLamp,
   rod,
   standard,
+  tailpipe,
   wheel,
 } from './parts.ts'
 import { prototypeBody } from './prototype.ts'
@@ -104,7 +107,14 @@ function bumper(g: THREE.Group, m: Paints, base: Shell, dir: 1 | -1) {
       }
       idx.push(k, rear ? k + 1 : k + 2, rear ? k + 2 : k + 1)
     }
-    for (const [a, b, c] of triangles) triangle(path[a], path[b], path[c], 2)
+    // A rear vent can span most of the bumper. Its outer edge must stay
+    // above the rounded paint without oversampling small slats and seams.
+    let depth = 2
+    if (rear) {
+      const span = new THREE.Box2().setFromPoints(path).getSize(new THREE.Vector2())
+      depth = clamp(Math.ceil(Math.log2(Math.max(span.x, span.y) / 0.12)), 0, 3)
+    }
+    for (const [a, b, c] of triangles) triangle(path[a], path[b], path[c], depth)
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
@@ -131,6 +141,45 @@ function bumper(g: THREE.Group, m: Paints, base: Shell, dir: 1 | -1) {
         mirror,
       )
     }
+  }
+  // Join both edges of an LED rail at the same mitre. Independent quads
+  // left gaps on the outside of the bend and doubled up on the inside.
+  function rail(mat: Material, pts: Curve, size: number, layer: number, mirror = 1) {
+    const path = pts.map(([x, y]) => new THREE.Vector2(x, y))
+    const last = path.length - 1
+    const loop = path[0].equals(path[last])
+    const spans = path.slice(1).map((b, i) => b.clone().sub(path[i]))
+    const normals = spans.map(({ x, y }) => new THREE.Vector2(-y, x).normalize())
+    const offsets = path.map((_, i) => {
+      const a = normals[i - 1] ?? normals[loop ? last - 1 : 0]
+      const b = normals[i] ?? normals[loop ? 0 : last - 1]
+      const n = a.clone().add(b).normalize()
+      return n.multiplyScalar((0.5 * size) / Math.max(0.5, n.dot(a)))
+    })
+    const rows = [{ center: path[0], offset: offsets[0] }]
+    for (const [i, span] of spans.entries()) {
+      const count = Math.ceil(span.length() / 0.045)
+      for (let j = 1; j <= count; j++)
+        rows.push({
+          center: path[i].clone().lerp(path[i + 1], j / count),
+          offset: offsets[i].clone().lerp(offsets[i + 1], j / count),
+        })
+    }
+    lightStrip(
+      g,
+      mat,
+      rows.length - 1,
+      (u, v) => {
+        const { center, offset } = rows[Math.round(u * (rows.length - 1))]
+        const t = 2 * v - 1
+        return face(
+          mirror * (center.x + t * offset.x),
+          center.y + t * offset.y,
+          layer + 0.002 * (1 - t * t),
+        )
+      },
+      mirror > 0,
+    )
   }
   function label(
     legend: string | typeof numberText,
@@ -160,7 +209,7 @@ function bumper(g: THREE.Group, m: Paints, base: Shell, dir: 1 | -1) {
     const mat = new THREE.MeshBasicMaterial({ map, alphaTest: 0.43 })
     plane(mat, x, y, w, h, layer)
   }
-  return { z, width, poly, line, face, plane, label }
+  return { z, width, poly, line, rail, face, plane, label }
 }
 export type Bumper = ReturnType<typeof bumper>
 
@@ -214,7 +263,7 @@ function back(
   id: number,
 ) {
   const panel = bumper(g, m, base, 1)
-  const { poly, line, z, label, face, plane } = panel
+  const { poly, line, rail, z, label, face, plane } = panel
   const smoked = new THREE.MeshPhysicalMaterial({
     color: '#3a030b',
     clearcoat: 0.8,
@@ -333,7 +382,7 @@ function back(
         0.022,
         sign,
       )
-      line(
+      rail(
         lit,
         [
           [0.299, 0.699],
@@ -347,7 +396,7 @@ function back(
         0.028,
         sign,
       )
-      line(
+      rail(
         lit,
         [
           [0.426, 0.687],
@@ -361,7 +410,7 @@ function back(
         sign,
       )
       for (let j = 0; j < 4; j++)
-        line(
+        rail(
           lit,
           [
             [0.635 + 0.048 * j, 0.685],
@@ -420,7 +469,7 @@ function back(
         0.018,
         sign,
       )
-      line(
+      rail(
         lit,
         [
           [0.258, 0.687],
@@ -437,7 +486,7 @@ function back(
         sign,
       )
       for (let j = 0; j < 14; j++)
-        line(
+        rail(
           lit,
           [
             [0.351 + 0.03 * j, 0.662],
@@ -463,8 +512,7 @@ function back(
       box(g, m.carbon, [sign * 0.911, 0.213, -0.361], [0.128, 0.14, 0.303], 0.028)
       box(g, m.black, [sign * 0.97, 0.211, -0.361], [0.021, 0.116, 0.255], 0.009)
       for (const z of [-0.419, -0.303]) {
-        rod(g, m.metal, [sign * 0.967, 0.211, z], [sign * 0.994, 0.211, z], 0.05, 0.048)
-        rod(g, m.black, [sign * 0.988, 0.211, z], [sign * 0.997, 0.211, z], 0.041, 0.041)
+        tailpipe(g, m, [sign * 0.967, 0.211, z], [sign * 0.999, 0.211, z], 0.048, 0.05)
       }
     } else if (lambo) {
       poly(
@@ -502,7 +550,7 @@ function back(
         0.023,
         sign,
       )
-      line(
+      rail(
         lit,
         [
           [0.277, 0.661],
@@ -513,7 +561,7 @@ function back(
         0.034,
         sign,
       )
-      line(
+      rail(
         lit,
         [
           [0.399, 0.615],
@@ -524,7 +572,7 @@ function back(
         0.035,
         sign,
       )
-      line(
+      rail(
         lit,
         [
           [0.568, 0.655],
@@ -596,7 +644,7 @@ function back(
         0.018,
         sign,
       )
-      line(
+      rail(
         lit,
         [
           [0.503, 0.646],
@@ -626,21 +674,21 @@ function back(
           const p = base.corner(sign * (side + depth * 0.74), y, pos)
           return [mix(end[0], p[0], t ** 0.58), y, mix(end[2], p[2], t)]
         }
-        patch(g, material, 26, 3, ribbon, sign > 0)
+        if (material === lit) lightStrip(g, material, 26, ribbon, sign > 0)
+        else patch(g, material, 26, 3, ribbon, sign > 0)
       }
     }
     if (!amg) {
       const pipe = (x: number, y: number, r: number) => {
         const origin = face(sign * x, y, 0.017)
-        const outer: XYZ = [origin[0], y + 0.005, origin[2] + 0.078]
-        rod(g, m.metal, origin, outer, r, r * 0.99)
-        rod(g, m.wheel, outer, [outer[0], outer[1], outer[2] + 0.007], r * 0.918)
-        rod(g, m.black, outer, [outer[0], outer[1], outer[2] + 0.009], r * 0.814)
-        attach(g, new THREE.TorusGeometry(r * 0.928, 0.004, 6, 24), m.rotor, [
-          outer[0],
-          outer[1],
-          outer[2] + 0.006,
-        ])
+        // Follow the curvature of the bumper around each heat shield, even
+        // where a pair of outlets straddles the corner of the mesh vent.
+        patch(g, m.carbon, 24, 1, (u, v) => {
+          const a = u * Math.PI * 2
+          const radius = r * (0.91 + 0.19 * v)
+          return face(sign * x + Math.cos(a) * radius, y + Math.sin(a) * radius, 0.033 - v * 0.009)
+        })
+        tailpipe(g, m, [origin[0], y, origin[2] - 0.037], [origin[0], y + 0.005, origin[2] + 0.085], r)
       }
       if (bmw) {
         pipe(0.46, 0.269, 0.064)
@@ -660,7 +708,15 @@ function back(
   if (lambo) label('Huracán', 0, 0.637, 0.418, 0.073, 0.037)
   if (porsche) {
     plane(m.black, 0, 0.6, 1.445, 0.132, 0.014)
-    plane(lit, 0, 0.644, 1.126, 0.029, 0.023)
+    rail(
+      lit,
+      [
+        [-0.563, 0.644],
+        [0.563, 0.644],
+      ],
+      0.029,
+      0.023,
+    )
     label('P O R S C H E', 0, 0.581, 0.744, 0.061, 0.029)
   }
   const sign = id % 2 === 0 ? -1 : 1
@@ -701,31 +757,38 @@ function back(
       side,
     )
   }
-  // Taper the rear diffuser into the bumper, leaving room for the tow loop.
+  // A rising exit ramp and raked fences leave a central bay for the rain light.
   const d = (u: number, v: number, h: number): XYZ => {
     const t = 2 * u - 1
     return [
       t * edge * (0.96 + 0.024 * v),
-      h + v * 0.052 + 0.022 * t ** 4,
+      h + v * v * 0.052 + 0.022 * t ** 4,
       z - 0.375 + v * (0.517 - 0.113 * t ** 4),
     ]
   }
   patch(g, m.carbon, 24, 4, (u, v) => d(u, v, 0.119))
   patch(g, m.black, 24, 4, (u, v) => d(u, v, 0.087), true)
   patch(g, m.carbon, 24, 2, (u, v) => d(u, 1, 0.087 + 0.032 * v), true)
-  for (let i = -4; i <= 4; i++) {
-    const t = i / 4
-    const end = d(0.5 + t * 0.49, 1, 0.083)
-    const fin = box(g, m.carbon, [end[0], 0.131, end[2] - 0.194], [0.012, 0.132, 0.413], 0.004)
-    fin.rotation.y = 0.063 * t
-    fin.rotation.x = -0.06
-    box(g, m.black, [end[0], 0.072, end[2] - 0.2], [0.029, 0.012, 0.404])
+  for (const side of [-1, 1]) {
+    for (const t of [0.142, 0.409, 0.706, 0.978]) {
+      const [x, h, end] = d(0.5 + side * t * 0.5, 1, 0.119)
+      const top = h + (porsche && t < 0.2 ? 0 : 0.026)
+      blade(g, m.carbon, x, t > 0.9 ? 0.023 : 0.012, [
+        [z - 0.32, 0.113],
+        [end - 0.146, h - 0.011],
+        [end - 0.039, top],
+        [end + 0.015, top],
+        [end + 0.024, 0.139],
+        [end - 0.009, 0.067],
+        [end - 0.155, 0.063],
+        [z - 0.309, 0.08],
+      ])
+    }
   }
-  box(g, m.black, [0, 0.151, z + 0.119], [0.189, 0.09, 0.064], 0.012)
-  for (let i = -3; i <= 3; i++) {
-    box(g, lit, [i * 0.021, 0.153, z + 0.153], [0.016, 0.05, 0.008])
-  }
-  const loop = attach(g, new THREE.TorusGeometry(0.044, 0.009, 8, 28), m.gilt, face(-0.32, 0.29, 0.077))
+  rainLamp(g, m, lit, [0, 0.151, z + 0.154])
+  const eye = face(-0.32, 0.29, 0.077)
+  rod(g, m.carbon, face(-0.32, 0.334), [eye[0], 0.334, eye[2]], 0.021, 0.012)
+  const loop = attach(g, new THREE.TorusGeometry(0.044, 0.009, 6, 24), m.gilt, eye)
   loop.rotation.y = 0.19
 }
 
@@ -1190,7 +1253,7 @@ export function makeClosedCar(id: number, model: GT | Prototype, tyre: Tyre, liv
   const frame = new THREE.Group()
   const m = paints(id, tyre, livery, model)
   const mesh = perforations()
-  const light = new THREE.MeshBasicMaterial({ color: '#ff2934' })
+  const light = new THREE.MeshBasicMaterial({ color: '#ff2934', vertexColors: true })
   const { shape, sources, glowPoint } = isPrototype(model)
     ? prototypeBody(frame, m, id, model, mesh, light)
     : gtBody(frame, m, id, model, mesh, light)
@@ -1219,9 +1282,11 @@ export function makeClosedCar(id: number, model: GT | Prototype, tyre: Tyre, liv
   frame.add(glow, right)
   const spec = vehicles[model]
   const wheels = [-1, 1].flatMap((sign) => [wheel(sign, true, m, spec), wheel(sign, false, m, spec)])
-  group.add(frame, ...wheels, carShadow(spec))
+  const { shadow, fit } = carShadow(spec)
+  group.add(frame, ...wheels, shadow)
   return {
     group,
+    fitShadow: fit,
     frame,
     wheels,
     discs: m.discs,

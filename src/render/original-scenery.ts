@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Circuit } from '../game/circuit.ts'
+import { classicVenue, mountainScene } from './classic-scenery.ts'
 import { fjord } from './fjord.ts'
 import { batch, paintTexture, seeded, solid, tile } from './graphics.ts'
 import { harbor } from './harbor.ts'
@@ -11,6 +12,10 @@ export const district = {
   canyon: { station: 'RED ROCK', accent: '#fa5520', wall: '#30243a' },
   lake: { station: 'MIRROR LAKE', accent: '#00b88e', wall: '#0a535c' },
   fjord: { station: 'AURORA BAY', accent: '#00afc5', wall: '#123b68' },
+}
+
+export function circuitColours(circuit: Circuit) {
+  return circuit.theme ? district[circuit.theme] : classicVenue(circuit)
 }
 
 // Outside these two street edges the concrete gives way to open water.
@@ -37,7 +42,7 @@ function ripples() {
 
 export function originalScenery(parent: THREE.Group, circuit: Circuit, mat: Surfaces, open: OpenSite) {
   const { theme, reversed } = circuit
-  if (!theme) return
+  if (!theme) return mountainScene(parent, circuit, mat.base)
   const root = new THREE.Group()
   // All landmarks have a fixed site. The opposite run turns the world
   // around, so both directions see the same ships, mountains and towers.

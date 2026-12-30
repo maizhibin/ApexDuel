@@ -5,7 +5,7 @@ import { clamp } from '../game/circuit.ts'
 import type { Race } from '../game/race.ts'
 import { ghostPose } from '../game/trial.ts'
 import type { Visual } from './cars.ts'
-import { rollWheels, suspension } from './wheels.ts'
+import { placeCar } from './ride.ts'
 
 // Flatten each rigid part into one buffer. Keep just positions, normals and
 // the type of surface. Bodywork plus four spinning wheels cost ten draws.
@@ -128,12 +128,7 @@ export function personalGhost(scene: THREE.Scene) {
         const eye = camera.position
         if ((eye.x - at.x) * (p.x - at.x) + (eye.z - at.z) * (p.z - at.z) > 0) return
       }
-      const gt = car.model !== 'formula'
-      const ride = suspension(race.circuit, pose.distance, pose.offset, gt)
-      root.position.set(p.x, ride?.height ?? p.height, p.z)
-      root.rotation.set(Math.atan(p.grade), -Math.atan2(p.tx, -p.tz), Math.atan(p.bank ?? 0), 'YXZ')
-      root.rotateY(-pose.yaw)
-      rollWheels(wheels, car, pose.rack, pose.distance, pose.distance, ride?.travel)
+      placeCar(race.circuit, p, { group: root, frame: root.children[0], wheels }, car, pose)
       root.visible = true
     },
     hide() {

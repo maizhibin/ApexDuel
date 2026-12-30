@@ -16,6 +16,7 @@ import {
   startingField,
   vehicles,
 } from '../src/game/vehicles.ts'
+import { stepFullField } from './field-run.ts'
 
 const idle = [idleControls(), idleControls()] as const
 
@@ -207,15 +208,27 @@ function raceAgainst(
   let samples = 0
   let close = 0
   let tick = 0
-  while (!player.finish && race.elapsed < (track.length * laps) / 10) {
-    stepRace(race, idle)
+  // Measure the entire lap even if P1 trails by more than the normal
+  // 30-second finish window. A finished race stops advancing its clock.
+  while (race.phase === 'racing' && !player.finish && race.elapsed < (track.length * laps) / 10) {
+    stepFullField(race)
     if (player.distance < 50 || ++tick % 60) continue
     samples++
     if (rivals.some((car) => withinReach(race, player, car))) close++
   }
-  assert.ok(player.finish)
-  return { fraction: close / samples, time: player.finish, won: race.firstFinish === player.finish }
+  const time = player.finish
+  assert.ok(time, `${track.name}, ${skill} vs ${difficulty}, ${weather}`)
+  const won = rivals.every((rival) => rival.finish === null || time <= rival.finish)
+  return { fraction: close / samples, time, won }
 }
+
+test('the pace report finishes a lap even when P1 would miss the finish window', () => {
+  const ring = circuits.find((track) => track.series === 'ring')
+  assert.ok(ring)
+  const run = raceAgainst('easy', 'normal', ring)
+  assert.ok(run.time > 0 && run.fraction >= 0 && run.fraction <= 1)
+  assert.equal(run.won, false)
+})
 
 test('a lone GT challenger qualifies for this route and stays competitive over three laps', () => {
   const candidates = garage.filter(isGT).filter((model) => model !== 'm4')

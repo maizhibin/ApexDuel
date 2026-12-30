@@ -5,10 +5,16 @@ import { asphaltEdge, circuitFor, circuits } from '../src/game/circuit.ts'
 import { drive } from '../src/game/dynamics.ts'
 import { idleControls, makeRace, timeStep } from '../src/game/race.ts'
 import { cornerSpeed, roadForces, wheelLoad } from '../src/game/road-forces.ts'
-import { vehicles } from '../src/game/vehicles.ts'
+import { defaults, garage, vehicles } from '../src/game/vehicles.ts'
+import { contactShadow } from '../src/render/contact-shadow.ts'
 import { disposeGroup, solid } from '../src/render/graphics.ts'
+import { makeTyre } from '../src/render/parts.ts'
+import { compression, placeCar } from '../src/render/ride.ts'
 import { addRoad } from '../src/render/road.ts'
 import type { Surfaces } from '../src/render/surfaces.ts'
+import { tyreRadius, tyreWidth } from '../src/render/wheels.ts'
+import { stubBoards } from './road-canvas.ts'
+import { rig } from './wheel-rig.ts'
 
 test('each original has a distinct climb and descent, with a level starting grid in both directions', () => {
   for (const [id, rise] of [
@@ -92,6 +98,15 @@ test('tyre load reflects the crest and compression of the original circuits', ()
   }
 })
 
+test('chassis compression follows normal load through a bank even when the car slides sideways', () => {
+  const p = circuits[1].at(242)
+  const steady = compression(p, { speed: 30, slip: 0, yaw: 0 })
+  const across = compression(p, { speed: 30, slip: 0, yaw: Math.PI / 2 })
+  const sliding = compression(p, { speed: 24, slip: -18, yaw: Math.atan2(18, 24) })
+  assert.ok(steady > 0 && across < 0)
+  assert.ok(Math.abs(sliding - steady) < 1e-8)
+})
+
 test('banked straights have a downhill pull but no fictitious cornering assistance', () => {
   for (const reverse of [false, true]) {
     const c = circuitFor(1, reverse)
@@ -122,18 +137,7 @@ test('slope follows the shorter inside lane on original hillside bends', () => {
 })
 
 test('the rendered speedway meets the tyre plane through each banking transition', (t) => {
-  // Only the asphalt mesh matters here. Stub the canvas used for braking boards.
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document')
-  const noop = () => {}
-  const ctx = { fillRect: noop, fillText: noop, beginPath: noop, moveTo: noop, lineTo: noop, fill: noop }
-  Object.defineProperty(globalThis, 'document', {
-    configurable: true,
-    value: { createElement: () => ({ getContext: () => ctx }) },
-  })
-  t.after(() => {
-    if (previous) Object.defineProperty(globalThis, 'document', previous)
-    else Reflect.deleteProperty(globalThis, 'document')
-  })
+  stubBoards(t)
   for (const reverse of [false, true]) {
     const root = new THREE.Group()
     const c = circuitFor(1, reverse)
@@ -156,4 +160,112 @@ test('the rendered speedway meets the tyre plane through each banking transition
     }
     disposeGroup(root)
   }
+})
+
+test('all four tyre treads meet the actual speedway mesh across the kerb and its back face', (t) => {
+  stubBoards(t)
+  const ray = new THREE.Raycaster()
+  ray.ray.direction.set(0, -1, 0)
+  const vertex = new THREE.Vector3()
+  for (const reverse of [false, true]) {
+    const c = circuitFor(1, reverse)
+    const root = new THREE.Group()
+    const base = solid()
+    addRoad(root, c, { base, road: base, paint: base, grass: base } as Surfaces)
+    const meshes: THREE.Mesh[] = []
+    root.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.material === base && !(o.geometry instanceof THREE.PlaneGeometry))
+        meshes.push(o)
+    })
+    for (const model of ['formula', 'm4', 'lyra'] as const) {
+      const car = makeRace(c, 1, { ...defaults, vehicles: [model, model] }).cars[0]
+      const assembly = rig(model)
+      const tyres = [true, false].map((front) =>
+        makeTyre(tyreRadius(assembly.body, front), tyreWidth(assembly.body, front)),
+      )
+      for (const [s, x, yaw] of [
+        [181, 7.84, 0],
+        [242, -7.7, 0],
+        [302, 8.1, 0.45],
+        [520, -8.54, 0.14],
+      ]) {
+        const dir = reverse ? -1 : 1
+        Object.assign(car, { distance: dir * s, offset: dir * x, yaw: dir * yaw })
+        placeCar(c, c.at(car.distance, car.offset), assembly, car)
+        assembly.group.updateMatrixWorld()
+        for (const [i, wheel] of assembly.wheels.entries()) {
+          const points = tyres[i % 2].getAttribute('position')
+          let gap = Infinity
+          for (let j = 0; j < points.count; j++) {
+            vertex.fromBufferAttribute(points, j)
+            if (vertex.y > -wheel.position.y + 0.12) continue
+            vertex.applyMatrix4(wheel.matrixWorld)
+            ray.ray.origin.copy(vertex).y += 0.2
+            const hit = ray.intersectObjects(meshes, false)[0]
+            if (hit) gap = Math.min(gap, vertex.y - hit.point.y)
+          }
+          assert.ok(Math.abs(gap) < 0.015, `${model} at ${s} m, wheel ${i}, gap ${gap} m`)
+        }
+      }
+      for (const tyre of tyres) tyre.dispose()
+    }
+    disposeGroup(root)
+  }
+})
+
+test('kerb roll and pitch follow the individual wheels and reset on a replay seek or ghost pose', () => {
+  const c = circuits[0]
+  for (const model of garage) {
+    const car = makeRace(c, 1, { ...defaults, vehicles: [model, model] }).cars[0]
+    const a = rig(model)
+    const pose = { distance: 92, offset: 7.4, yaw: 0.24, rack: 0.12 }
+    const p = c.at(pose.distance, pose.offset)
+    Object.assign(car, pose, { distance: 90, coast: 2, spin: 38, rearSpin: 44 })
+    placeCar(c, p, a, car)
+    assert.ok(a.frame.rotation.x > 0 && a.frame.rotation.z > 0 && a.frame.position.y > 0, model)
+    const snapshot = () => [
+      ...a.wheels.map((w) => w.position.y),
+      a.frame.position.y,
+      a.frame.rotation.x,
+      a.frame.rotation.z,
+    ]
+    const first = snapshot()
+    placeCar(c, c.at(0), a, car, { ...pose, distance: 0, offset: 0, yaw: 0 })
+    assert.equal(a.frame.position.y, 0)
+    assert.equal(a.frame.rotation.z, 0)
+    placeCar(c, p, a, car, pose)
+    for (const [i, n] of snapshot().entries()) assert.ok(Math.abs(n - first[i]) < 1e-10, model)
+  }
+})
+
+test('contact shadows fold over both kerbs without sliding off the tyres or retaining a crease', () => {
+  const c = circuits[1]
+  const car = makeRace(c, 1).cars[0]
+  const a = rig(car.model)
+  const { geometry, fit } = contactShadow()
+  const { position, uv } = geometry.attributes
+  const flat = position.array.slice()
+  const texels = uv.array.slice()
+  for (const side of [-1, 1]) {
+    const offset = 7.72 * side
+    const p = c.at(240, offset)
+    Object.assign(car, { distance: 240, offset, yaw: 0.6 })
+    placeCar(c, p, a, car)
+    fit(c, p, a.group.quaternion, 240, offset)
+    let crest = false
+    for (let i = 0; i < position.count; i++) {
+      assert.ok(Math.abs(position.getX(i) - (uv.getX(i) - 0.5) * 5) < 1e-6)
+      assert.ok(Math.abs(position.getY(i) - (uv.getY(i) - 0.5) * 7.5) < 1e-6)
+      const v = new THREE.Vector3(position.getX(i), position.getZ(i), -position.getY(i))
+      v.applyQuaternion(a.group.quaternion).add(a.group.position)
+      const q = c.at(240, side * (asphaltEdge + 0.82))
+      if (Math.hypot(v.x - q.x, v.z - q.z) < 1e-4 && Math.abs(v.y - q.height - 0.072) < 1e-4)
+        crest = true
+    }
+    assert.ok(crest)
+  }
+  fit(c, c.at(0), a.group.quaternion, 0, 0)
+  assert.deepEqual(position.array, flat)
+  assert.deepEqual(uv.array, texels)
+  geometry.dispose()
 })

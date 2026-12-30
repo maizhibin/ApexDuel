@@ -2,9 +2,20 @@ import * as THREE from 'three'
 import { clamp, mix } from '../game/circuit.ts'
 import { numberText } from '../game/livery.ts'
 import type { XYZ } from './graphics.ts'
-import { patch } from './gt-body.ts'
+import { lightStrip, patch } from './gt-body.ts'
 import { lettering, wingGraphic } from './livery.ts'
-import { attach, body, box, type Material, type Paints, rod, standard } from './parts.ts'
+import {
+  attach,
+  blade,
+  body,
+  box,
+  type Material,
+  type Paints,
+  rainLamp,
+  rod,
+  standard,
+  tailpipe,
+} from './parts.ts'
 import type { Surface } from './prototype-body.ts'
 import { brand, marque, tube } from './trim.ts'
 
@@ -135,20 +146,6 @@ export function headlamps(g: THREE.Group, m: Paints, p: Surface, mesh: Material)
     }
   }
   return sources
-}
-
-// A blade is extruded from its exact silhouette in the longitudinal plane.
-// The upper edge is visible from both the chase camera and the showroom.
-function blade(g: THREE.Group, mat: Material, x: number, width: number, points: [number, number][]) {
-  const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(-z, y)))
-  const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: width,
-    bevelSize: 0.004,
-    bevelThickness: 0.003,
-    bevelSegments: 1,
-  })
-  const part = attach(g, geometry, mat, [x - width / 2, 0, 0])
-  part.rotation.y = Math.PI / 2
 }
 
 export function aero(g: THREE.Group, m: Paints, p: Surface) {
@@ -307,7 +304,13 @@ export function aero(g: THREE.Group, m: Paints, p: Surface) {
   rod(g, m.carbon, roof, [roof[0], roof[1] + 0.16, roof[2] + 0.042], 0.006, 0.002)
 }
 
-export function tail(g: THREE.Group, m: Paints, p: Surface, mesh: Material, lit: Material): XYZ {
+export function tail(
+  g: THREE.Group,
+  m: Pick<Paints, 'paint' | 'carbon' | 'black' | 'metal'>,
+  p: Surface,
+  mesh: Material,
+  lit: Material,
+): XYZ {
   const { z1, nova } = p
   const [inner, w] = p.pods(z1)
   const rear = (x: number, y: number, layer = 0): XYZ => {
@@ -322,28 +325,51 @@ export function tail(g: THREE.Group, m: Paints, p: Surface, mesh: Material, lit:
     return rear(x, mix(nova ? 0.282 : 0.226, top, v), layer)
   }
   patch(g, m.paint, 68, 6, (u, v) => panel(u, v), true)
-  patch(g, mesh, 60, 5, (u, v) => panel(0.021 + u * 0.958, 0.063 + v * 0.704, 0.007), true)
-  const led = (s: number, t: number, dy = 0): XYZ => {
+  const grille = patch(
+    g,
+    mesh,
+    60,
+    5,
+    (u, v) => panel(0.021 + u * 0.958, 0.063 + v * 0.704, 0.007),
+    true,
+  )
+  // The air outlet is almost two metres wide but only a few centimetres
+  // tall. Project in metres so the honeycomb cells keep their proportions.
+  const { position, uv } = grille.geometry.attributes
+  for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) * 4, position.getY(i) * 4)
+  const led = (s: number, t: number, dy = 0, layer = 0.025): XYZ => {
     const h = nova ? 0.396 + 0.131 * t ** 1.619 : 0.466 + 0.046 * t
-    return rear(s * t * w, h + dy, 0.025)
+    return rear(s * t * w, h + dy, layer)
   }
   const pipe = (x: number, y: number) => {
     const pt = rear(x, y)
-    rod(g, m.metal, pt, [x, y, pt[2] + 0.074], 0.074, 0.061)
-    rod(g, m.black, pt, [x, y, pt[2] + 0.077], 0.056, 0.052)
+    tailpipe(g, m, [x, y, pt[2] - 0.015], [x, y, pt[2] + 0.096], 0.065, 0.078)
   }
   for (const s of [-1, 1]) {
     const track = (u: number) => mix(nova ? 0 : 0.446, 0.938, u)
     patch(g, m.black, 23, 2, (u, v) => led(s, track(u), 0.121 * (v - 0.5)), s > 0)
-    for (let i = 0; i < 2; i++) {
-      const lo = i === 0 ? 0 : nova ? 0.316 : 0.011
-      const path: XYZ[] = []
-      for (let j = 0; j <= 16; j++) {
-        const t = track(mix(lo, 1, j / 16))
-        const [x, y, z] = led(s, t, nova ? i * (t - 0.937) * 0.076 : 0.027 - 0.053 * i)
-        path.push([x, y, z + 0.014])
-      }
-      tube(g, lit, path, nova ? 0.014 : 0.012, 6, 18)
+    // A single sweeping guide across the Nova spine, split guides on Orion.
+    // Inset, slanted elements form the second row without overlapping the tip.
+    lightStrip(
+      g,
+      lit,
+      24,
+      (u, v) => led(s, track(u), (nova ? 0.006 : 0.026) + 0.023 * (v - 0.5), 0.037),
+      s > 0,
+    )
+    const count = nova ? 8 : 5
+    for (let i = 0; i < count; i++) {
+      lightStrip(
+        g,
+        lit,
+        4,
+        (u, v) => {
+          const t = track(mix(nova ? 0.31 : 0.029, 0.952, (i + u * 0.81 + 0.19 * v) / count))
+          const h = nova ? -0.018 - 0.031 * (1 - t) : -0.027
+          return led(s, t, h + (v - 0.5) * (nova ? 0.028 - 0.017 * t : 0.017), 0.037)
+        },
+        s > 0,
+      )
     }
     if (nova) {
       pipe(s * 0.097, 0.293)
@@ -357,9 +383,28 @@ export function tail(g: THREE.Group, m: Paints, p: Surface, mesh: Material, lit:
       ])
     } else {
       pipe(s * 0.567, 0.332)
+      lightStrip(
+        g,
+        lit,
+        1,
+        (u, v) => led(s, track(0.912 + 0.042 * v + u * 0.046), -0.035 + 0.071 * u, 0.037),
+        s < 0,
+      )
       for (const x of [0.711, 0.792]) {
-        const [a, y, z] = rear(s * x, 0.36, 0.023)
-        attach(g, new THREE.TorusGeometry(0.026, 0.006, 5, 16), lit, [a, y, z])
+        const [a, y, z] = rear(s * x, 0.36, 0.026)
+        attach(g, new THREE.CircleGeometry(0.04, 16), m.black, [a, y, z - 0.006])
+        lightStrip(
+          g,
+          lit,
+          16,
+          (u, v) => {
+            const angle = 2 * Math.PI * u
+            const r = 0.02 + 0.012 * v
+            return [a + r * Math.cos(angle), y + r * Math.sin(angle), z]
+          },
+          false,
+        )
+        attach(g, new THREE.CircleGeometry(0.012, 12), m.metal, [a, y, z - 0.004])
       }
     }
     // Venturi tunnels and vertical fences become visible from a low chase view.
@@ -383,9 +428,7 @@ export function tail(g: THREE.Group, m: Paints, p: Surface, mesh: Material, lit:
     )
   }
   if (!nova) box(g, m.carbon, [0, 0.389, z1 + 0.017], [0.658, 0.144, 0.052], 0.019)
-  const rainHeight = nova ? 0.157 : 0.196
-  box(g, m.black, [0, rainHeight, z1 + 0.006], [0.162, 0.068, 0.053], 0.008)
-  for (let i = -3; i <= 3; i++) box(g, lit, [i * 0.019, rainHeight, z1 + 0.036], [0.014, 0.048, 0.009])
+  rainLamp(g, m, lit, [0, nova ? 0.157 : 0.196, z1 + 0.058])
   const x = nova ? 0.765 : 0.698
   const y = led(1, x / w)[1]
   return [-x, y, z1 + 0.094]

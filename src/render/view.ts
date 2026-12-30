@@ -27,6 +27,7 @@ import { illumination } from './illumination.ts'
 import { addLandmarks } from './landmarks.ts'
 import { precipitation } from './precipitation.ts'
 import { replayCamera, type Shot, type Stage } from './replay-camera.ts'
+import { compression, placeCar } from './ride.ts'
 import { ringMarkers } from './ring-markers.ts'
 import { addRoad } from './road.ts'
 import { makeSky, reflections, sceneryTextures, surfaceMaterials } from './surfaces.ts'
@@ -35,7 +36,7 @@ import { trackShade } from './track-light.ts'
 import { addVenue } from './venue.ts'
 import { lakeArtwork } from './west-lake-loop.ts'
 import { wetView } from './wet-view.ts'
-import { rollWheels, suspension, updateDiscs } from './wheels.ts'
+import { updateDiscs } from './wheels.ts'
 
 type Finish = Pick<Visual, 'model' | 'tyre' | 'livery'>
 function matches(visual: Finish | undefined, model: Model, tyre: Tyre, livery: Livery) {
@@ -350,7 +351,6 @@ export function makeView(
         camera.far = farClip
         camera.updateProjectionMatrix()
       }
-    effects(race, !reducedMotion.matches, !!shot)
     const panes = shot && only === undefined ? 1 : race.humans
     const pane = w / panes
     const aspect = pane / h
@@ -369,24 +369,19 @@ export function makeView(
     for (const car of race.cars) {
       const model = models[car.id]
       const point = driverPose(race.circuit, car)
-      const heading = Math.atan2(point.tx, -point.tz)
+      const heading = placeCar(race.circuit, point, model, car)
+      model.fitShadow(race.circuit, point, model.group.quaternion, car.distance + car.coast, car.offset)
       const motion = Number(!reducedMotion.matches)
       const shake = motion * car.jolt * Math.sin(race.elapsed * 109)
       const gt = car.model !== 'formula'
-      const ride = suspension(race.circuit, car.distance + car.coast, car.offset, gt)
-      model.group.position.set(point.x, ride?.height ?? point.height, point.z)
-      model.group.rotation.set(Math.atan(point.grade), -heading, Math.atan(point.bank ?? 0), 'YXZ')
-      model.group.rotateY(-car.yaw)
-      model.frame.rotation.z =
+      model.frame.rotation.z +=
         motion * clamp(car.lateral * (gt ? 0.00168 : 0.0006), -0.04, 0.04) + shake * 0.018
-      model.frame.rotation.x = motion * clamp(car.accel * (gt ? 0.00132 : 0.00057), -0.023, 0.014)
-      const load = (('vertical' in point && point.vertical) || 0) * car.speed ** 2
-      model.frame.position.y = shake * 0.016 - motion * clamp(load * 0.003, -0.026, 0.021)
+      model.frame.rotation.x += motion * clamp(car.accel * (gt ? 0.00132 : 0.00057), -0.023, 0.014)
+      model.frame.position.y += shake * 0.016 - motion * compression(point, car)
       model.light.color.set(car.braking ? '#ffbf9d' : '#e50f26')
       updateDiscs(model.discs, car, race.sky)
       model.heads.visible = car.lights
       model.glow.material.opacity = car.braking ? 0.94 : car.lights ? 0.44 : 0.072
-      rollWheels(model.wheels, car, car.rack, car.spin, car.rearSpin, ride?.travel)
       if (shot || car.id >= race.humans) continue
       const cam = cameras[car.id]
       const look = looks[car.id]
@@ -424,6 +419,7 @@ export function makeView(
       }
       chaseCamera(cam, race, car, point, aspect, motion, shake, look, damping)
     }
+    effects(race, models, !reducedMotion.matches, !!shot)
     if (!gridReady && models.length > 1 && (warm || race.phase === 'countdown')) {
       // Cars on the last starting row can already be small in chase view
       // but fill the windshield on the first switch. Exercise both sets of

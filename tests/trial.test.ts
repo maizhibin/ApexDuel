@@ -312,8 +312,7 @@ test('a flying start carries speed, timing and the new personal ghost into each 
   approx(trial.reference?.[0].distance ?? 0, grid)
   assert.equal(ghostPose(trial, trial.lapStart)?.distance, course.length + grid)
   const marks: number[][] = []
-  // Alternate four driving styles so flying laps can win different sectors
-  // instead of repeating the same line and tying at millisecond precision.
+  // Alternate four driving styles so flying laps can win different sectors.
   const drivers = Array.from({ length: 4 }, (_, index) => makeAI(course, car, 'normal', index))
   race.brains[0] = (...args) => drivers[trial.completed % drivers.length](...args)
   for (let i = 0; i < 400 / timeStep && trial.completed < 8; i++) {
@@ -338,16 +337,24 @@ test('a flying start carries speed, timing and the new personal ghost into each 
   }
   assert.equal(trial.completed, 8)
   assert.ok(new Set(trial.sectorLaps).size > 1)
-  assert.equal(trial.result?.time, Math.min(...car.lapTimes))
+  // A later lap can be faster by a fraction of a millisecond and still
+  // tie on the clock. Keep the first time and trace at the displayed best.
+  function winner(times: number[]) {
+    const millis = times.map((time) => Math.round(time * 1000))
+    return millis.indexOf(Math.min(...millis))
+  }
+  const best = winner(car.lapTimes)
+  assert.equal(trial.bestLap, best + 1)
+  assert.equal(trial.result?.time, car.lapTimes[best])
   approx(
     car.lapTimes.reduce((sum, d) => sum + d, 0),
     trial.lapStart,
   )
   for (const i of [0, 1, 2]) {
-    approx(
-      trial.sectors[i].time,
-      Math.min(initial.splits[i] - (initial.splits[i - 1] ?? 0), ...marks.map((s) => s[i])),
-    )
+    const times: number[] = [initial.splits[i] - (initial.splits[i - 1] ?? 0), ...marks.map((s) => s[i])]
+    const lap = winner(times)
+    assert.equal(trial.sectorLaps[i], lap + 1)
+    assert.equal(trial.sectors[i].time, times[lap])
     assert.ok(trial.sectors[i].trace)
   }
   assert.ok(trial.result?.trace)

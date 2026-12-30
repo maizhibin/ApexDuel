@@ -1,14 +1,16 @@
 import * as THREE from 'three'
 import { type Circuit, gantryDistances, type Point, type Sample } from '../game/circuit.ts'
 import { forestBands, ringCanopy } from '../game/nordschleife-data.ts'
+import { classicVenue } from './classic-scenery.ts'
 import { spectators, terrace } from './crowd.ts'
 import { type FlagFabric, flagFabric, homeFlag } from './flags.ts'
 import { treeBelt } from './gp-grounds.ts'
 import { type Batch, batch, lit, paintTexture, seeded, solid, type XYZ } from './graphics.ts'
 import { type Stand, venueLayout } from './grounds.ts'
-import { district, originalScenery } from './original-scenery.ts'
+import { circuitColours, originalScenery } from './original-scenery.ts'
 import { addRingVenue, t13Board } from './ring-venue.ts'
 import { place, roadPanels, trackPoint } from './road.ts'
+import { addSpeedway } from './skywing.ts'
 import type { Surfaces } from './surfaces.ts'
 
 function board(title: string, accent: string, background: string, start = false, station?: string) {
@@ -66,7 +68,7 @@ function board(title: string, accent: string, background: string, start = false,
 }
 
 function createBrands(circuit: Circuit) {
-  const districtName = circuit.theme && district[circuit.theme]
+  const districtName = circuitColours(circuit)
   return [
     board('APEX', '#ffcb12', '#131927'),
     districtName
@@ -505,8 +507,8 @@ function observationWheel(parent: THREE.Group, mat: Surfaces, centre: Point) {
   parent.add(wheel)
   const legs = new THREE.Group()
   for (const s of [-1, 1]) {
-    b.beam([s * 10, -24, 4], [0, 0, 2.2], 1.02, color)
-    b.beam([s * 10, -24, -4], [0, 0, -2.2], 1.02, color)
+    b.beam([s * 10, -24.4, 4], [0, 0, 2.2], 1.02, color)
+    b.beam([s * 10, -24.4, -4], [0, 0, -2.2], 1.02, color)
   }
   b.addTo(legs)
   legs.position.copy(wheel.position)
@@ -547,7 +549,11 @@ function treeLine(
   ]
   const forest = circuit.series === 'ring'
   const gp = circuit.series === 'f1'
-  const direction = (forest || gp) && circuit.reversed ? -1 : 1
+  const classic = classicVenue(circuit)
+  const firs = classic?.site === 'gondola'
+  const oval = classic?.site === 'speedway'
+  const hillside = gp || !!classic
+  const direction = (forest || gp || classic) && circuit.reversed ? -1 : 1
   const bands = forestBands.length - 1
   const field = (x: number, z: number): XYZ => [x, circuit.groundAt(x, z) + 0.018, z]
   function followsTerrain(a: XYZ, b: XYZ, t = 0.5) {
@@ -566,7 +572,7 @@ function treeLine(
     // Check the rendered diagonal as well as each edge. Even if the centre
     // fits, an edge can hover well above a bank or a drainage channel.
     if (
-      gp &&
+      hillside &&
       (!followsTerrain(nearLeft, farRight) ||
         !followsTerrain(nearLeft, farRight, 0.25) ||
         !followsTerrain(nearLeft, farRight, 0.75) ||
@@ -584,6 +590,8 @@ function treeLine(
     if (!forest && (s < 85 || s > circuit.length - 103)) continue
     const garden = circuit.theme === 'lake' && (s < 332 || s > circuit.length - 332)
     for (const side of [-1, 1]) {
+      // Keep the infield open so drivers can see across the oval.
+      if (oval && (side > 0 || rand() < 0.25)) continue
       const belt = gp && treeBelt(circuit.country, s, side)
       if (gp && !belt && (circuit.country === '奥地利' || circuit.country === '英国')) continue
       // Keep the Shanghai infield open. Distant planted rows are a
@@ -592,7 +600,7 @@ function treeLine(
       // Vary the depths and colours of the tree line. Short, partly buried
       // saplings fill in the space below the mature crowns on the forest lap.
       const first = forest && rand() < 0.47 ? -1 : 0
-      for (let i = first; i < (forest ? bands : 3); i++) {
+      for (let i = first; i < (forest ? bands : oval ? 1 : 3); i++) {
         // The LiDAR canopy describes the land to either side of the
         // forward course. Keep the same gaps and skyline in reverse.
         const row = (side < 0 ? 0 : bands) + Math.max(0, i)
@@ -600,7 +608,15 @@ function treeLine(
         if (forest && (crown < 3 || (i < 0 && crown < 8))) continue
         const shrub = i < 0 || (garden && i === 1) || (forest && crown < 6)
         if (park && (i > 0 || rand() < 0.42)) continue
-        const type = shrub || park ? (rand() < 0.67 ? 2 : 0) : Math.floor(rand() * 4)
+        const type = firs
+          ? rand() < 0.81
+            ? 0
+            : 1
+          : shrub || park
+            ? rand() < 0.67
+              ? 2
+              : 0
+            : Math.floor(rand() * 4)
         const [left, right] = regions[type]
         const h = belt
           ? belt[4] * (0.69 + i * 0.14 + 0.26 * rand())
@@ -610,11 +626,12 @@ function treeLine(
               ? 2.8 + rand() * 3.7
               : forest
                 ? crown * (0.88 + rand() * 0.24)
-                : (8 + rand() * 7) * (1 + i * 0.24)
+                : ((firs ? 11 : 8) + rand() * 7) * (1 + i * 0.24)
         const r = ((h * (right - left)) / 1774) * (shrub ? 1.45 : 1)
         let d: number
         if (belt) d = belt[2] + ((i + rand()) / 3) * (belt[3] - belt[2])
         else if (park) d = 75 + 38 * rand()
+        else if (oval) d = 45 + 20 * rand()
         else if (garden && shrub) d = 31 + rand() * 8
         else if (i < 0) d = 14.35 + r + rand() * 4
         else if (forest)
@@ -623,14 +640,15 @@ function treeLine(
         const loc = circuit.at(direction * (s + rand() * 7), direction * side * d)
         if (!canPlant(loc, r)) continue
         const level = circuit.groundAt(loc.x, loc.z)
-        const root = level - (shrub ? h * 0.31 : forest ? h * 0.045 : 0.29)
+        const root = level - (shrub ? h * 0.31 : forest || firs ? h * 0.045 : 0.29)
         const top = level + h - (shrub ? h * 0.31 : 0)
-        const color = lit(forest ? '#b9d8c5' : '#ffffff', 0.74 + rand() * 0.34)
+        const color = lit(firs ? '#99dbff' : forest ? '#b9d8c5' : '#ffffff', 0.74 + rand() * 0.34)
         const shadeColor = lit(color, forest ? 0.52 : 0.66)
         if (!forest || i === 0) {
-          const reach = forest || gp ? Math.min(4.2, r * 1.2) : h * 0.38
-          const depth = forest || gp ? Math.min(3, r * 0.83) : r
-          if (!shadow(loc.x, loc.z, reach, depth) && gp) shadow(loc.x, loc.z, reach * 0.45, depth * 0.45)
+          const reach = forest || hillside ? Math.min(4.2, r * 1.2) : h * 0.38
+          const depth = forest || hillside ? Math.min(3, r * 0.83) : r
+          if (!shadow(loc.x, loc.z, reach, depth) && hillside)
+            shadow(loc.x, loc.z, reach * 0.45, depth * 0.45)
         }
         const angle = Math.atan2(loc.tx, -loc.tz) + (forest ? rand() * Math.PI : 0.48)
         for (let j = 0; j < 2; j++) {
@@ -665,7 +683,7 @@ export function addVenue(parent: THREE.Group, circuit: Circuit, mat: Surfaces, t
   const ring = circuit.series === 'ring'
   const brands = ring ? [] : createBrands(circuit)
   const layout = venueLayout(circuit)
-  const { gp } = layout
+  const { gp, straightSign } = layout
   const direction = gp?.sign ?? 1
   const station = homeFlag(circuit.country)
   const host = station ? flagFabric(station) : undefined
@@ -673,7 +691,7 @@ export function addVenue(parent: THREE.Group, circuit: Circuit, mat: Surfaces, t
   const b = batch(mat.base)
   const { at } = circuit
   const gantries = ring ? [0] : gantryDistances(circuit.length)
-  const name = circuit.theme ? district[circuit.theme].station : station?.title
+  const name = circuitColours(circuit)?.station ?? station?.title
   const crossing = (title: 'START' | 'FINISH') =>
     ring ? t13Board(title) : board(title, '#ffcc0a', '#121928', true, name)
   const gantryMaterial = crossing('START')
@@ -725,7 +743,7 @@ export function addVenue(parent: THREE.Group, circuit: Circuit, mat: Surfaces, t
   }
   let batchStart = 0
   for (const { distance: s, side, stand, flags } of layout.straights) {
-    const progress = s * direction
+    const progress = s * straightSign
     if (progress - batchStart >= 162) {
       b.addTo(parent)
       batchStart = progress
@@ -739,7 +757,7 @@ export function addVenue(parent: THREE.Group, circuit: Circuit, mat: Surfaces, t
       railBanner(
         b,
         circuit,
-        s + 8 * i * direction,
+        s + 8 * i * straightSign,
         side,
         brands[Math.floor(progress / 54) % brands.length],
       )
@@ -775,6 +793,7 @@ export function addVenue(parent: THREE.Group, circuit: Circuit, mat: Surfaces, t
     }
     b.addTo(parent)
   }
+  addSpeedway(parent, mat.base, layout.speedway, crowd)
   const move = originalScenery(parent, circuit, mat, layout.canBuild)
   if (!circuit.theme || circuit.theme === 'lake') treeLine(parent, circuit, trees, layout.canPlant)
   const wheel = layout.wheel ? observationWheel(parent, mat, layout.wheel) : new THREE.Group()

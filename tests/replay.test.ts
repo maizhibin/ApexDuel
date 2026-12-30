@@ -73,6 +73,7 @@ test('multiple ring wraps preserve all six cars, interpolated body pose, showers
       car.coast = t * 0.1
       car.offset = t / 25 - car.id
       car.speed = t + car.id
+      car.slip = t / 25 - car.id
       car.yaw = t / 200
       car.rack = -t / 150
       car.spin = 102000 + t * 63.456
@@ -80,8 +81,8 @@ test('multiple ring wraps preserve all six cars, interpolated body pose, showers
       car.accel = 0.35 * t
       car.lateral = 0.03 * t
       car.jolt = t / 95
-      car.braking = t >= 60
-      car.lights = t < 60
+      car.braking = t >= 60 || car.id === 1
+      car.lights = t < 60 && car.id !== 2
     }
     recorder.capture()
   }
@@ -100,6 +101,7 @@ test('multiple ring wraps preserve all six cars, interpolated body pose, showers
     close(car.coast, t / 10)
     close(car.offset, t / 25 - car.id)
     close(car.speed, t + car.id)
+    close(car.slip, t / 25 - car.id)
     close(car.yaw, t / 200)
     close(car.rack, -t / 150)
     close(car.spin, 102000 + t * 63.456)
@@ -107,8 +109,8 @@ test('multiple ring wraps preserve all six cars, interpolated body pose, showers
     close(car.accel, t * 0.35)
     close(car.lateral, t * 0.03)
     close(car.jolt, t / 95)
-    assert.equal(car.braking, false)
-    assert.equal(car.lights, true)
+    assert.equal(car.braking, car.id === 1)
+    assert.equal(car.lights, car.id !== 2)
     assert.equal(car.model, race.cars[car.id].model)
     assert.equal(car.pattern, race.cars[car.id].pattern)
     assert.equal(car.paint, race.cars[car.id].paint)

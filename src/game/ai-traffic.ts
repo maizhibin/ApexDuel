@@ -1,5 +1,6 @@
 import { type Circuit, clamp, mix, wrap } from './circuit.ts'
 import type { TrafficCar } from './city-traffic.ts'
+import { hasKerb, kerbProfile } from './cross-section.ts'
 import type { Car } from './race.ts'
 import { tyreGrip } from './vehicles.ts'
 
@@ -19,6 +20,12 @@ type Traffic = {
 
 export function lateralSpeed(car: Car) {
   return car.speed * Math.sin(car.yaw) + car.slip * Math.cos(car.yaw)
+}
+
+const laneMargin = 1.45
+
+function passingWidth(car: Car, other: Car, cos: number, sin: number) {
+  return (car.spec.width + other.spec.width * Math.abs(cos) + other.spec.length * Math.abs(sin)) * 0.5
 }
 
 // Check the free side of every projected car and the midpoint of any gap
@@ -64,20 +71,34 @@ export function racecraft(
   const traffic: Traffic[] = []
 
   function stationaryCars(car: Car, cars: Car[], speed: number, target: number) {
-    // Reserve steering grip early if the car ahead has stopped on or just
-    // before a corner. The driver may also have to follow someone through
-    // the same opening, so check for obstructions before planning a tow.
+    // A car stopped just after a corner can look safe from its position
+    // on the straight. Keep steering grip through the preceding second of
+    // the planned line, as well as through the exit of the pass.
     let obstruction = false
     for (const other of cars) {
       if (other === car || other.speed >= 7 || other.finish !== null) continue
       const gap = wrap(other.distance - car.distance + length * 0.5, length) - length * 0.5
       if (gap > -8 && gap < speed * 2.8 + 7) {
         if (gap < speed * 1.7 + 7) obstruction = true
-        const here = Math.abs(circuit.at(other.distance).bend)
+        const pace = plan(other.distance)
+        const approach = other.distance - Math.min(45, pace)
+        const entry = Math.abs(circuit.at(approach).bend)
+        const road = circuit.at(other.distance)
+        const here = Math.abs(road.bend)
         const exit = Math.abs(circuit.at(other.distance + 45).bend)
-        const curve = clamp((Math.max(here, exit) - 0.001) * 180, 0, 1)
-        if (curve > 0) {
-          const pass = plan(other.distance) * (1 - 0.18 * curve)
+        const curve = clamp((Math.max(entry, here, exit) - 0.001) * 180, 0, 1)
+        // On narrow stretches reserve a lane margin for each car. If
+        // that won't fit, slow before pulling out, even on a straight.
+        const clearance = passingWidth(car, other, Math.cos(other.yaw), Math.sin(other.yaw))
+        const narrow =
+          clearance + 2 * laneMargin > (road.halfWidth ?? car.roadEdge) + Math.abs(other.offset)
+        if (curve > 0 || narrow) {
+          // Leave more steering grip for the extra sideways travel past
+          // a car at an angle. Parallel cars keep their usual corner pace.
+          const extra = Math.max(0, clearance - (car.spec.width + other.spec.width) * 0.5)
+          const corner = Math.min(plan(approach), pace) * (1 - 0.18 * curve - 0.06 * extra)
+          // Keep stopping distance within 40 m on half the available grip.
+          const pass = narrow ? Math.min(corner, Math.sqrt(40 * car.spec.grip)) : corner
           target = Math.min(
             target,
             Math.sqrt(pass * pass + car.spec.grip * Math.max(0, gap - speed * 1.45)),
@@ -88,11 +109,34 @@ export function racecraft(
     return { obstruction, target }
   }
 
+  // A sideways car can block both ordinary lanes on the Nordschleife.
+  // Allow just the outer tyres onto a kerb or open grass, checking each
+  // side independently so gravel beds and concrete bowls stay off limits.
+  function passingEdge(car: Car, side: number, edge: number) {
+    if (circuit.series !== 'ring') return edge
+    for (const t of traffic) {
+      const clearance = t.halfWidth + 0.5
+      if (Math.abs(t.other.speed) >= 7 || clearance <= edge + Math.abs(t.other.offset)) continue
+      const distance = car.distance + t.gap
+      const road = circuit.at(distance)
+      const verge = circuit.vergeAt(distance, side)
+      const here = circuit.vergeAt(car.distance, side)
+      if (verge.sand || here.sand || (road.apron ?? 0) * side < 0) continue
+      const shoulder = hasKerb(road, side) ? kerbProfile.crest : 0.65
+      const width = Math.min(car.roadEdge, road.halfWidth ?? car.roadEdge)
+      const limit = Math.min(width + shoulder, verge.wall - 1, here.wall - 1) - car.spec.width * 0.5
+      edge = Math.max(edge, Math.min(limit, clearance + side * t.other.offset))
+    }
+    return edge
+  }
+
   function passTraffic(car: Car, speed: number, line: number, target: number, wet: number) {
     const vx = lateralSpeed(car)
     // Leave the oncoming lane clear, including around a blind turn.
-    const edge = car.roadEdge - (circuit.series === 'f1' && traffic.some((t) => t.tight) ? 1.25 : 1.45)
-    line = chooseLane(car, traffic, line, street.length ? -1.72 : -edge, edge)
+    const edge =
+      car.roadEdge - (circuit.series === 'f1' && traffic.some((t) => t.tight) ? 1.25 : laneMargin)
+    const left = street.length ? -1.72 : -passingEdge(car, -1, edge)
+    line = chooseLane(car, traffic, line, left, passingEdge(car, 1, edge))
     let tight = false,
       urgent = false,
       hazard = false
@@ -152,10 +196,10 @@ export function racecraft(
     let best = Infinity
     for (const other of cars) {
       if (other === car || other.finish !== null) continue
-      // Keep the normal racing line and tow calculations for small slip
-      // angles. A turned driver can close from beyond the usual lookahead.
+      // A parked car angled just 30 degrees occupies over a metre more
+      // of each lane. Keep normal racing slip angles eligible for a tow.
       const cos = Math.cos(other.yaw)
-      const turned = cos < 0.8
+      const turned = cos < 0.8 || other.speed < 7
       const sin = turned ? Math.sin(other.yaw) : 0
       const pace = turned ? other.speed * cos - other.slip * sin : other.speed
       const closing = speed - pace
@@ -169,8 +213,7 @@ export function racecraft(
       const scale = turned ? Math.abs(cos) : 1
       const nose =
         (car.spec.length + other.spec.length * scale + other.spec.width * Math.abs(sin)) * 0.5 + 0.42
-      const halfWidth =
-        (car.spec.width + other.spec.width * scale + other.spec.length * Math.abs(sin)) * 0.5
+      const halfWidth = passingWidth(car, other, scale, sin)
       const approach = closing + clamp((car.accel - other.accel) * 0.31, 0, 4)
       const slow = pace < Math.max(7, speed * 0.62)
       const alongside = gap < nose + 1.95 && Math.abs(dx) > 1.34
@@ -248,9 +291,13 @@ export function racecraft(
         const crossing = Math.sqrt((2 * (halfWidth + Math.abs(dx))) / Math.max(1, grip))
         tight = gap < nose + closing * (crossing + 0.035 + wet * 0.015)
       }
-      const width = tight
-        ? halfWidth + 0.54
-        : halfWidth + (alongside ? 1.19 : pace < 7 ? 0.85 : 0.99) + wet * (pace < 7 ? 0 : 0.14)
+      // When passing a slower car in a bend, leave room for the tail
+      // to swing out. Ease off before reaching its bumper so the front
+      // tyres can hold the wider line even as the other driver turns in.
+      const reserve = pace >= 7 ? clamp((closing - 4) / 10, 0, 1) * clamp(Math.abs(bend) * 100, 0, 1) : 0
+      if (reserve && gap > 0) target = Math.min(target, freeSpeed * (1 - 0.12 * reserve))
+      const margin = alongside ? 1.19 : pace < 7 ? 0.85 + 0.34 * Math.abs(sin) : 0.99
+      const width = halfWidth + (tight ? 0.54 : margin + 0.55 * reserve + (pace < 7 ? 0 : wet * 0.14))
       traffic.push({
         other: turned ? { id: other.id, speed: pace, offset: other.offset } : other,
         gap,
@@ -298,7 +345,8 @@ export function racecraft(
     }
     if (traffic.length === 0) {
       if (tow) line = mix(line, tow.offset, 1 - 0.52 * wet)
-      return { line, target, hazard: false, urgent: false, tight: false }
+      const bound = car.roadEdge - 1.25
+      return { line: clamp(line, -bound, bound), target, hazard: false, urgent: false, tight: false }
     }
     return passTraffic(car, speed, line, target, wet)
   }

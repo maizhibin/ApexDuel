@@ -794,7 +794,8 @@ main[inert] {
 .vehicle-bars {
   display: grid;
   gap: clamp(5px, 1.12dvh, 15px);
-  max-width: min(28vw, 495px);
+  width: min(28vw, 495px);
+  max-width: 100%;
   margin: clamp(14px, 2.65dvh, 32px) 0;
 }
 .vehicle-bars > div {
@@ -1152,7 +1153,7 @@ body:is([data-screen="tracks"], [data-screen="cars"]) #save-warning {
     display: none;
   }
   .vehicle-bars {
-    max-width: none;
+    width: auto;
   }
   .vehicle-left {
     width: 37%;
@@ -1661,7 +1662,7 @@ body:is([data-screen="tracks"], [data-screen="cars"]) #save-warning {
     margin: 0.15em 0;
   }
   .vehicle-bars {
-    max-width: none;
+    width: auto;
     grid-template-columns: repeat(4, 1fr);
     gap: 3vw;
     margin: 2dvh 0 0;

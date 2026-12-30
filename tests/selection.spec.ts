@@ -173,6 +173,35 @@ test('setup and livery dialogs are optional and return to the same selection', a
   await selected(page, 'data-class=ring')
 })
 
+test('car performance tracks stay aligned when model names change length', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await openTracks(page)
+  await page.click('#solo')
+  await page.click('#track-next')
+  await page.evaluate(() => document.fonts.ready)
+
+  const measure = async (model: string) => {
+    await page.click(`[data-car=${model}]`)
+    await selected(page, `data-car=${model}`)
+    const widths = await page
+      .locator('#car-bars i')
+      .evaluateAll((tracks) => tracks.map((track) => track.clientWidth))
+    const speedEnd = await page
+      .locator('#car-bars b')
+      .first()
+      .evaluate((fill) => fill.getBoundingClientRect().right)
+    return { widths, speedEnd }
+  }
+
+  const amg = await measure('amg')
+  const huracan = await measure('huracan')
+  expect(amg.widths).toHaveLength(4)
+  expect(Math.min(...amg.widths)).toBeGreaterThan(0)
+  expect(amg.widths).toEqual(huracan.widths)
+  expect(amg.speedEnd).toBeGreaterThan(huracan.speedEnd)
+})
+
 test('switching GTs reuses showroom shaders and releases the old car buffers', async ({ page }) => {
   await page.goto('/')
   await openTracks(page)

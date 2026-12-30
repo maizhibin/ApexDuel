@@ -165,8 +165,12 @@ export function makeView(
   // meshes and the grid takes ownership if the selection is confirmed.
   let candidate: { id: number; visual: Visual } | undefined
   function cancelPreview() {
-    if (candidate) disposeGroup(candidate.visual.group)
+    if (!candidate) return
+    const { group } = candidate.visual
     candidate = undefined
+    // A replacement is drawn synchronously by studio.show. Let it acquire
+    // shared programs and textures before disposing the previous car.
+    queueMicrotask(() => disposeGroup(group))
   }
   function preview(id: number, model: Model, tyre: Tyre, livery: Livery) {
     if (matches(models[id], model, tyre, livery)) {

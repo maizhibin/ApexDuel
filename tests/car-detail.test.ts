@@ -35,6 +35,28 @@ test('a smaller index keeps triangle boundaries and leaves small and non-indexed
   assert.equal(compactIndex(panel.toNonIndexed(), 0.05), undefined)
 })
 
+test('thin wings keep their upper face and outboard endplates in the distance', () => {
+  // Both skins fit inside one cell. Put the hidden skin first in the buffer.
+  for (const side of [-1, 0, 1]) {
+    const wing = new THREE.BoxGeometry(1.8, 0.014, 0.22, 64, 1, 16)
+    wing.rotateZ(Math.PI - (side * Math.PI) / 2).translate(side, 0, 0)
+    const reduced = compactIndex(wing, 0.05)
+    assert.ok(reduced)
+    const { normal, position } = wing.attributes
+    let checked = 0
+    for (let j = 0; j < reduced.count; j++) {
+      const i = reduced.getX(j)
+      const span = side ? position.getY(i) : position.getX(i)
+      if (Math.abs(span) > 0.7 || Math.abs(position.getZ(i)) > 0.075) continue
+      const outward = side ? side * normal.getX(i) : normal.getY(i)
+      assert.ok(outward > 0.99, `side ${side} chose the inner surface`)
+      checked++
+    }
+    assert.ok(checked > 0)
+    wing.dispose()
+  }
+})
+
 test('a compact wheel faces its own side, keeps the tyre profile and has outward tread normals', () => {
   for (const side of [-1, 1]) {
     const wheel = distanceWheel(0.34, 0.135, side)
@@ -59,11 +81,15 @@ test('switching from a reflection to the grid restores paint, wheels and hidden 
   wheel.rotation.set(1, 0.2, 0)
   const tyre = new THREE.Mesh(
     new THREE.BoxGeometry(0.27, 0.66, 0.66),
-    new THREE.MeshStandardMaterial({ map: new THREE.Texture() }),
+    new THREE.MeshStandardMaterial({ name: 'tyre', map: new THREE.Texture() }),
+  )
+  const rotor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.023, 0.35, 0.35),
+    new THREE.MeshStandardMaterial({ name: 'front-disc', map: new THREE.Texture() }),
   )
   const hidden = new THREE.Group()
   hidden.visible = false
-  wheel.add(tyre, hidden)
+  wheel.add(rotor, tyre, hidden)
   const geometry = new THREE.PlaneGeometry(2, 2, 72, 72)
   const paint = new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({ color: 0xff5533 }))
   const decal = new THREE.Mesh(
@@ -93,6 +119,10 @@ test('switching from a reflection to the grid restores paint, wheels and hidden 
   assert.equal(compact.attributes.uv, geometry.attributes.uv)
   assert.equal(compact.attributes.normal, geometry.attributes.normal)
   assert.ok(!trim.visible && !tyre.visible && wheel.children.at(-1)?.visible)
+  const farWheel = wheel.children.at(-1)
+  assert.ok(farWheel instanceof THREE.Mesh && !rotor.visible)
+  farWheel.geometry.computeBoundingBox()
+  assert.ok(Math.abs(farWheel.geometry.boundingBox.max.y - 0.33) < 1e-6)
   assert.ok(moved.visible && decal.visible && light.visible && glass.visible)
   assert.equal(wheel.rotation.y, 0.2)
   // The mobile depth pass borrows the reduced index, never the visible
@@ -119,6 +149,7 @@ test('switching from a reflection to the grid restores paint, wheels and hidden 
   }
   show(false)
   assert.ok(paint.castShadow && trim.castShadow && tyre.castShadow)
+  assert.ok(rotor.visible)
   assert.ok(!paint.children[0].visible && !wheel.children.at(-1)?.visible)
   paint.material.color.set(0x003355)
   show(true)

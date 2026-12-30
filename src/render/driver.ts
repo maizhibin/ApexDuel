@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mix } from '../game/circuit.ts'
-import { type GT, patch, type Shell, shapes } from './gt-body.ts'
+import type { XYZ } from './graphics.ts'
+import { canopy, type GT, patch, type Shell, shapes } from './gt-body.ts'
 import { attach, box, type Paints, rod, standard } from './parts.ts'
 import { tube } from './trim.ts'
 
@@ -18,14 +19,23 @@ export function occupant(g: THREE.Group, m: Paints, model: GT, base: Shell) {
     return [x, deck(x, z) - 0.065, z]
   })
   box(g, m.black, [0, h - 0.077, (front + back) / 2], [w * 1.27, 0.032, back - front - 0.08], 0.014)
-  const dash = mix(front, back, 0.512) - 0.47
-  box(
-    g,
-    m.black,
-    [0, deck(0, nose) - 0.023, mix(nose, dash, 0.56)],
-    [1.409, 0.132, (dash - nose) * 0.84],
-    0.048,
-  )
+  const dash = seat - 0.47
+  const screen = canopy(model, base)
+  // Follow the lower corners of the windscreen so the dash never pokes
+  // through a low A-pillar, even on models with a high central bonnet.
+  const fascia = (u: number, v: number, d = 0): XYZ => {
+    const z = mix(nose + 0.071, dash, v)
+    const t = 2 * u - 1
+    const width = screen.widthAt(z)
+    const x = t * Math.min(0.714, width * 0.981)
+    const glass = screen.top(x / width, z)[1]
+    const top = deck(0, nose) + 0.043 - 0.021 * t ** 4 - 0.017 * v ** 6
+    return [x, Math.min(top, glass - 0.027) - d, z]
+  }
+  patch(g, m.black, 16, 7, fascia)
+  patch(g, m.black, 16, 1, (u, v) => fascia(u, 1, 0.132 * (1 - v)), true)
+  for (const edge of [0, 1])
+    patch(g, m.black, 7, 1, (u, v) => fascia(edge, u, 0.132 * (1 - v)), edge === 0)
   box(g, m.carbon, [-0.32, y - 0.237, dash - 0.06], [0.424, 0.161, 0.235], 0.06)
   for (const s of [-1, 1]) {
     const x = s * w * 0.683

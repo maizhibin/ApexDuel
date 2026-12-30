@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { mix } from '../game/circuit.ts'
 import type { Prototype } from '../game/vehicles.ts'
 import type { XYZ } from './graphics.ts'
-import { patch, raceDecal, windshieldBanner } from './gt-body.ts'
+import { patch, raceDecal, raceMirror, windshieldBanner } from './gt-body.ts'
 import { attach, body, box, type Material, type Paints, rod, standard } from './parts.ts'
 import { aero, headlamps, tail } from './prototype-aero.ts'
 import {
@@ -288,8 +288,7 @@ function wheelPods(g: THREE.Group, m: Paints, p: Surface, id: number, mesh: Mate
     // Keep the mirror outboard of the canopy and above the front wheel wake.
     const pos: XYZ = [s * 1.037, nova ? 0.681 : 0.71, nova ? -0.756 : -0.552]
     rod(g, m.carbon, shoulder(s, 0.33, pos[2] + 0.082), pos, 0.023, 0.012)
-    box(g, m.accent, pos, [0.184, 0.084, 0.124], 0.039).rotation.y = -s * 0.19
-    box(g, m.glass, [pos[0], pos[1], pos[2] + 0.052], [0.151, 0.058, 0.022], 0.01).rotation.y = -s * 0.19
+    raceMirror(g, m, pos, m.accent)
   }
 }
 

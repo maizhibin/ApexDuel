@@ -7,8 +7,11 @@ import { occupant } from './driver.ts'
 import { finishBody } from './finish.ts'
 import { paintTexture, tile, type XYZ } from './graphics.ts'
 import { type GT, lightStrip, patch, type Shell, sculpt, shapes, shell } from './gt-body.ts'
-import { hasFascia, headlamp, rears, taillight, wingEnd } from './gt-fascia.ts'
-import { darkLettering, wingGraphic } from './livery.ts'
+import { ductWall, projectedSurface, ventedPanel } from './gt-ducts.ts'
+import { hasFascia, headlamp, rears, roundHeadlamp, taillight } from './gt-fascia.ts'
+import { m4Front, m4Rear, m4Valance } from './gt-m4.ts'
+import { gtWing } from './gt-wing.ts'
+import { darkLettering } from './livery.ts'
 import {
   attach,
   blade,
@@ -25,7 +28,7 @@ import {
   wheel,
 } from './parts.ts'
 import { prototypeBody } from './prototype.ts'
-import { brand, marque } from './trim.ts'
+import { marque } from './trim.ts'
 
 type XY = [number, number]
 type Curve = XY[]
@@ -33,7 +36,7 @@ type Curve = XY[]
 function perforations() {
   const map = tile(
     paintTexture(128, 128, (ctx) => {
-      ctx.fillStyle = '#3c414b'
+      ctx.fillStyle = '#687180'
       ctx.fillRect(0, 0, 128, 128)
       for (let i = -1; i < 10; i++)
         for (let j = -1; j <= 5; j++) {
@@ -43,13 +46,21 @@ function perforations() {
             ctx.lineTo(i * 16 + 9.5 * Math.cos(angle), 32 * j + 16 * (i % 2) + 8.4 * Math.sin(angle))
           }
           ctx.closePath()
-          ctx.fillStyle = '#04060b'
+          ctx.fillStyle = '#020306'
           ctx.fill()
         }
     }),
   )
-  map.repeat.set(1.72, 1.72)
-  return standard('#989ca2', { map, roughness: 0.7, envMapIntensity: 0.085, side: THREE.DoubleSide })
+  map.repeat.set(1.95, 1.95)
+  return standard('#a2a8b2', {
+    map,
+    roughness: 0.57,
+    metalness: 0.29,
+    envMapIntensity: 0.058,
+    emissive: 0x383d41,
+    emissiveMap: map,
+    side: THREE.DoubleSide,
+  })
 }
 
 // Work in metres on either bumper. The depth function conforms to the rounded
@@ -67,25 +78,51 @@ function bumper(g: THREE.Group, m: Paints, base: Shell, dir: 1 | -1) {
     const [px, , pz] = base.corner(x, y, z)
     return [px, y, pz + dir * (bulge + round + layer)]
   }
-  patch(
-    g,
-    m.paint,
-    64,
-    28,
-    (u, v) => {
-      const x = base.panelWidth(z, v) * (2 * u - 1)
-      if (u === 0 || u === 1) return base.corner(x, mix(0.142, base.deck(width, z), v), z)
-      return face(x, mix(0.142, base.deck(x, z), v))
-    },
-    rear,
-  )
+  const openings: Curve[] = []
+  function inlet(mat: Material, pts: Curve, mirror: number, depth = 0.078, rim: Material = m.carbon) {
+    // A grille ending on the centreline is one opening, with no central wall.
+    const shared = pts[0][0] === 0 && pts[pts.length - 1][0] === 0
+    if (shared && mirror < 0) return
+    const contour: Curve = pts.map(([x, y]) => [x * mirror, y])
+    if (shared) for (let i = pts.length - 2; i > 0; i--) contour.push([-pts[i][0], pts[i][1]])
+    openings.push(contour)
+    ductWall(g, rim, face, contour, depth, rear)
+    poly(mat, contour, -depth + 0.002)
+  }
+  function close() {
+    const skin = ventedPanel(
+      (u, v) => {
+        const x = base.panelWidth(z, v) * (2 * u - 1)
+        return [x, mix(0.142, base.deck(u === 0 || u === 1 ? width : x, z), v)]
+      },
+      face,
+      rear,
+      openings,
+    )
+    attach(g, skin, m.paint, [0, 0, 0])
+  }
+  function cluster(mat: Material, pts: Curve, mirror: number, depth = 0.016) {
+    poly(mat, pts, depth, mirror)
+    const path = pts.map(([x, y]) => new THREE.Vector2(x * mirror, y))
+    if (THREE.ShapeUtils.isClockWise(path)) path.reverse()
+    for (const [i, a] of path.entries()) {
+      const b = path[(i + 1) % path.length]
+      if (a.x === 0 && b.x === 0) continue
+      patch(
+        g,
+        mat,
+        Math.ceil(a.distanceTo(b) / 0.047),
+        1,
+        (u, v) => face(mix(a.x, b.x, u), mix(a.y, b.y, u), mix(-0.008, depth, v)),
+        rear,
+      )
+    }
+  }
   function plane(mat: Material, x: number, y: number, w: number, h: number, layer = 0.018) {
     patch(g, mat, 10, 3, (u, v) => face(x + dir * (u - 0.5) * w, y + (v - 0.5) * h, layer), true)
   }
   function poly(mat: Material, pts: Curve, layer = 0.011, mirror = 1) {
-    const pos: number[] = [],
-      idx: number[] = [],
-      uv: number[] = []
+    const surface = projectedSurface(face, rear, layer)
     const path = pts.map(([x, y]) => new THREE.Vector2(x * mirror, y))
     const triangles = THREE.ShapeUtils.triangulateShape(path, [])
     // Subdivide the painted faces to follow the curvature at the centre.
@@ -100,27 +137,20 @@ function bumper(g: THREE.Group, m: Paints, base: Shell, dir: 1 | -1) {
         triangle(ab, bc, ca, n - 1)
         return
       }
-      const k = pos.length / 3
-      for (const point of [a, b, c]) {
-        pos.push(...face(point.x, point.y, layer))
-        uv.push(point.x * 5, point.y * 5)
-      }
-      idx.push(k, rear ? k + 1 : k + 2, rear ? k + 2 : k + 1)
+      surface.triangle(surface.vertex(a.x, a.y), surface.vertex(b.x, b.y), surface.vertex(c.x, c.y))
     }
-    // A rear vent can span most of the bumper. Its outer edge must stay
-    // above the rounded paint without oversampling small slats and seams.
-    let depth = 2
-    if (rear) {
-      const span = new THREE.Box2().setFromPoints(path).getSize(new THREE.Vector2())
-      depth = clamp(Math.ceil(Math.log2(Math.max(span.x, span.y) / 0.12)), 0, 3)
-    }
+    // Match the wide tail panels to the curvature without over-sampling small trim.
+    const span = new THREE.Box2().setFromPoints(path).getSize(new THREE.Vector2())
+    const size = span.length()
+    const depth = rear
+      ? clamp(Math.ceil(Math.log2(Math.max(span.x, span.y) / 0.12)), 0, 3)
+      : size < 0.074
+        ? 0
+        : size < 0.176
+          ? 1
+          : 2
     for (const [a, b, c] of triangles) triangle(path[a], path[b], path[c], depth)
-    const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-    geo.setIndex(idx)
-    geo.computeVertexNormals()
-    attach(g, geo, mat, [0, 0, 0])
+    attach(g, surface.geometry(), mat, [0, 0, 0])
   }
   function line(mat: Material, pts: Curve, size: number, layer = 0.023, mirror = 1) {
     for (let i = 1; i < pts.length; i++) {
@@ -182,7 +212,7 @@ function bumper(g: THREE.Group, m: Paints, base: Shell, dir: 1 | -1) {
     )
   }
   function label(
-    legend: string | typeof numberText,
+    legend: string,
     x: number,
     y: number,
     w: number,
@@ -190,26 +220,24 @@ function bumper(g: THREE.Group, m: Paints, base: Shell, dir: 1 | -1) {
     layer = 0.027,
     dark: boolean | 'auto' = false,
   ) {
-    const digits = typeof legend === 'function'
-    const width = digits ? 256 : 768
-    const draw = (ctx: CanvasRenderingContext2D, { palette, raceNumber }: Livery) => {
-      const text = digits ? legend(raceNumber) : legend
+    const width = 768
+    const draw = (ctx: CanvasRenderingContext2D, { palette }: Livery) => {
       ctx.fillStyle = (dark === 'auto' ? darkLettering(palette) : dark) ? '#141821' : '#f6f8ff'
       ctx.textAlign = 'center'
       ctx.font = 'italic 900 112px Barlow, sans-serif'
       ctx.letterSpacing = '7px'
       ctx.translate(width / 2, 0)
-      ctx.scale((width * 0.944) / ctx.measureText(text).width, 1)
-      ctx.fillText(text, 0, 104)
+      ctx.scale((width * 0.944) / ctx.measureText(legend).width, 1)
+      ctx.fillText(legend, 0, 104)
     }
     const map =
-      digits || dark === 'auto'
-        ? m.texture(width, 128, draw, digits ? 'digits' : 'colors')
+      dark === 'auto'
+        ? m.texture(width, 128, draw, 'colors')
         : paintTexture(width, 128, (ctx) => draw(ctx, m.livery))
     const mat = new THREE.MeshBasicMaterial({ map, alphaTest: 0.43 })
     plane(mat, x, y, w, h, layer)
   }
-  return { z, width, poly, line, rail, face, plane, label }
+  return { z, width, poly, line, rail, face, plane, label, inlet, cluster, close }
 }
 export type Bumper = ReturnType<typeof bumper>
 
@@ -253,6 +281,86 @@ function badge(g: THREE.Group, m: Paints, model: GT, pos: XYZ, size: number, rea
   }
 }
 
+// Pack the three rear placards into a single draw. The two smaller panels
+// use independent positions so they can clear the different exhaust layouts.
+function placards(g: THREE.Group, m: Paints, panel: Bumper, model: GT, id: number) {
+  const bmw = model === 'm4'
+  const map = m.texture(
+    1024,
+    160,
+    (ctx, { raceNumber }) => {
+      ctx.fillStyle = '#0e1218'
+      ctx.fillRect(0, 0, 1024, 160)
+      ctx.textAlign = 'center'
+      if (bmw) {
+        ctx.save()
+        ctx.transform(1, 0, -0.41, 1, 0, 0)
+        for (const [i, c] of ['#52c6f3', '#20419d', '#eb102f'].entries()) {
+          ctx.fillStyle = c
+          ctx.fillRect(91 + 33 * i, 40, 31, 80)
+        }
+        ctx.restore()
+      }
+      ctx.fillStyle = '#f3f5fa'
+      ctx.font = 'italic 900 106px Barlow, sans-serif'
+      ctx.fillText(bmw ? 'M Motorsport' : marque[model], bmw ? 377 : 318, 116, bmw ? 442 : 542)
+      for (const x of [26, 612]) {
+        ctx.beginPath()
+        ctx.arc(x, 80, 7, 0, 2 * Math.PI)
+        ctx.fillStyle = '#969da0'
+        ctx.fill()
+      }
+      ctx.fillStyle = '#f8f9fb'
+      ctx.fillRect(647, 6, 178, 148)
+      ctx.fillStyle = '#10131b'
+      ctx.font = 'italic 900 157px Barlow, sans-serif'
+      ctx.fillText(numberText(raceNumber), 733, 133, 157)
+      ctx.fillStyle = '#f2f4fa'
+      ctx.fillRect(838, 12, 180, 136)
+      ctx.fillStyle = '#14191f'
+      ctx.fillRect(845, 19, 166, 122)
+      ctx.fillStyle = '#f2f4fa'
+      ctx.font = 'italic 900 80px Barlow, sans-serif'
+      ctx.fillText('PRO', 927, 108, 149)
+    },
+    'digits',
+  )
+  const material = standard('#e8e8ef', {
+    map,
+    roughness: 0.42,
+    envMapIntensity: 0.25,
+    emissive: 0x8b8b8b,
+    emissiveMap: map,
+  })
+  const board = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    start: number,
+    end: number,
+    layer: number,
+  ) => {
+    const mesh = patch(
+      g,
+      material,
+      12,
+      4,
+      (u, v) => panel.face(x + w * (u - 0.5), y + (v - 0.5) * h, layer),
+      true,
+    )
+    const uv = mesh.geometry.getAttribute('uv')
+    for (let i = 0; i < uv.count; i++) uv.setX(i, mix(start + 2, end - 2, uv.getX(i)) / 1024)
+  }
+  const h = hasFascia(model) ? rears[model].plate : model === 'gt3r' ? 0.441 : 0.432
+  const small = model === 'f296'
+  const w = small ? 0.428 : 0.498
+  board(0, h, w, small ? 0.089 : 0.117, 0, 640, bmw ? 0.078 : 0.043)
+  const x = (id % 2 === 0 ? -1 : 1) * (model === 'm720' ? 0.642 : 0.484)
+  board(x, 0.436, 0.159, 0.126, 640, 832, bmw ? 0.077 : 0.041)
+  if (m.pattern === 0) board(-x, 0.444, 0.15, 0.088, 832, 1024, bmw ? 0.077 : 0.041)
+}
+
 function back(
   g: THREE.Group,
   m: Paints,
@@ -275,165 +383,13 @@ function back(
     amg = model === 'amg',
     porsche = model === 'gt3r',
     lambo = model === 'huracan'
-  const hip = base.deck(0, z)
   const edge = base.width(z)
-  const spoilerY = shapes[model].wing
-  const wingZ = vehicles[model].length * 0.5 - 0.186
-  const wingMat = standard('#fff', {
-    map: wingGraphic(brand[model], m),
-    roughness: 0.42,
-    metalness: 0.19,
-    envMapIntensity: 0.29,
-  })
-  const style = shapes[model].style
-  const w = style === 'wedge' ? 0.964 : style === 'coupe' ? 0.942 : style === 'mid' ? 0.922 : 0.975
-  const backLip = wingZ + 0.145
-  // Separate end plates and curved wing with two load-bearing struts.
-  patch(g, m.carbon, 28, 8, (u, v) => [
-    (u * 2 - 1) * w,
-    spoilerY - 0.013 + 0.024 * Math.cos(u * Math.PI * 2) + 0.055 * (v - 0.36) ** 2 * 3,
-    wingZ - 0.214 + 0.355 * v,
-  ])
-  box(g, m.carbon, [0, spoilerY + 0.03, backLip], [w * 2, 0.139, 0.056], 0.018).rotation.x = 0.17
-  box(g, m.accent, [0, spoilerY + 0.098, backLip - 0.013], [w * 2, 0.014, 0.065], 0.005)
-  const faceWing = attach(g, new THREE.PlaneGeometry(2 * w - 0.018, 0.118), wingMat, [
-    0,
-    spoilerY + 0.036,
-    backLip + 0.03,
-  ])
-  faceWing.rotation.x = 0.17
-  box(g, m.carbon, [0, hip + 0.012, z - 0.034], [edge * 1.83, 0.039, 0.089], 0.014).rotation.x = -0.21
+  gtWing(g, m, model, base)
   for (const sign of [-1, 1]) {
-    const px =
-      sign * (style === 'coupe' ? 0.484 : style === 'wedge' ? 0.386 : style === 'mid' ? 0.355 : 0.435)
-    const foot = z - (porsche ? 0.48 : 0.252)
-    const y = base.deck(px, foot)
-    const high = porsche || style === 'sedan' || style === 'mid'
-    const top: XYZ = [px, spoilerY + (high ? 0.044 : -0.005), wingZ - (high ? 0.212 : 0.06)]
-    rod(g, m.carbon, [px, y - 0.034, foot + 0.048], top, 0.043, 0.033)
-    rod(g, m.carbon, [px, y - 0.026, foot + 0.17], top, 0.03, 0.027)
-    rod(g, m.carbon, top, [px, spoilerY + 0.008, wingZ + 0.053], 0.03)
-    box(g, m.carbon, [px, y + 0.018, foot + 0.104], [0.101, 0.04, 0.256], 0.009)
-    if (hasFascia(model)) {
-      wingEnd(g, m, model, [sign * w, spoilerY, wingZ])
-    } else {
-      const end = box(
-        g,
-        m.carbon,
-        [sign * w, spoilerY + 0.016, wingZ - 0.018],
-        [0.031, 0.251, 0.484],
-        0.014,
-      )
-      end.rotation.x = -0.196
-      box(
-        g,
-        m.accent,
-        [sign * w, spoilerY + 0.043, wingZ + 0.229],
-        [0.039, 0.163, 0.017],
-        0.006,
-      ).rotation.x = -0.196
-      box(g, m.paint, [sign * (w + 0.017), spoilerY + 0.062, wingZ], [0.012, 0.097, 0.364]).rotation.x =
-        -0.184
-    }
     if (bmw) {
-      poly(
-        mesh,
-        [
-          [0.623, 0.469],
-          [0.82, 0.541],
-          [0.887, 0.501],
-          [0.842, 0.235],
-          [0.712, 0.211],
-          [0.682, 0.354],
-        ],
-        0.015,
-        sign,
-      )
-      for (let j = 0; j < 4; j++)
-        line(
-          m.carbon,
-          [
-            [0.712, 0.306 + 0.042 * j],
-            [0.866, 0.324 + 0.042 * j],
-          ],
-          0.012,
-          0.028,
-          sign,
-        )
-      const outer: Curve = [
-        [0.242, 0.727],
-        [0.881, 0.788],
-        [0.884, 0.603],
-        [0.646, 0.579],
-        [0.502, 0.648],
-        [0.285, 0.655],
-      ]
-      poly(m.black, outer, 0.016, sign)
-      poly(
-        smoked,
-        [
-          [0.266, 0.719],
-          [0.867, 0.769],
-          [0.85, 0.63],
-          [0.646, 0.592],
-          [0.5, 0.667],
-          [0.303, 0.666],
-        ],
-        0.022,
-        sign,
-      )
-      rail(
-        lit,
-        [
-          [0.299, 0.699],
-          [0.569, 0.719],
-          [0.856, 0.747],
-          [0.798, 0.666],
-          [0.62, 0.653],
-          [0.564, 0.708],
-        ],
-        0.026,
-        0.028,
-        sign,
-      )
-      rail(
-        lit,
-        [
-          [0.426, 0.687],
-          [0.529, 0.686],
-          [0.589, 0.645],
-          [0.685, 0.618],
-          [0.807, 0.633],
-        ],
-        0.013,
-        0.029,
-        sign,
-      )
-      for (let j = 0; j < 4; j++)
-        rail(
-          lit,
-          [
-            [0.635 + 0.048 * j, 0.685],
-            [0.673 + 0.048 * j, 0.717],
-          ],
-          0.009,
-          0.032,
-          sign,
-        )
-      line(
-        m.shade,
-        [
-          [0.572, 0.814],
-          [0.543, 0.574],
-          [0.432, 0.533],
-          [0.013, 0.533],
-        ],
-        0.008,
-        0.013,
-        sign,
-      )
+      m4Rear(g, m, panel, base, mesh, sign, smoked, lit)
     } else if (amg) {
-      poly(
+      panel.inlet(
         mesh,
         [
           [0.136, 0.452],
@@ -443,7 +399,6 @@ function back(
           [0.633, 0.241],
           [0.194, 0.275],
         ],
-        0.019,
         sign,
       )
       const housing: Curve = [
@@ -455,7 +410,7 @@ function back(
         [0.608, 0.606],
         [0.303, 0.63],
       ]
-      poly(m.black, housing, 0.013, sign)
+      panel.cluster(m.black, housing, sign, 0.013)
       poly(
         smoked,
         [
@@ -520,14 +475,14 @@ function back(
         [
           [0, 0.708],
           [0.905, 0.698],
-          [0.903, 0.445],
-          [0.737, 0.313],
-          [0, 0.34],
+          [0.903, 0.515],
+          [0.732, 0.566],
+          [0, 0.566],
         ],
         0.017,
         sign,
       )
-      poly(
+      panel.inlet(
         mesh,
         [
           [0, 0.566],
@@ -536,7 +491,6 @@ function back(
           [0.72, 0.367],
           [0, 0.367],
         ],
-        0.028,
         sign,
       )
       poly(
@@ -609,7 +563,7 @@ function back(
     } else if (hasFascia(model)) {
       taillight(g, m, model, panel, mesh, smoked, lit, sign)
     } else {
-      poly(
+      panel.inlet(
         mesh,
         [
           [0.369, 0.405],
@@ -618,7 +572,6 @@ function back(
           [0.584, 0.218],
           [0.429, 0.253],
         ],
-        0.019,
         sign,
       )
       for (let j = 0; j < 3; j++)
@@ -678,31 +631,61 @@ function back(
         else patch(g, material, 26, 3, ribbon, sign > 0)
       }
     }
-    if (!amg) {
+    if (!amg && !bmw) {
       const pipe = (x: number, y: number, r: number) => {
-        const origin = face(sign * x, y, 0.017)
-        // Follow the curvature of the bumper around each heat shield, even
-        // where a pair of outlets straddles the corner of the mesh vent.
-        patch(g, m.carbon, 24, 1, (u, v) => {
-          const a = u * Math.PI * 2
-          const radius = r * (0.91 + 0.19 * v)
-          return face(sign * x + Math.cos(a) * radius, y + Math.sin(a) * radius, 0.033 - v * 0.009)
-        })
-        tailpipe(g, m, [origin[0], y, origin[2] - 0.037], [origin[0], y + 0.005, origin[2] + 0.085], r)
+        // Carry the tailpipe through the recessed screen and roll the
+        // metal lip inwards. The dark bore ends well behind the rim.
+        const recessed = lambo || model === 'f296'
+        const [cx, , cz] = face(sign * x, y, recessed ? 0.011 : porsche ? 0.064 : 0.052)
+        const wall = (a: number, t: number, radius: number): XYZ => [
+          cx + radius * Math.cos(a),
+          y + radius * Math.sin(a),
+          cz + t,
+        ]
+        // Keep a dark heat shield where the tip passes through the mesh.
+        // The high central outlets sit almost flush with the rear bodywork.
+        for (const [material, z0, z1, r0, r1] of [
+          [m.carbon, -0.164, -0.029, 1.21, 1.1],
+          [m.black, -0.029, -0.021, 1.1, 1.01],
+          [m.metal, -0.021, 0, 1.01, 1],
+        ] as const)
+          patch(
+            g,
+            material,
+            32,
+            1,
+            (u, v) => wall(2 * Math.PI * u, mix(z0, z1, v), r * mix(r0, r1, v)),
+            true,
+          )
+        patch(
+          g,
+          m.rotor,
+          32,
+          3,
+          (u, v) => wall(2 * Math.PI * u, 0.004 * Math.sin(Math.PI * v), r * (1 - 0.106 * v)),
+          true,
+        )
+        patch(
+          g,
+          m.black,
+          32,
+          2,
+          (u, v) => wall(2 * Math.PI * u, -0.044 * v, r * (0.894 - 0.019 * v)),
+          true,
+        )
+        attach(g, new THREE.CircleGeometry(r * 0.889, 32), m.black, [cx, y, cz - 0.044])
       }
-      if (bmw) {
-        pipe(0.46, 0.269, 0.064)
-        pipe(0.603, 0.269, 0.064)
-      }
-      if (lambo) pipe(0.214, 0.467, 0.091)
+      if (lambo) pipe(0.214, 0.467, 0.077)
       if (porsche) pipe(0.11, 0.269, 0.093)
       if (hasFascia(model))
         for (const [x, y, r] of rears[model].pipes) if (x !== 0 || sign === 1) pipe(x, y, r)
     }
   }
+  panel.close()
   if (bmw || amg) {
-    badge(g, m, model, face(0, bmw ? 0.697 : 0.672, 0.017), bmw ? 0.048 : 0.072, true)
-    label(bmw ? 'M4' : 'AMG', 0.293, 0.587, 0.144, 0.058, 0.028, 'auto')
+    badge(g, m, model, face(0, bmw ? 0.772 : 0.672, 0.017), bmw ? 0.048 : 0.072, true)
+    if (bmw) label('M4 GT3', 0.407, 0.794, 0.187, 0.039, 0.022, 'auto')
+    else label('AMG', 0.293, 0.587, 0.144, 0.058, 0.028, 'auto')
     if (amg) label('GT3', -0.29, 0.575, 0.148, 0.047, 0.031, 'auto')
   }
   if (lambo) label('Huracán', 0, 0.637, 0.418, 0.073, 0.037)
@@ -719,44 +702,37 @@ function back(
     )
     label('P O R S C H E', 0, 0.581, 0.744, 0.061, 0.029)
   }
-  const sign = id % 2 === 0 ? -1 : 1
-  if (!lambo) {
-    const h = hasFascia(model) ? rears[model].plate : porsche ? 0.441 : 0.422
-    const small = model === 'f296'
-    plane(m.black, 0, h, small ? 0.438 : 0.566, small ? 0.09 : 0.153, 0.035)
-    label(bmw ? 'M4 GT3' : marque[model], 0, h, small ? 0.368 : 0.481, small ? 0.068 : 0.121, 0.044)
-    const x = sign * (model === 'm720' ? 0.629 : 0.468)
-    plane(m.white, x, 0.433, 0.145, 0.118, 0.042)
-    label(numberText, x, 0.433, 0.122, 0.104, 0.051, true)
-  }
-  for (const side of [-1, 1]) {
-    poly(
-      m.carbon,
-      [
-        [0, 0.131],
-        [edge - 0.022, 0.128],
-        [edge - 0.012, 0.3],
-        [edge * 0.74, 0.224],
-        [0.328, 0.218],
-        [0.278, 0.302],
-        [0, 0.309],
-      ],
-      0.017,
-      side,
-    )
-    line(
-      m.accent,
-      [
-        [0.139, 0.22],
-        [0.332, 0.197],
-        [edge * 0.79, 0.203],
-        [edge * 0.976, 0.279],
-      ],
-      0.014,
-      0.034,
-      side,
-    )
-  }
+  if (!lambo) placards(g, m, panel, model, id)
+  if (bmw) m4Valance(g, m, panel)
+  else
+    for (const side of [-1, 1]) {
+      poly(
+        m.carbon,
+        [
+          [0, 0.131],
+          [edge - 0.022, 0.128],
+          [edge - 0.012, 0.3],
+          [edge * 0.74, 0.224],
+          [0.328, 0.218],
+          [0.278, 0.302],
+          [0, 0.309],
+        ],
+        0.017,
+        side,
+      )
+      line(
+        m.accent,
+        [
+          [0.139, 0.22],
+          [0.332, 0.197],
+          [edge * 0.79, 0.203],
+          [edge * 0.976, 0.279],
+        ],
+        0.014,
+        0.034,
+        side,
+      )
+    }
   // A rising exit ramp and raked fences leave a central bay for the rain light.
   const d = (u: number, v: number, h: number): XYZ => {
     const t = 2 * u - 1
@@ -770,7 +746,7 @@ function back(
   patch(g, m.black, 24, 4, (u, v) => d(u, v, 0.087), true)
   patch(g, m.carbon, 24, 2, (u, v) => d(u, 1, 0.087 + 0.032 * v), true)
   for (const side of [-1, 1]) {
-    for (const t of [0.142, 0.409, 0.706, 0.978]) {
+    for (const t of bmw ? [0.245, 0.469, 0.978] : [0.142, 0.409, 0.706, 0.978]) {
       const [x, h, end] = d(0.5 + side * t * 0.5, 1, 0.119)
       const top = h + (porsche && t < 0.2 ? 0 : 0.026)
       blade(g, m.carbon, x, t > 0.9 ? 0.023 : 0.012, [
@@ -786,8 +762,9 @@ function back(
     }
   }
   rainLamp(g, m, lit, [0, 0.151, z + 0.154])
-  const eye = face(-0.32, 0.29, 0.077)
-  rod(g, m.carbon, face(-0.32, 0.334), [eye[0], 0.334, eye[2]], 0.021, 0.012)
+  const towX = bmw ? 0.5 : -0.32
+  const eye = face(towX, 0.29, bmw ? 0.094 : 0.077)
+  rod(g, m.carbon, face(towX, 0.334), [eye[0], 0.334, eye[2]], 0.021, 0.012)
   const loop = attach(g, new THREE.TorusGeometry(0.044, 0.009, 6, 24), m.gilt, eye)
   loop.rotation.y = 0.19
 }
@@ -797,17 +774,17 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
   const { poly, line, z, face } = panel
   const sources: XYZ[] = []
   const light = new THREE.MeshBasicMaterial({
-    color: model === 'm4' || model === 'lyra' ? '#ffef9e' : '#f3faff',
+    color: model === 'm4' ? '#ffdf3a' : model === 'lyra' ? '#ffef9e' : '#f3faff',
   })
   const lensGlass = new THREE.MeshPhysicalMaterial({
-    color: '#859ab3',
+    color: '#45556c',
     metalness: 0.45,
     clearcoat: 1,
     clearcoatRoughness: 0.061,
     roughness: 0.113,
     transparent: true,
     depthWrite: false,
-    opacity: 0.31,
+    opacity: 0.205,
   })
   const housing = standard('#101620', { roughness: 0.24, metalness: 0.52 })
   const rim = standard('#eeeeee', { metalness: 0.34, roughness: 0.34 })
@@ -816,13 +793,13 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
     lambo = model === 'huracan'
   const frontZ = -vehicles[model].length * 0.5
   for (const sign of [-1, 1]) {
-    if (bmw || amg) {
+    if (amg) {
       // Wrap the lamp around the front fender and taper up towards the hood.
-      const edge = bmw ? 0.79 : 0.738
+      const edge = 0.738
       const shoulder = (u: number, v: number, h: number): XYZ => {
         const x = sign * (edge + u * (base.width(z) - edge - 0.016) + v * 0.016)
-        const len = (bmw ? 0.192 : 0.261) * u
-        const a = face(x, bmw ? 0.537 + 0.068 * u : 0.486 + 0.064 * u, 0.009 + h)
+        const len = 0.261 * u
+        const a = face(x, 0.486 + 0.064 * u, 0.009 + h)
         const b = base.corner(x, base.deck(x, z + len) + h + 0.005, z + len)
         return [
           mix(a[0], b[0], v) + sign * 0.032 * Math.sin(v * Math.PI),
@@ -835,122 +812,9 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
       patch(g, rim, 9, 1, (u, v) => shoulder(u, 0.88 + v * 0.04, 0.006), sign < 0)
     }
     if (bmw) {
-      const kidney: Curve = [
-        [0.018, 0.678],
-        [0.232, 0.633],
-        [0.315, 0.579],
-        [0.326, 0.249],
-        [0.24, 0.174],
-        [0.061, 0.178],
-        [0.022, 0.417],
-      ]
-      poly(mesh, kidney, 0.02, sign)
-      line(m.carbon, [...kidney, kidney[0]], 0.027, 0.035, sign)
-      for (let i = 0; i < 4; i++)
-        line(
-          m.black,
-          [
-            [0.049, 0.258 + i * 0.094],
-            [0.301, 0.241 + i * 0.095],
-          ],
-          0.019,
-          0.038,
-          sign,
-        )
-      for (let i = 0; i < 2; i++)
-        line(
-          m.carbon,
-          [
-            [0.129 + i * 0.069, 0.195],
-            [0.091 + i * 0.102, 0.597],
-          ],
-          0.013,
-          0.04,
-          sign,
-        )
-      poly(
-        mesh,
-        [
-          [0.396, 0.476],
-          [0.601, 0.491],
-          [0.782, 0.466],
-          [0.826, 0.219],
-          [0.41, 0.187],
-        ],
-        0.016,
-        sign,
-      )
-      poly(
-        m.black,
-        [
-          [0.272, 0.632],
-          [0.785, 0.709],
-          [0.86, 0.669],
-          [0.842, 0.534],
-          [0.472, 0.514],
-        ],
-        0.019,
-        sign,
-      )
-      const cover: Curve = [
-        [0.292, 0.632],
-        [0.631, 0.69],
-        [0.846, 0.704],
-        [0.854, 0.535],
-        [0.471, 0.519],
-      ]
-      poly(lensGlass, cover, 0.053, sign)
-      line(
-        rim,
-        [
-          [0.316, 0.631],
-          [0.621, 0.68],
-          [0.819, 0.692],
-        ],
-        0.007,
-        0.035,
-        sign,
-      )
-      for (let i = 0; i < 2; i++) {
-        const x = 0.43 + i * 0.172
-        const cy = 0.615 + i * 0.029
-        const center = face(sign * (x + 0.093), cy, 0.031)
-        if (i === 1) sources.push(face(sign * (x + 0.093), cy, 0.069))
-        const projector = attach(g, new THREE.SphereGeometry(0.039, 16, 10), m.metal, center)
-        projector.scale.set(1.45, 1, 0.46)
-        const bulb = attach(g, new THREE.SphereGeometry(0.026, 12, 10), m.glass, [
-          center[0],
-          cy,
-          center[2] - 0.012,
-        ])
-        bulb.scale.z = 0.38
-        line(
-          light,
-          [
-            [x, 0.616 + i * 0.027],
-            [x + 0.053, 0.549 + i * 0.028],
-            [x + 0.137, 0.56 + i * 0.033],
-            [x + 0.16, 0.654 + i * 0.027],
-          ],
-          0.025,
-          0.029,
-          sign,
-        )
-      }
-      line(
-        m.carbon,
-        [
-          [0.381, 0.458],
-          [0.578, 0.468],
-          [0.718, 0.378],
-          [0.763, 0.229],
-        ],
-        0.046,
-        0.023,
-        sign,
-      )
+      sources.push(m4Front(g, m, panel, mesh, sign, light, housing, lensGlass))
     } else if (amg) {
-      poly(
+      panel.inlet(
         mesh,
         [
           [0, 0.566],
@@ -959,7 +823,6 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
           [0.481, 0.238],
           [0, 0.219],
         ],
-        0.017,
         sign,
       )
       line(
@@ -988,7 +851,7 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
           sign,
         )
       }
-      poly(
+      panel.inlet(
         mesh,
         [
           [0.541, 0.202],
@@ -996,7 +859,6 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
           [0.791, 0.395],
           [0.803, 0.196],
         ],
-        0.014,
         sign,
       )
       const lens: Curve = [
@@ -1034,7 +896,7 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
           sign,
         )
     } else if (lambo) {
-      poly(
+      panel.inlet(
         mesh,
         [
           [0, 0.361],
@@ -1042,19 +904,19 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
           [0.311, 0.178],
           [0, 0.157],
         ],
-        0.018,
         sign,
       )
-      poly(
-        m.black,
+      panel.inlet(
+        mesh,
         [
-          [0.233, 0.379],
-          [0.748, 0.377],
-          [0.748, 0.202],
+          [0.233, 0.372],
+          [0.738, 0.364],
+          [0.748, 0.229],
+          [0.654, 0.182],
           [0.37, 0.178],
         ],
-        0.019,
         sign,
+        0.104,
       )
       line(
         m.accent,
@@ -1134,66 +996,47 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
     } else if (hasFascia(model)) {
       sources.push(headlamp(g, m, model, panel, base, mesh, light, housing, lensGlass, sign))
     } else {
-      poly(
+      panel.inlet(
         mesh,
         [
-          [0, 0.404],
-          [0.286, 0.408],
-          [0.378, 0.189],
-          [0, 0.18],
+          [0, 0.379],
+          [0.384, 0.376],
+          [0.612, 0.359],
+          [0.659, 0.318],
+          [0.746, 0.165],
+          [0, 0.158],
         ],
-        0.022,
         sign,
+        0.106,
       )
-      poly(
-        mesh,
-        [
-          [0.362, 0.379],
-          [0.7, 0.435],
-          [0.725, 0.181],
-          [0.46, 0.178],
-        ],
-        0.018,
-        sign,
-      )
-      for (let i = 0; i < 3; i++)
+      for (const x of [0.335, 0.524]) {
+        patch(
+          g,
+          m.carbon,
+          5,
+          8,
+          (u, v) =>
+            face(
+              sign * (x + (0.089 - 0.044 * u) * (1 - v) + 0.012 * u),
+              mix(0.164, 0.369, v),
+              -0.091 + 0.09 * u,
+            ),
+          sign < 0,
+        )
         line(
           m.carbon,
           [
-            [0.489, 0.242 + i * 0.06],
-            [0.72, 0.262 + i * 0.06],
+            [x + 0.057, 0.163],
+            [x, 0.371],
           ],
-          0.022,
-          0.03,
+          0.014,
+          0,
           sign,
         )
-      const pod = new THREE.Group()
-      pod.position.set(sign * 0.713, 0.649, -1.889)
-      pod.rotation.x = 0.876
-      pod.rotation.y = sign * -0.192
-      const lens = attach(pod, new THREE.SphereGeometry(0.164, 28, 16), housing, [0, 0, 0])
-      const cover = attach(pod, new THREE.SphereGeometry(0.166, 28, 14), lensGlass, [0, 0, 0])
-      cover.scale.set(0.94, 1.27, 0.499)
-      const reflector = attach(pod, new THREE.SphereGeometry(0.054, 16, 12), m.metal, [0, 0, -0.047])
-      reflector.scale.z = 0.27
-      const bulb = attach(pod, new THREE.SphereGeometry(0.042, 12, 10), m.glass, [0, 0, -0.055])
-      bulb.scale.z = 0.25
-      lens.scale.set(0.93, 1.28, 0.33)
-      const ring = attach(pod, new THREE.TorusGeometry(0.136, 0.011, 6, 40), light, [0, 0, -0.031])
-      ring.scale.set(0.945, 1.235, 1)
-      for (const dx of [-1, 1])
-        for (const dy of [-1, 1]) {
-          box(pod, light, [dx * 0.058, dy * 0.062, -0.052], [0.044, 0.036, 0.013], 0.006)
-        }
-      combine(pod)
-      pod.updateMatrix()
-      sources.push(new THREE.Vector3(0, 0, -0.094).applyMatrix4(pod.matrix).toArray())
-      for (const part of [...pod.children]) {
-        part.applyMatrix4(pod.matrix)
-        g.add(part)
       }
+      sources.push(roundHeadlamp(g, m, base, sign, light, housing, lensGlass))
     }
-    const fins = model === 'vantage' || model === 'f296' ? 1 : 2
+    const fins = bmw || model === 'vantage' || model === 'f296' ? 1 : 2
     for (let i = 0; i < fins; i++) {
       // Dive planes wrap around the bumper instead of puncturing the side.
       const vane = (u: number, v: number, dy: number): XYZ => {
@@ -1209,7 +1052,8 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
       patch(g, m.carbon, 1, 10, (u, v) => vane(1, v, -u * 0.012), sign < 0)
     }
   }
-  badge(g, m, model, face(0, bmw ? 0.704 : 0.412, 0.041), bmw ? 0.038 : 0.147, false)
+  panel.close()
+  badge(g, m, model, face(0, bmw ? 0.694 : 0.412, 0.041), bmw ? 0.038 : 0.147, false)
   // The splitter is a solid curved blade, with a thin livery strip on its edge.
   const blade = (u: number, v: number, y: number): XYZ => {
     const x = (u * 2 - 1) * (vehicles[model].width * 0.5 + 0.009)
@@ -1229,11 +1073,14 @@ function front(g: THREE.Group, m: Paints, model: GT, base: Shell, mesh: Material
     patch(g, mat, 54, 1, (u, v) => blade(u, 0, y + v * h))
   }
   for (const s of [0, 1]) patch(g, m.carbon, 8, 1, (u, v) => blade(s, u, 0.078 + 0.045 * v), s === 0)
-  box(g, m.black, [0, 0.128, z + 0.258], [1.684, 0.043, 0.468], 0.014)
+  patch(g, m.black, 44, 2, (u, v) => {
+    const x = (2 * u - 1) * base.panelWidth(z, 0)
+    return face(x, mix(0.114, 0.144, v), -0.004)
+  })
   if (model !== 'huracan') {
-    const p = face(-0.377, 0.219, 0.048)
-    rod(g, m.black, [p[0], p[1], p[2] + 0.087], p, 0.011)
-    attach(g, new THREE.TorusGeometry(0.047, 0.009, 8, 26), m.accent, p)
+    const p = face(bmw ? -0.464 : -0.377, bmw ? 0.411 : 0.219, 0.027)
+    rod(g, m.black, [p[0], p[1] + 0.037, p[2] + 0.154], [p[0], p[1] + 0.037, p[2]], 0.011)
+    attach(g, new THREE.TorusGeometry(0.038, 0.008, 6, 26), m.accent, p)
   }
   return sources
 }

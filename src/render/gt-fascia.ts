@@ -145,6 +145,69 @@ export function hasFascia(model: GT): model is Sport {
   return model in fronts
 }
 
+// Fit the 911's four LED cells to the crest of each front wing. An oval
+// cut from a flat plane would float above the rolled edges of the fender.
+export function roundHeadlamp(
+  g: THREE.Group,
+  m: Paints,
+  base: Shell,
+  s: number,
+  light: Material,
+  housing: Material,
+  glass: Material,
+) {
+  const lens = (a: number, b: number, lift: number): XYZ => {
+    const x = s * (0.717 + 0.141 * a + 0.033 * b)
+    const z = base.z0 + 0.261 + 0.186 * b
+    const y = base.deck(x, z) + lift + 0.027 * (1 - a * a - b * b)
+    return base.corner(x, y, z)
+  }
+  const ring = (material: Material, r0: number, r1: number, d0: number, d1: number) => {
+    patch(
+      g,
+      material,
+      36,
+      r1 - r0 > 0.5 ? 6 : 1,
+      (u, v) => {
+        const theta = 2 * Math.PI * u
+        const r = mix(r0, r1, v)
+        return lens(r * Math.cos(theta), r * Math.sin(theta), mix(d0, d1, v))
+      },
+      s > 0,
+    )
+  }
+  ring(housing, 0, 0.99, 0.006, 0.005)
+  ring(glass, 0, 0.975, 0.029, 0.014)
+  ring(m.carbon, 0.942, 0.986, 0.013, 0.016)
+  ring(m.black, 0.986, 1.028, 0.016, 0)
+  for (const dx of [-1, 1])
+    for (const dy of [-1, 1]) {
+      for (const [d, scale, material] of [
+        [0.013, 1, m.metal],
+        [0.017, 0.85, m.black],
+        [0.021, 0.7, light],
+      ] as const) {
+        patch(
+          g,
+          material,
+          4,
+          3,
+          (u, v) => {
+            const x = u * 2 - 1,
+              y = v * 2 - 1
+            return lens(
+              dx * 0.36 + 0.258 * scale * x * (1 - 0.18 * y ** 4),
+              dy * 0.332 + 0.212 * scale * y * (1 - 0.16 * x ** 4),
+              d,
+            )
+          },
+          s < 0,
+        )
+      }
+    }
+  return lens(0, 0, 0.035)
+}
+
 export function headlamp(
   g: THREE.Group,
   m: Paints,
@@ -157,12 +220,12 @@ export function headlamp(
   glass: Material,
   s: number,
 ): XYZ {
-  const { poly, line, label, face, z } = bumper
+  const { line, label, face, z } = bumper
   const front = fronts[model]
   const { grille, intake, emblem } = front
   const stroke = (mat: Material, points: Path, width = 0.016) => line(mat, points, width, 0.034, s)
-  poly(mesh, grille, 0.018, s)
-  poly(mesh, intake, 0.016, s)
+  bumper.inlet(mesh, grille, s)
+  bumper.inlet(mesh, intake, s)
   stroke(model === 'rcf' ? m.metal : model === 'vantage' ? m.accent : m.carbon, grille, 0.023)
   stroke(m.carbon, [...intake, intake[0]])
   if (s === 1) label(emblem[0], 0, emblem[1], emblem[2], 0.062, 0.043)
@@ -216,7 +279,7 @@ export function headlamp(
       stroke(m.carbon, path(658, 341, 764, 203), 0.037)
       break
     case 'mustang':
-      poly(mesh, path(0, 371, 406, 363, 548, 181, 0, 168), 0.016, s)
+      bumper.inlet(mesh, path(0, 371, 406, 363, 548, 181, 0, 168), s)
       stroke(m.carbon, path(0, 366, 409, 369, 531, 185), 0.028)
       stroke(m.paint, path(533, 454, 697, 386, 834, 367), 0.035)
       break
@@ -327,7 +390,7 @@ export const rears: Record<Sport, Rear> = {
       path(430, 691, 474, 718, 763, 710, 808, 682, 788, 632, 476, 632, 430, 651, 430, 691),
       path(459, 677, 562, 677, 662, 667),
     ],
-    pipes: [[0, 0.433, 0.104]],
+    pipes: [[0, 0.426, 0.089]],
     glow: [0.621, 0.669],
     plate: 0.663,
     endplate: path(-269, 96, -172, 137, 182, 132, 233, 65, 196, -42, 29, -47, -64, -113, -189, -79),
@@ -521,16 +584,24 @@ export function taillight(
   lit: Material,
   s: number,
 ) {
-  const { poly, face, line } = bumper
+  const { face, line } = bumper
   const { vents, cluster, rails } = rears[model]
-  poly(mesh, vents, 0.018, s)
+  bumper.inlet(mesh, vents, s, 0.054)
   if (model === 'gtr') {
     // Two separate lens barrels per side, each with its own red halo.
     for (const [x, y, r] of [
       [0.464, 0.696, 0.106],
       [0.733, 0.706, 0.122],
     ]) {
-      const center = face(s * x, y, 0.029)
+      const center = face(s * x, y, 0.021)
+      const casing = attach(g, new THREE.CylinderGeometry(r, r, 0.08, 28), m.black, [
+        center[0] - s * x * x * 0.03,
+        y,
+        center[2] - 0.04,
+      ])
+      casing.rotation.order = 'YXZ'
+      casing.rotation.y = s * x * x * 0.79
+      casing.rotation.x = Math.PI / 2
       for (const [mat, radius, depth] of [
         [m.black, r, 0],
         [smoked, r * 0.89, 0.006],
@@ -553,21 +624,23 @@ export function taillight(
       ring.rotation.y = s * x * x * 0.79
     }
   } else {
-    poly(m.black, cluster, 0.024, s)
+    bumper.cluster(m.black, cluster, s)
     for (const [i, rail] of rails.entries()) {
       const width = model === 'mustang' ? 0.025 : i === 0 ? 0.022 : model === 'c8' ? 0.019 : 0.012
-      if (i < 2 || model === 'mustang') line(smoked, rail, width * 2.72, 0.031, s)
+      if (i < 2 || model === 'mustang') line(smoked, rail, width * 2.72, 0.021, s)
       if (model === 'm720' || model === 'vantage' || model === 'lyra') {
+        const points = rail.map(([x, y]) => face(x * s, y, 0.016))
+        tube(g, smoked, points, 0.019, 6, 24)
         const { geometry } = tube(
           g,
           lit,
-          rail.map(([x, y]) => face(x * s, y, 0.045)),
-          0.012,
+          points.map(([x, y, z]) => [x, y, z + 0.018]),
+          0.011,
           6,
           24,
         )
         lensOptics(geometry, (j) => geometry.attributes.normal.getZ(j) > 0.7)
-      } else bumper.rail(lit, rail, width, 0.047, s)
+      } else bumper.rail(lit, rail, width, 0.026, s)
     }
   }
   if (model === 'f296' || model === 'c8' || model === 'mustang')

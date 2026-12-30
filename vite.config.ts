@@ -27,6 +27,8 @@ export default defineConfig({
             { name: 'cockpit', test: /[\\/]render[\\/](?:dashboard|formula-seat|steering)\.ts$/ },
             // Let the detailed lakeside meshes and lighting cache independently.
             { name: 'beishan', test: /[\\/]render[\\/]beishan(?:-[a-z]+)?\.ts$/ },
+            // Cache the vehicle meshes and materials independently of the race UI.
+            { name: 'cars', test: /[\\/]render[\\/]cars\.ts$/ },
           ],
         },
       },

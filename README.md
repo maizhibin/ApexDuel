@@ -14,7 +14,11 @@ Choose from **17 cars and 26 routes** across 13 circuits, each drivable in both 
 
 The game uses your browser language on the first visit. Select **EN** or **中文** in the top bar to switch. Your choice is saved when browser storage is available. The switch reloads the game. Your saved cars, race settings and lap records are shared between languages. You can also open the game directly in [English](https://maizhibin.github.io/ApexDuel/?lang=en) or [Simplified Chinese](https://maizhibin.github.io/ApexDuel/?lang=zh-CN).
 
-Select **Trailer** on the web version for the 48-second launch film in Chinese. Phones start in portrait, computers in landscape and tablets follow the screen orientation when you open the player. Switching formats keeps your place. The video loads on demand and is omitted from the offline ZIP.
+**Apex Duel · Nordschleife** — [Watch in landscape](https://maizhibin.github.io/ApexDuel/trailer/landscape.mp4?v=nordschleife) · [Watch in portrait](https://maizhibin.github.io/ApexDuel/trailer/portrait.mp4?v=nordschleife) · [Race the Ring at dusk](https://maizhibin.github.io/ApexDuel/?lang=en#race/1/%E7%BA%BD%E5%8D%9A%E6%A0%BC%E6%9E%97%E5%8C%97%E7%8E%AF/forward/clear/dusk/solo/1/3/adaptive)
+
+Select **Trailer** in the game for the 60-second cut with English subtitles. Follow the [20.832 km Nordschleife](docs/en/NORDSCHLEIFE.md) from Flugplatz to the banked Karussell and the final sprint. Select **Race the Ring** on the [end card](docs/en/trailer-player.jpg) or scan the code to preview one lap against three adaptive AI drivers.
+
+Phones start in portrait, computers in landscape and tablets follow the screen orientation. Switching formats keeps your place. The video loads on demand and is omitted from the offline ZIP.
 
 The screenshots in this guide use the English interface. The original video clips below use the Chinese interface.
 

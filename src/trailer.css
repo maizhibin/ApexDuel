@@ -64,6 +64,23 @@ dialog[data-mode="trailer"]::backdrop {
   width: 39px;
   color: white;
 }
+#film-drive {
+  gap: 5px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--yellow);
+  color: #10141e;
+  font-size: 13px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+#film-drive svg {
+  width: 16px;
+  height: 16px;
+}
+#film-drive:hover {
+  background: #ffe77a;
+}
 #film-format,
 #film-retry {
   color: var(--yellow);

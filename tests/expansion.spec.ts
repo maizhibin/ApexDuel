@@ -165,14 +165,10 @@ test('the trailer can change quality and format without losing progress, caption
   expect(await film.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThanOrEqual(17)
 })
 
-test('a stalled trailer falls back to one smaller download and can still launch the challenge', async ({
+test('a stalled trailer switches to the SD stream and can still launch the challenge', async ({
   page,
 }) => {
   await grid(page)
-  const downloads: string[] = []
-  page.on('request', (request) => {
-    if (request.url().endsWith('-lite.mp4')) downloads.push(request.url())
-  })
   await page.route('**/trailer/landscape.mp4*', () => {})
   await page.click('#trailer')
   const film = page.locator('#film')
@@ -182,8 +178,7 @@ test('a stalled trailer falls back to one smaller download and can still launch 
   await expect(film).toHaveJSProperty('duration', 60)
   await expect(page.locator('#film-buffer')).toBeHidden()
   await expect.poll(() => film.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0)
-  expect(downloads).toHaveLength(1)
-  expect(downloads[0]).toContain('/trailer/landscape-lite.mp4')
+  await expect(film).toHaveAttribute('src', './trailer/landscape-lite.mp4?v=stream')
   await film.evaluate((v: HTMLVideoElement) => {
     v.currentTime = 56
   })
@@ -191,15 +186,31 @@ test('a stalled trailer falls back to one smaller download and can still launch 
   await expect(page.locator('#shared-info')).toContainText('纽博格林北环')
 })
 
+test('the trailer can still play when the server rejects media range requests', async ({ page }) => {
+  await grid(page)
+  const lite = '**/trailer/landscape-lite.mp4*'
+  await page.route(lite, (route) =>
+    route.request().resourceType() === 'xhr' ? route.continue() : route.fulfill({ status: 416 }),
+  )
+  await page.click('#trailer')
+  await checkFilm(page, 'landscape')
+  await page.selectOption('#film-quality', 'lite')
+  const film = page.locator('#film')
+  await expect(film).toHaveAttribute('src', /^blob:/)
+  await expect(film).toHaveJSProperty('videoWidth', 960)
+  await expect.poll(() => film.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0)
+  await expect(page.locator('#film-error')).toBeHidden()
+})
+
 test('the trailer offers a retry when neither quality loads', async ({ page }) => {
   await grid(page)
   await page.route('**/trailer/landscape.mp4*', (route) => route.fulfill({ status: 503 }))
-  await page.route('**/trailer/landscape-lite.mp4', (route) => route.fulfill({ status: 503 }), {
-    times: 1,
-  })
+  const lite = '**/trailer/landscape-lite.mp4*'
+  await page.route(lite, (route) => route.fulfill({ status: 503 }))
   await page.click('#trailer')
   await expect(page.locator('#film-error')).toBeVisible()
   await expect(page.locator('#film-buffer')).toBeHidden()
+  await page.unroute(lite)
   await page.click('#film-retry')
   await expect(page.locator('#film')).toHaveJSProperty('videoWidth', 960)
   await expect(page.locator('#film-error')).toBeHidden()
@@ -209,8 +220,10 @@ test('closing the trailer cancels a pending SD download', async ({ page }) => {
   await grid(page)
   await page.click('#trailer')
   await checkFilm(page, 'landscape')
-  await page.route('**/trailer/landscape-lite.mp4', () => {})
-  const pending = page.waitForRequest('**/trailer/landscape-lite.mp4')
+  await page.route('**/trailer/landscape-lite.mp4*', (route) => {
+    if (route.request().resourceType() !== 'xhr') return route.fulfill({ status: 416 })
+  })
+  const pending = page.waitForRequest((r) => r.resourceType() === 'xhr' && r.url().includes('-lite.mp4'))
   await page.selectOption('#film-quality', 'lite')
   const request = await pending
   const cancelled = page.waitForEvent('requestfailed', (r) => r === request)

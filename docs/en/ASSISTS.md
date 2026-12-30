@@ -10,6 +10,8 @@ On a controller, move between controls with the D-pad, press A to toggle a switc
 
 ## Reading the alerts
 
+On phones and tablets, look just to the right of the steering stick near the bottom of the screen for ABS, TCS and drafting alerts. In Split Screen, P1 sees alerts on the left edge and P2 on the right.
+
 ![On the same snowy straight, ABS is working on the left while the driver on the right needs to ease off the brake to release locked wheels](assists-braking.webp)
 
 | Alert | What's happening | What to do |

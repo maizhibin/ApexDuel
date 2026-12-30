@@ -68,6 +68,27 @@ export function controls(canDrive: () => boolean, solo: () => boolean, manual: (
   const ready = [false, false]
   const coarse = matchMedia('(any-pointer: coarse)')
   const touch = () => navigator.maxTouchPoints > 0 || coarse.matches
+  // A held wheel and a moving pedal can look like a pinch to the browser.
+  // Driving uses Pointer Events. Keep native taps for click-driven buttons
+  // (camera, lights, start) and leave menus and the photo viewer alone.
+  const surface = document.getElementById('race-view')
+  function preventZoom(event: Event) {
+    if (event.cancelable && canDrive() && touch()) event.preventDefault()
+  }
+  surface?.addEventListener(
+    'touchstart',
+    (event) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('#track, .joystick, .pedals, .paddles, .rear-view')
+      )
+        preventZoom(event)
+    },
+    { passive: false },
+  )
+  // WebKit also recognizes a gesture independently of the individual fingers.
+  surface?.addEventListener('gesturestart', preventZoom, { passive: false })
+  surface?.addEventListener('gesturechange', preventZoom, { passive: false })
   const pressed = new Map<string | number, [Player, Input]>()
   const padRear = [false, false]
   const pads = [...document.querySelectorAll<HTMLElement>('.player .keys')].map((pad) => {

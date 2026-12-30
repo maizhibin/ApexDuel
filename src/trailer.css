@@ -81,13 +81,25 @@ dialog[data-mode="trailer"]::backdrop {
 #film-drive:hover {
   background: #ffe77a;
 }
+#film-quality {
+  margin-left: auto;
+  color-scheme: dark;
+  color: #f2f5fa;
+  background: #202838;
+  padding: 6px 5px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid #ffffff33;
+  border-radius: 5px;
+  cursor: pointer;
+}
 #film-format,
 #film-retry {
   color: var(--yellow);
   font-size: 13px;
   font-weight: 600;
   padding: 8px;
-  margin-left: auto;
 }
 #film {
   display: block;
@@ -98,11 +110,19 @@ dialog[data-mode="trailer"]::backdrop {
   background: black;
   touch-action: auto;
 }
+/* Keep the cover visible while the player has no playable source. */
+#cinema:has(#film:not([src])) {
+  background: var(--film-poster) no-repeat bottom center / auto calc(100% - var(--head));
+}
+#film:not([src]) {
+  visibility: hidden;
+}
 #cinema[data-format="portrait"] #film {
   width: min(94vw, var(--height) * 9 / 16);
   aspect-ratio: 9 / 16;
 }
-#film-error {
+#film-error,
+#film-buffer {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -112,6 +132,37 @@ dialog[data-mode="trailer"]::backdrop {
   white-space: nowrap;
   font-size: 14px;
   border-radius: 6px;
+}
+#film-buffer:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  pointer-events: none;
+  animation: film-buffer-in 140ms 500ms backwards;
+}
+#film-buffer progress {
+  width: 100px;
+  height: 6px;
+  accent-color: var(--yellow);
+}
+@keyframes film-buffer-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 465px), (max-height: 680px) {
+  #cinema header {
+    padding-inline: 8px 4px;
+    gap: 4px;
+  }
+  #cinema h2 span {
+    display: none;
+  }
+  #film-format,
+  #film-drive {
+    padding-inline: 5px;
+  }
 }
 @media (max-width: 1300px) {
   #trailer b {
@@ -197,8 +248,5 @@ dialog[data-mode="trailer"]::backdrop {
   #cinema {
     --head: 42px;
     --height: calc(100dvh - var(--head) - 16px);
-  }
-  #cinema h2 span {
-    display: none;
   }
 }

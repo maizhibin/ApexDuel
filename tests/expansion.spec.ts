@@ -33,6 +33,7 @@ async function checkFilm(page: Page, format: 'landscape' | 'portrait') {
     v.playsInline,
   ])
   expect(info).toEqual(format === 'landscape' ? [1280, 720, 60, true] : [720, 1280, 60, true])
+  await expect(page.locator('#film-buffer')).toBeHidden()
 }
 
 test('the trailer loads only after a click, can change aspect, and closes without starting a race', async ({
@@ -131,6 +132,93 @@ test('the English player keeps subtitles available across edits and offers the r
   await page.click('#apply-race')
   await expect(page.locator('#setup')).toContainText('Nordschleife')
   await expect(page.locator('#solo')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('the trailer can change quality and format without losing progress, captions or mute', async ({
+  page,
+}) => {
+  await page.goto('/?lang=en')
+  await openTracks(page)
+  const film = page.locator('#film')
+  const quality = page.getByRole('combobox', { name: 'Video quality' })
+  await page.click('#trailer')
+  await checkFilm(page, 'landscape')
+  await film.evaluate((v: HTMLVideoElement) => {
+    v.muted = true
+    v.textTracks[0].mode = 'disabled'
+    v.currentTime = 17
+  })
+  await quality.selectOption('lite')
+  for (const width of [960, 540]) {
+    if (width === 540) await page.click('#film-format')
+    await expect(film).toHaveJSProperty('videoWidth', width)
+    await expect(page.locator('#film-buffer')).toBeHidden()
+    await expect(film).toHaveJSProperty('muted', true)
+    const state = await film.evaluate((v: HTMLVideoElement) => [
+      v.currentTime >= 17,
+      v.textTracks[0].mode,
+    ])
+    expect(state).toEqual([true, 'disabled'])
+  }
+  await quality.selectOption('hd')
+  await checkFilm(page, 'portrait')
+  expect(await film.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThanOrEqual(17)
+})
+
+test('a stalled trailer falls back to one smaller download and can still launch the challenge', async ({
+  page,
+}) => {
+  await grid(page)
+  const downloads: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('-lite.mp4')) downloads.push(request.url())
+  })
+  await page.route('**/trailer/landscape.mp4*', () => {})
+  await page.click('#trailer')
+  const film = page.locator('#film')
+  await expect(page.locator('#film-buffer')).toBeVisible()
+  await expect(page.locator('#film-quality')).toHaveValue('lite', { timeout: 12000 })
+  await expect(film).toHaveJSProperty('videoWidth', 960)
+  await expect(film).toHaveJSProperty('duration', 60)
+  await expect(page.locator('#film-buffer')).toBeHidden()
+  await expect.poll(() => film.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0)
+  expect(downloads).toHaveLength(1)
+  expect(downloads[0]).toContain('/trailer/landscape-lite.mp4')
+  await film.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 56
+  })
+  await page.click('#film-drive')
+  await expect(page.locator('#shared-info')).toContainText('纽博格林北环')
+})
+
+test('the trailer offers a retry when neither quality loads', async ({ page }) => {
+  await grid(page)
+  await page.route('**/trailer/landscape.mp4*', (route) => route.fulfill({ status: 503 }))
+  await page.route('**/trailer/landscape-lite.mp4', (route) => route.fulfill({ status: 503 }), {
+    times: 1,
+  })
+  await page.click('#trailer')
+  await expect(page.locator('#film-error')).toBeVisible()
+  await expect(page.locator('#film-buffer')).toBeHidden()
+  await page.click('#film-retry')
+  await expect(page.locator('#film')).toHaveJSProperty('videoWidth', 960)
+  await expect(page.locator('#film-error')).toBeHidden()
+})
+
+test('closing the trailer cancels a pending SD download', async ({ page }) => {
+  await grid(page)
+  await page.click('#trailer')
+  await checkFilm(page, 'landscape')
+  await page.route('**/trailer/landscape-lite.mp4', () => {})
+  const pending = page.waitForRequest('**/trailer/landscape-lite.mp4')
+  await page.selectOption('#film-quality', 'lite')
+  const request = await pending
+  const cancelled = page.waitForEvent('requestfailed', (r) => r === request)
+  await page.keyboard.press('Escape')
+  await cancelled
+  await expect(page.locator('video')).toHaveCount(0)
+  await page.click('#trailer')
+  await checkFilm(page, 'landscape')
 })
 
 for (const device of ['iPhone 13', 'iPad (gen 7)']) {

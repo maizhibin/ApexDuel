@@ -1,6 +1,6 @@
 import { devices, expect, type Page, test } from '@playwright/test'
 import { circuits } from '../src/game/circuit.ts'
-import { openGrid } from './navigation.ts'
+import { openGrid, openTracks } from './navigation.ts'
 
 async function grid(page: Page) {
   await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }))
@@ -15,7 +15,8 @@ async function checkFilm(page: Page, format: 'landscape' | 'portrait') {
   const cinema = page.locator('#cinema')
   await expect(cinema).toHaveAttribute('data-format', format)
   const film = page.locator('video')
-  await expect(film).toHaveAttribute('src', `./trailer/${format}.mp4`)
+  await expect(film).toHaveAttribute('src', `./trailer/${format}.mp4?v=nordschleife`)
+  await expect(film).toHaveAttribute('poster', `./trailer/${format}.jpg?v=nordschleife`)
   await expect
     .poll(
       () =>
@@ -31,7 +32,7 @@ async function checkFilm(page: Page, format: 'landscape' | 'portrait') {
     Math.round(v.duration),
     v.playsInline,
   ])
-  expect(info).toEqual(format === 'landscape' ? [1280, 720, 48, true] : [720, 1280, 48, true])
+  expect(info).toEqual(format === 'landscape' ? [1280, 720, 60, true] : [720, 1280, 60, true])
 }
 
 test('the trailer loads only after a click, can change aspect, and closes without starting a race', async ({
@@ -46,6 +47,8 @@ test('the trailer loads only after a click, can change aspect, and closes withou
   await page.click('#sound')
   await page.click('#trailer')
   await checkFilm(page, 'landscape')
+  await expect(page.locator('#film-drive')).toBeHidden()
+  await expect(page.locator('#modal-title')).toContainText('决战纽北')
   expect([...requested].every((s) => s.includes('landscape'))).toBe(true)
   const film = page.locator('video')
   await film.evaluate((v: HTMLVideoElement) => {
@@ -63,6 +66,71 @@ test('the trailer loads only after a click, can change aspect, and closes withou
   await openGrid(page)
   await page.click('#start')
   await expect(page.locator('#trailer')).toBeHidden()
+})
+
+test('the trailer end card previews the dusk race without changing the saved grid', async ({ page }) => {
+  await grid(page)
+  const settings = () => page.evaluate(() => localStorage.getItem('apex.garage.v1'))
+  const before = await settings()
+  await page.click('#trailer')
+  await checkFilm(page, 'landscape')
+  const jump = (time: number) =>
+    page.locator('video').evaluate((film: HTMLVideoElement, t) => {
+      film.currentTime = t
+    }, time)
+  const drive = page.getByRole('button', { name: '挑战纽北' })
+  await jump(55)
+  await expect(drive).toBeVisible()
+  await jump(12)
+  await expect(drive).toBeHidden()
+  await jump(55)
+  await expect(drive).toBeVisible()
+  await page.click('#film-format')
+  await checkFilm(page, 'portrait')
+  await drive.click()
+  await expect(page.locator('video')).toHaveCount(0)
+  const info = page.locator('#shared-info')
+  for (const text of ['纽博格林北环', '正向', '1 圈', '单人赛', 'AI × 3 · 自适应', '晴天', '黄昏'])
+    await expect(info).toContainText(text)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('dialog')).toBeHidden()
+  expect(await settings()).toBe(before)
+})
+
+test('the English player keeps subtitles available across edits and offers the race after playback', async ({
+  page,
+}) => {
+  await page.goto('/?lang=en')
+  await openTracks(page)
+  await page.click('#trailer')
+  const film = page.locator('video')
+  for (const format of ['landscape', 'portrait'] as const) {
+    if (format === 'portrait') await page.click('#film-format')
+    await checkFilm(page, format)
+    await expect
+      .poll(() =>
+        film.evaluate((v: HTMLVideoElement) => {
+          const track = v.textTracks[0]
+          return [track?.language, track?.mode, (track?.cues?.length ?? 0) > 0]
+        }),
+      )
+      .toEqual(['en', 'showing', true])
+  }
+  await film.evaluate((v: HTMLVideoElement) => {
+    v.textTracks[0].mode = 'disabled'
+  })
+  await page.click('#film-format')
+  await checkFilm(page, 'landscape')
+  expect(await film.evaluate((v: HTMLVideoElement) => v.textTracks[0].mode)).toBe('disabled')
+  await film.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = v.duration - 0.5
+  })
+  await expect(film).toHaveJSProperty('ended', true)
+  await page.getByRole('button', { name: 'Race the Ring' }).click()
+  await expect(page.locator('#shared-info')).toContainText('Nordschleife')
+  await page.click('#apply-race')
+  await expect(page.locator('#setup')).toContainText('Nordschleife')
+  await expect(page.locator('#solo')).toHaveAttribute('aria-pressed', 'true')
 })
 
 for (const device of ['iPhone 13', 'iPad (gen 7)']) {

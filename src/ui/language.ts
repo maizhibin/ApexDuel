@@ -37,7 +37,7 @@ export function languageControls(fragment: () => string | undefined) {
   document.querySelector('.modes')?.setAttribute('aria-label', 'Race mode')
   document.querySelector('nav')?.setAttribute('aria-label', 'Race controls')
   el('pause').title = 'Pause (Esc)'
-  el('trailer').title = 'Apex Duel launch trailer · 48 s · Chinese'
+  el('trailer').title = 'Apex Duel · Nordschleife trailer · 60 s · English subtitles'
   const trailer = el('trailer').querySelector('span')
   if (trailer) trailer.innerHTML = '<b>Watch </b>Trailer'
   el('inputs').title = tr('操控设置 · 手柄、键盘与触控')

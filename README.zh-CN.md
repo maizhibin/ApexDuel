@@ -10,7 +10,11 @@
 
 首次打开时，游戏会根据浏览器语言选择中文或英文。在顶栏点 **EN** 或 **中文** 即可切换。浏览器允许本地存储时会记住你的选择。切换语言会重新加载游戏，已保存的车辆、比赛设置和圈速纪录两种语言共用。也可以直接打开[英文界面](https://maizhibin.github.io/ApexDuel/?lang=en)或[中文界面](https://maizhibin.github.io/ApexDuel/?lang=zh-CN)。
 
-点网页版首页的「观看宣传片」播放 48 秒首发影片。手机默认选竖版，电脑默认选横版，平板按打开播放器时的屏幕方向选择。切换版本会保留播放进度。影片只在打开时加载，离线版不含视频。
+**《巅峰对决 · 决战纽北》**　[观看横版](https://maizhibin.github.io/ApexDuel/trailer/landscape.mp4?v=nordschleife) · [观看竖版](https://maizhibin.github.io/ApexDuel/trailer/portrait.mp4?v=nordschleife) · [挑战黄昏纽北](https://maizhibin.github.io/ApexDuel/?lang=zh-CN#race/1/%E7%BA%BD%E5%8D%9A%E6%A0%BC%E6%9E%97%E5%8C%97%E7%8E%AF/forward/clear/dusk/solo/1/3/adaptive)
+
+点「观看宣传片」，用 60 秒体验[纽北 20.832 公里完整赛道](docs/NORDSCHLEIFE.md)的起伏。从盲坡俯冲狐狸洞，贴着大回环的混凝土内槽过弯，再冲上长直道。在[片尾画面](docs/trailer-player.jpg)点「挑战纽北」或扫码，预览黄昏一圈赛，对手是三名自适应 AI 车手。
+
+手机默认播放竖版，电脑默认播放横版，平板按打开播放器时的屏幕方向选择。切换版本会保留播放进度。影片只在打开时加载，离线版不含视频。
 
 [雨夜和雪地演示](docs/WEATHER.mp4) · [动态引导线演示](docs/GUIDE.mp4) · [驾驶舱演示](docs/COCKPIT.mp4) · [发车区](docs/grid.webp) · [车型与驾驶调校](docs/VEHICLES.md)
 

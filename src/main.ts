@@ -860,6 +860,11 @@ async function run() {
     }
     if (cmd === 'cup-next' || cmd === 'cup-home') return advance()
     if (cmd === 'skip-finish' && modal === 'pause') return skip()
+    if (cmd === 'film-drive' && modal === 'trailer') {
+      closeMenu('navigate')
+      location.replace('#race/1/纽博格林北环/forward/clear/dusk/solo/1/3/adaptive')
+      return
+    }
     if (cmd === 'atlas') return openAtlas()
     if (cmd === 'close') closeMenu(button?.classList.contains('action') ? 'done' : 'dismiss')
     if (cmd === 'start') prepare('countdown')

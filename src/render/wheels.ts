@@ -32,10 +32,18 @@ export function suspension(circuit: Circuit, distance: number, offset: number, c
 // positive caster leans the loaded outside tyre into the corner. Apply wheel
 // spin last, about the steered axle, to keep a spinning rim from wobbling.
 const caster = Math.tan((5 * Math.PI) / 180)
+function upright(wheel: THREE.Object3D) {
+  // X is the last local rotation in YZX order. Remove only that spin so
+  // the caliper keeps both steering and camber, including on garage clones.
+  const caliper = wheel.getObjectByName('caliper')
+  if (caliper) caliper.rotation.x = -wheel.rotation.x
+}
+
 export function steerWheel(wheel: THREE.Object3D, spec: Vehicle, rack: number, spin = 0) {
   const angle = wheelAngle(rack, spec, wheel.position.x)
   const camber = Math.atan(caster * Math.sin(angle))
   wheel.rotation.set(-spin, -angle, -camber, 'YZX')
+  upright(wheel)
 }
 
 // The axle can move vertically without changing the wheel's rolling radius.
@@ -53,7 +61,10 @@ export function rollWheels(
     const radius = tyreRadius(body, front)
     wheel.position.y = radius - travel
     if (front) steerWheel(wheel, car.spec, rack, frontSpin / radius)
-    else wheel.rotation.x = -rearSpin / radius
+    else {
+      wheel.rotation.x = -rearSpin / radius
+      upright(wheel)
+    }
   }
 }
 
@@ -78,10 +89,44 @@ function frictionBand() {
   return mask
 }
 
+// Concentric tool marks and three staggered rows of drilled holes. The car
+// owns its GPU texture while the source pixels are shared by all four discs.
+let surface: THREE.DataTexture | undefined
+function machinedDisc() {
+  const n = 256
+  const pixels = new Uint8Array(n * n * 4)
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const u = (2 * x + 1 - n) / n,
+        v = (2 * y + 1 - n) / n
+      const r = Math.hypot(u, v)
+      const t = Math.atan2(v, u) / (2 * Math.PI)
+      let value =
+        r < 0.52 ? 52 : r < 0.58 || r > 0.985 ? 95 : 188 + 13 * Math.sin(r * 316) + 8 * Math.sin(r * 109)
+      for (let row = 0; row < 3; row++) {
+        const angle = t * 24 + row * 0.29
+        const hole = Math.hypot(r - 0.67 - row * 0.121, (angle - Math.round(angle)) * 0.21)
+        if (hole < 0.022) value = hole < 0.016 ? 8 : 113
+      }
+      const i = 4 * (y * n + x)
+      pixels[i] = pixels[i + 1] = pixels[i + 2] = value
+      pixels[i + 3] = 255
+    }
+  const map = new THREE.DataTexture(pixels, n, n)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.generateMipmaps = true
+  map.magFilter = THREE.LinearFilter
+  map.minFilter = THREE.LinearMipmapLinearFilter
+  map.needsUpdate = true
+  return map
+}
+
 export function brakeDiscs(metal: THREE.MeshStandardMaterial) {
   // Metal on the exhaust, bonnet and fascia must stay cold.
   const front = metal.clone()
   mask ??= frictionBand()
+  surface ??= machinedDisc()
+  front.map = surface.clone()
   front.emissiveMap = mask
   front.name = 'front-disc'
   const rear = front.clone()

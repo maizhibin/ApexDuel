@@ -173,6 +173,52 @@ test('setup and livery dialogs are optional and return to the same selection', a
   await selected(page, 'data-class=ring')
 })
 
+test('switching GTs reuses showroom shaders and releases the old car buffers', async ({ page }) => {
+  await page.goto('/')
+  await openTracks(page)
+  await page.click('#track-next')
+  const audit = await page.locator('#turntable canvas').evaluate(async (canvas) => {
+    const gl = (canvas as HTMLCanvasElement).getContext('webgl2')
+    if (!gl) throw Error('Missing showroom context')
+    const used = new Set<WebGLProgram>()
+    const buffers = new Set<WebGLBuffer>()
+    const use = gl.useProgram.bind(gl)
+    const create = gl.createBuffer.bind(gl)
+    const remove = gl.deleteBuffer.bind(gl)
+    gl.useProgram = (program) => {
+      if (program) used.add(program)
+      use(program)
+    }
+    gl.createBuffer = () => {
+      const buffer = create()
+      buffers.add(buffer)
+      return buffer
+    }
+    gl.deleteBuffer = (buffer) => {
+      if (buffer) buffers.delete(buffer)
+      remove(buffer)
+    }
+    const show = async (model: string) => {
+      used.clear()
+      document.querySelector<HTMLButtonElement>(`[data-car="${model}"]`)?.click()
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      return new Set(used)
+    }
+    const first = await show('amg')
+    const previous = [...buffers]
+    const second = await show('gt3r')
+    return {
+      first: first.size,
+      shared: [...first].filter((program) => second.has(program)).length,
+      created: previous.length,
+      retained: previous.filter((buffer) => buffers.has(buffer)).length,
+    }
+  })
+  expect(audit.created).toBeGreaterThan(0)
+  expect(audit.retained).toBe(0)
+  expect(audit.shared).toBeGreaterThan(audit.first / 2)
+})
+
 test('a daily pick previews the changed track and saves only on confirmation', async ({ page }) => {
   await page.goto('/?lang=en')
   await openTracks(page)

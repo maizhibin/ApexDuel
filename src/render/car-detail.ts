@@ -9,19 +9,28 @@ export function compactIndex(geometry: THREE.BufferGeometry, cell: number) {
   const index = geometry.getIndex()
   const position = geometry.getAttribute('position')
   if (!index || index.count < 1500 || !position) return
+  const normal = geometry.getAttribute('normal')
   const representatives = new Map<number, number>()
-  const remap = new Uint32Array(position.count)
+  const remap = new Int32Array(position.count)
+  const error = new Float32Array(position.count)
   for (let i = 0; i < position.count; i++) {
-    const x = Math.round(position.getX(i) / cell)
-    const y = Math.round(position.getY(i) / cell)
-    const z = Math.round(position.getZ(i) / cell)
+    const u = position.getX(i) / cell
+    const v = position.getY(i) / cell
+    const w = position.getZ(i) / cell
+    const x = Math.round(u)
+    const y = Math.round(v)
+    const z = Math.round(w)
     const key = (x * 512 + y) * 512 + z
-    const first = representatives.get(key)
-    if (first === undefined) {
-      representatives.set(key, i)
-      remap[i] = i
-    } else remap[i] = first
+    // Choose the nearest sample to the cell centre. On a thin wing both
+    // skins can share a cell. Prefer the exposed face over the underside
+    // or the inside of an endplate, keeping the correct normals and UVs.
+    const inner = normal && (normal.getY(i) < -0.6 || normal.getX(i) * position.getX(i) < -0.6)
+    error[i] = (u - x) ** 2 + (v - y) ** 2 + (w - z) ** 2 + (inner ? 1 : 0)
+    remap[i] = key
+    const best = representatives.get(key)
+    if (best === undefined || error[i] < error[best]) representatives.set(key, i)
   }
+  for (let i = 0; i < remap.length; i++) remap[i] = representatives.get(remap[i]) ?? i
   const reduced = position.count > 65534 ? new Uint32Array(index.count) : new Uint16Array(index.count)
   let k = 0
   for (let j = 0; j < index.count; j += 3) {
@@ -202,8 +211,10 @@ export function raceDetail(model: Pick<Visual, 'frame' | 'wheels'>) {
     model.frame.add(mesh)
   }
   for (const wheel of model.wheels) {
+    // Brake discs also carry opaque maps. Derive the silhouette from the
+    // tread, regardless of the order in which the wheel batches were merged.
     const tyre = wheel.children.find(
-      (child) => child instanceof THREE.Mesh && child.material.map && !child.material.transparent,
+      (child) => child instanceof THREE.Mesh && child.material.name === 'tyre',
     )
     if (!(tyre instanceof THREE.Mesh)) continue
     tyre.geometry.computeBoundingBox()

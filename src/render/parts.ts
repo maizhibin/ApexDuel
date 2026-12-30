@@ -6,8 +6,9 @@ import { liveryFor } from '../game/livery.ts'
 import { compounds, type Tyre } from '../game/setup.ts'
 import type { Model, Vehicle } from '../game/vehicles.ts'
 import { contactShadow } from './contact-shadow.ts'
-import { paintTexture, seeded, type XYZ } from './graphics.ts'
-import { bodyPaint, projectWrap, trimColor } from './livery.ts'
+import { paintTexture, seeded, weave, type XYZ } from './graphics.ts'
+import { bodyPaint, lacquer, projectWrap, trimColor } from './livery.ts'
+import { barrel, brakeCaliper, forgedSpokes, rims, turned } from './rims.ts'
 import { brakeDiscs, halfTrack, tyreRadius, tyreWidth } from './wheels.ts'
 
 type Standard = THREE.MeshStandardMaterialParameters
@@ -309,6 +310,7 @@ function tyreRubber(tyre: Tyre) {
   grains.set(tyre, grain)
   const map = grain.clone()
   return standard('#fff', {
+    name: 'tyre',
     map,
     bumpMap: tyre === 'drift' || tyre === 'slick' ? null : map,
     bumpScale: 0.019,
@@ -320,7 +322,7 @@ function tyreRubber(tyre: Tyre) {
 
 export function makeTyre(r: number, w: number) {
   const rings = [
-    [-0.48, 0.58, 0],
+    [-0.48, 0.653, 0],
     [-0.5, 0.73, 0.06],
     [-0.497, 0.88, 0.13],
     [-0.47, 0.957, 0.16],
@@ -332,7 +334,7 @@ export function makeTyre(r: number, w: number) {
     [0.47, 0.957, 0.84],
     [0.497, 0.88, 0.87],
     [0.5, 0.73, 0.94],
-    [0.48, 0.58, 1],
+    [0.48, 0.653, 1],
   ]
   const positions: number[] = [],
     uv: number[] = [],
@@ -356,27 +358,6 @@ export function makeTyre(r: number, w: number) {
   return g
 }
 
-type Rim = [count: number, style: 'fork' | 'blade' | 'twin' | 'fan', metal: string]
-const rims: Record<Model, Rim> = {
-  m4: [10, 'fork', '#43454c'],
-  amg: [10, 'fork', '#46484f'],
-  huracan: [9, 'fork', '#403f44'],
-  gt3r: [10, 'fork', '#56595c'],
-  formula: [10, 'blade', '#43454c'],
-  f296: [5, 'twin', '#d99e4c'],
-  m720: [7, 'fan', '#b2bdc8'],
-  r8: [10, 'blade', '#434e61'],
-  gtr: [6, 'blade', '#be8851'],
-  c8: [5, 'fork', '#242a30'],
-  vantage: [12, 'fan', '#cab284'],
-  mustang: [6, 'twin', '#8694a1'],
-  rcf: [8, 'twin', '#424555'],
-  lyra: [14, 'fan', '#d8a353'],
-  vela: [5, 'blade', '#36445b'],
-  orion: [7, 'twin', '#c6a16d'],
-  nova: [9, 'fan', '#798497'],
-}
-
 export function wheel(side: number, front: boolean, mat: ReturnType<typeof paints>, spec?: Vehicle) {
   const w = tyreWidth(spec, front),
     r = tyreRadius(spec, front)
@@ -388,16 +369,17 @@ export function wheel(side: number, front: boolean, mat: ReturnType<typeof paint
     spec ? (front ? -spec.front : spec.rear) : front ? -1.55 : 1.64,
   )
   attach(group, makeTyre(r, w), mat.rubber, [0, 0, 0])
-  rod(group, mat.wheel, [-w * 0.32, 0, 0], [w * 0.32, 0, 0], 0.615 * r)
-  const hub = side * w * 0.5
-  const discRadius = r * 0.535
-  const disc = rod(
+  const hub = w / 2
+  attach(group, barrel(side, r, w), mat.wheel, [0, 0, 0])
+  attach(group, forgedSpokes(side, r, w, mat.spokes, mat.spokeStyle), mat.wheel, [0, 0, 0])
+  const discRadius = r * (front ? 0.52 : 0.49)
+  const disc = attach(
     group,
+    new THREE.CylinderGeometry(discRadius, discRadius, 0.023, 48),
     front ? mat.discs.front : mat.discs.rear,
-    [side * w * 0.34, 0, 0],
-    [side * w * 0.413, 0, 0],
-    discRadius,
+    [side * (hub - 0.095), 0, 0],
   )
+  disc.rotation.z = (-side * Math.PI) / 2
   // The circular caps have radial UVs. Keep the narrow cylindrical edge
   // at one intensity so a spinning wheel cannot flicker at grazing angles.
   const { geometry } = disc
@@ -406,66 +388,58 @@ export function wheel(side: number, front: boolean, mat: ReturnType<typeof paint
     const vertex = geometry.index?.getX(i)
     if (vertex !== undefined) geometry.getAttribute('uv').setXY(vertex, 0.99, 0.5)
   }
-  rod(group, mat.wheel, [0, 0, 0], [hub + side * 0.018, 0, 0], 0.076)
-  rod(group, mat.metal, [hub, 0, 0], [hub + side * 0.03, 0, 0], 0.048)
-  rod(group, mat.gilt, [hub, 0, 0], [hub + side * 0.035, 0, 0], 0.035)
-  const { spokes, spokeStyle } = mat
-  const sweep = spokeStyle === 'fan' ? 0.253 * side : spokeStyle === 'blade' ? 0 : 0.093
-  const width = spec && spokeStyle === 'blade' ? 0.039 : spokes < 8 ? 0.029 : 0.02
-  for (let n = 0; n < spokes; n++) {
-    const a = (n * tau) / spokes
-    const spoke = box(
-      group,
-      mat.wheel,
-      [hub, Math.cos(a) * 0.131, Math.sin(a) * 0.131],
-      [0.023, 0.181, width],
-    )
-    spoke.rotation.x = a + sweep
-    if (spec && (spokeStyle === 'fork' || spokeStyle === 'twin')) {
-      const twin = spokeStyle === 'twin'
-      const b = a - (twin ? 0.256 : 0.13)
-      const fork = box(
-        group,
-        twin ? mat.wheel : mat.metal,
-        [hub + side * 0.012, Math.cos(b) * 0.139, Math.sin(b) * 0.139],
-        [0.012, 0.162, twin ? 0.025 : 0.014],
-      )
-      fork.rotation.x = b - 0.125
-    }
-    if (spec && spokeStyle !== 'fan') {
-      const spokeEdge = box(
-        group,
-        mat.metal,
-        [hub + side * 0.012, Math.cos(a) * 0.145, Math.sin(a) * 0.145],
-        [0.011, 0.16, spokeStyle === 'blade' ? 0.016 : 0.01],
-      )
-      spokeEdge.rotation.x = spoke.rotation.x
-    }
-    if (spec) {
-      for (const phase of [0, tau / (3 * spokes), (2 * tau) / (3 * spokes)]) {
-        const hole = box(
-          group,
-          mat.black,
-          [side * w * 0.42, Math.cos(a + phase) * 0.158, Math.sin(a + phase) * 0.158],
-          [0.007, 0.011, 0.011],
-        )
-        hole.rotation.x = a + phase
-      }
-    }
-  }
-  for (const s of [-1, 1]) {
-    const ring = (radius: number, thickness: number, position: number, m: Material) => {
-      const part = attach(group, new THREE.TorusGeometry(r * radius, thickness, 6, 56), m, [
-        w * s * position,
-        0,
-        0,
-      ])
-      part.rotation.y = Math.PI / 2
-    }
-    ring(0.61, spec ? 0.022 : 0.013, 0.497, mat.wheel)
-    ring(0.68, 0.005, 0.5, spec ? mat.metal : mat.gilt)
-    ring(0.898, 0.004, 0.493, spec ? mat.black : mat.gilt)
-  }
+  // Deep centre bell, machined lock recess and captive hex nut.
+  attach(
+    group,
+    turned(
+      side,
+      [
+        [0, hub - 0.013],
+        [0.029, hub - 0.007],
+        [0.039, hub - 0.007],
+        [0.043, hub - 0.012],
+        [0.043, hub - 0.024],
+        [0.045, hub - 0.021],
+        [0.048, hub - 0.015],
+        [0.057, hub - 0.015],
+        [0.066, hub - 0.022],
+        [0.071, hub - 0.042],
+        [0.064, -hub + 0.014],
+        [0, -hub + 0.014],
+      ],
+      32,
+    ),
+    mat.wheel,
+    [0, 0, 0],
+  )
+  attach(
+    group,
+    turned(
+      side,
+      [
+        [0.012, hub - 0.011],
+        [0.012, hub + 0.012],
+        [0.015, hub + 0.016],
+        [0.028, hub + 0.016],
+        [0.033, hub + 0.011],
+        [0.033, hub - 0.009],
+      ],
+      6,
+    ),
+    mat.gilt,
+    [0, 0, 0],
+  )
+  attach(
+    group,
+    turned(side, [
+      [r * 0.649, hub - 0.002],
+      [r * 0.658, hub + 0.006],
+      [r * 0.663, hub + 0.006],
+      [r * 0.664, hub + 0.003],
+    ]),
+    mat.metal,
+    [0, 0, 0],
+  )
   const label = attach(group, new THREE.RingGeometry(r * 0.683, r * 0.952, 64), mat.tyreLetter, [
     side * w * 0.504,
     0,
@@ -473,6 +447,8 @@ export function wheel(side: number, front: boolean, mat: ReturnType<typeof paint
   ])
   label.rotation.y = (side * Math.PI) / 2
   combine(group)
+  const caliper = attach(group, brakeCaliper(side, front, r, hub), mat.caliper, [0, 0, 0])
+  caliper.name = 'caliper'
   return group
 }
 
@@ -480,24 +456,16 @@ export function paints(id: number, tyre: Tyre, livery = liveryFor(id), model: Mo
   const finish = bodyPaint(livery, model === 'formula')
   const rotor = standard('#929299', { roughness: 0.57, metalness: 0.68 })
   const [spokes, spokeStyle, rim] = rims[model]
-  const lacquer = () =>
-    new THREE.MeshPhysicalMaterial({
-      roughness: 0.265,
-      metalness: 0.51,
-      envMapIntensity: 0.7,
-      clearcoat: 0.93,
-      clearcoatRoughness: 0.096,
-    })
   const tyreLetter = paintTexture(512, 512, (ctx) => {
     ctx.translate(256, 256)
     ctx.fillStyle = compounds[tyre].color
     ctx.strokeStyle = compounds[tyre].color
-    ctx.lineWidth = 4
+    ctx.lineWidth = 2
     ctx.beginPath()
     ctx.arc(0, 0, 231, 0, 2 * Math.PI)
     ctx.stroke()
     ctx.textAlign = 'center'
-    ctx.font = 'italic 900 35px Barlow, sans-serif'
+    ctx.font = 'italic 900 39px Barlow, sans-serif'
     for (let i = 0; i < 2; i++) {
       ctx.save()
       ctx.rotate(Math.PI / 2)
@@ -505,7 +473,7 @@ export function paints(id: number, tyre: Tyre, livery = liveryFor(id), model: Mo
       ctx.restore()
       for (const [index, char] of [...'VECTOR'].entries()) {
         ctx.save()
-        ctx.rotate((index - 2.5) * 0.135)
+        ctx.rotate((index - 2.5) * 0.16)
         ctx.fillText(char, 0, -188)
         ctx.restore()
       }
@@ -517,12 +485,18 @@ export function paints(id: number, tyre: Tyre, livery = liveryFor(id), model: Mo
     accent: finish.tint(lacquer(), (p) => trimColor(p, finish.pattern)),
     shade: finish.tint(lacquer(), (p) => p.shade),
     white: standard('#ffffff', { roughness: 0.24, metalness: 0.14 }),
-    carbon: standard('#161820', { roughness: 0.33, metalness: 0.49, envMapIntensity: 0.53 }),
+    carbon: standard('#adb2c2', {
+      map: weave(),
+      roughness: 0.365,
+      metalness: 0.4,
+      envMapIntensity: 0.46,
+    }),
     black: standard('#05070a', { roughness: 0.76, envMapIntensity: 0.065 }),
     metal: standard('#949ba4', { roughness: 0.25, metalness: 0.83 }),
     spokes,
     spokeStyle,
-    wheel: standard(rim, { roughness: 0.3, metalness: 0.81 }),
+    wheel: standard(rim, { roughness: 0.255, metalness: 0.78 }),
+    caliper: standard('#d83b19', { vertexColors: true, roughness: 0.38, metalness: 0.48 }),
     rotor,
     discs: brakeDiscs(rotor),
     rubber: tyreRubber(tyre),

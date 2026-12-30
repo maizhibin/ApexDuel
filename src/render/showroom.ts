@@ -12,14 +12,15 @@ export function makeStudio() {
   const canvas = renderer.domElement
   const scene = new THREE.Scene()
   scene.environment = studioLights()
+  scene.environmentIntensity = 0.72
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   // The studio light and the physical car stay fixed as the camera orbits.
   // Paint, number plates and camera changes leave the shadow silhouette intact.
   renderer.shadowMap.autoUpdate = false
   const camera = new THREE.PerspectiveCamera(23, 1, 0.08, 46)
-  const key = new THREE.DirectionalLight(0xfff6ec, 2.46)
-  key.position.set(-4, 7, 2)
+  const key = new THREE.DirectionalLight(0xfff6ec, 1.95)
+  key.position.set(-3, 5, 5.5)
   key.castShadow = true
   key.shadow.mapSize.set(1024, 1024)
   Object.assign(key.shadow.camera, {
@@ -34,9 +35,9 @@ export function makeStudio() {
   key.shadow.bias = -0.0002
   key.shadow.normalBias = 0.012
   key.shadow.radius = 3
-  const fill = new THREE.DirectionalLight(0xe6f4ff, 1.38)
-  fill.position.set(4, 4, -6)
-  scene.add(new THREE.HemisphereLight(0xeaf6ff, 0x5b5b66, 0.9), key, fill)
+  const fill = new THREE.DirectionalLight(0xe6f4ff, 1.04)
+  fill.position.set(4.8, 2.65, -6.3)
+  scene.add(new THREE.HemisphereLight(0xeaf6ff, 0x5b5b66, 0.64), key, fill)
   let current: THREE.Group | undefined
   let source: THREE.Group | undefined
   let lastTurn = 0

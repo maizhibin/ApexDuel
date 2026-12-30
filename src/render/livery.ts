@@ -184,19 +184,24 @@ export function projectWrap(material: THREE.Material, geometry: THREE.BufferGeom
   }
 }
 
+// Use the same base coat and lacquer for the main panels and accent paint.
+export function lacquer(cabin = false) {
+  return new THREE.MeshPhysicalMaterial({
+    roughness: 0.224,
+    metalness: 0.42,
+    envMapIntensity: cabin ? 0.68 : 0.77,
+    clearcoat: cabin ? 0.82 : 0.94,
+    clearcoatRoughness: 0.074,
+  })
+}
+
 export function bodyPaint(style: Livery, formula: boolean, cabin = false) {
   const finish = layers(style)
   const { palette, pattern } = finish.livery
   const map = pattern > 0 && pattern < 5 ? wrap(finish, formula) : null
-  const paint = new THREE.MeshPhysicalMaterial({
-    color: map ? '#fff' : palette.color,
-    map,
-    roughness: 0.265,
-    metalness: 0.51,
-    envMapIntensity: cabin ? 0.68 : 0.7,
-    clearcoat: cabin ? 0.82 : 0.93,
-    clearcoatRoughness: 0.096,
-  })
+  const paint = lacquer(cabin)
+  paint.color.set(map ? '#fff' : palette.color)
+  paint.map = map
   if (map) wrapped.set(paint, { formula, cabin })
   else finish.tint(paint, (color) => color.color)
   return { ...finish, paint, pattern }

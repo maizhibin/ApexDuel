@@ -34,6 +34,36 @@ export function tile(texture: THREE.Texture) {
   return texture
 }
 
+let twill: THREE.Texture | undefined
+export function weave() {
+  if (twill) return twill.clone()
+  const map = tile(
+    paintTexture(256, 256, (ctx) => {
+      // Staggered twill, with alternating warp and weft highlights.
+      const rand = seeded(9)
+      const pixels = ctx.createImageData(256, 256)
+      for (let x = 0; x < 256; x++)
+        for (let y = 0; y < 256; y++) {
+          const i = (x + 256 * y) * 4
+          const a = x + y,
+            b = x - y + 256
+          const warp = (Math.floor(a / 8) + Math.floor(b / 8)) % 4 < 2
+          const t = (warp ? a : b) % 8
+          const light =
+            19 + (warp ? 13 : 4) + Math.sin((Math.PI * t) / 8) * 12 + rand() * 7 + (t % 2) * 3
+          pixels.data[i] = light
+          pixels.data[i + 1] = light + 2
+          pixels.data[i + 2] = light + 6
+          pixels.data[i + 3] = 255
+        }
+      ctx.putImageData(pixels, 0, 0)
+    }),
+  )
+  map.repeat.set(3, 2)
+  twill = map
+  return map.clone()
+}
+
 export function solid(map?: THREE.Texture, options: THREE.MeshBasicMaterialParameters = {}) {
   return new THREE.MeshBasicMaterial({
     vertexColors: true,

@@ -3,6 +3,7 @@ import { clamp, mix } from '../game/circuit.ts'
 import { numberText } from '../game/livery.ts'
 import { isPrototype, type Prototype, teams, vehicles } from '../game/vehicles.ts'
 import type { XYZ } from './graphics.ts'
+import { ductWall, type Outline, ventedPanel } from './gt-ducts.ts'
 import { type GT, type Slice, shapes } from './gt-shapes.ts'
 import { lettering, lightPaint, trimColor } from './livery.ts'
 import { attach, box, lensOptics, type Material, type Paints, rod, standard } from './parts.ts'
@@ -97,13 +98,22 @@ export function shell(model: GT) {
     const lip = clamp(1 - Math.min(z - z0, z1 - z) / 0.095, 0, 1)
     const edge = (coupe ? 0.023 : wedge ? 0.013 : 0.018) * lip ** 3
     const centerline = style === 'coupe' ? 0.029 : 0.012
+    // Two character lines rise from the grille into the front haunches.
+    const hood = clamp((z - z0) / (shapes[model].cabin[0] - z0), 0, 1)
+    const line = fraction - mix(style === 'sedan' ? 0.392 : 0.474, 0.636, hood)
+    const crease =
+      (style === 'sedan' ? 0.021 : wedge ? 0.014 : 0.009) *
+      Math.sin(Math.PI * hood) *
+      (Math.exp(-((line / 0.057) ** 2)) - 0.76 * Math.exp(-(((line + 0.113) / 0.104) ** 2)))
     const bulge =
       model === 'mustang' || model === 'gtr'
         ? (model === 'mustang' ? 0.037 : 0.024) *
           clamp(1 - Math.abs(z + 1.496) / 0.83, 0, 1) *
           (1 - crown ** 4) ** 6
         : 0
-    return mix(center, shoulder, arch) - roll - edge + centerline * (1 - crown * crown) ** 2 + bulge
+    return (
+      mix(center, shoulder, arch) - roll - edge + centerline * (1 - crown * crown) ** 2 + bulge + crease
+    )
   }
   // Curve the outer corners back towards the wheel arches. All panels,
   // vents and light guides share this surface, including the cockpit hood.
@@ -131,7 +141,14 @@ export function shell(model: GT) {
     const scoop =
       (1 - v) * (0.031 + 0.073 * Math.sin(Math.PI * v) ** 2) * (1 - 0.95 * clamp((low - 0.16) * 5, 0, 1))
     const flare = (coupe ? 0.144 : 0.1) * hip * (1 - hip) ** 2 * clamp((h - low) / 0.098, 0, 1)
-    return w - scoop + flare
+    const door =
+      clamp((z + vehicles[model].front - 0.27) * 3.4, 0, 1) *
+      clamp((vehicles[model].rear - z - 0.26) * 3.6, 0, 1)
+    const waist =
+      door *
+      ((wedge ? 0.031 : 0.018) * Math.exp(-(((v - 0.712) / 0.083) ** 2)) -
+        (coupe ? 0.039 : 0.028) * Math.sin(Math.PI * v) ** 2)
+    return w - scoop + flare + waist
   }
   return { width, deck, z0, z1, corner, panelWidth }
 }
@@ -159,6 +176,11 @@ export function raceDecal(id: number, model: GT | Prototype, m: Paints) {
     ctx.fillText(isPrototype(model) ? 'P1   /   PRO' : 'GT   /   PRO', 100, 32, 170)
     ctx.font = 'italic 900 160px Barlow, sans-serif'
     ctx.fillText(numberText(raceNumber), 96, 195, 167)
+    ctx.fillStyle = '#141921'
+    ctx.fillRect(5, 207, 190, 41)
+    ctx.fillStyle = '#f7faff'
+    ctx.font = 'italic 900 28px Barlow, sans-serif'
+    ctx.fillText('APEX DUEL', 98, 237, 166)
     if (pattern !== 0) return
     ctx.fillStyle = '#fff'
     ctx.font = 'italic 900 106px Barlow, sans-serif'
@@ -168,7 +190,16 @@ export function raceDecal(id: number, model: GT | Prototype, m: Paints) {
     ctx.fillStyle = lightPaint(palette.accent) ? palette.accent : '#f2f5ff'
     ctx.fillText(model === 'huracan' ? 'S Q U A D R A' : 'MOTORSPORT', 431, 170, 351)
   })
-  return new THREE.MeshBasicMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide })
+  return standard('#e7e9ef', {
+    map,
+    alphaTest: 0.45,
+    side: THREE.DoubleSide,
+    roughness: 0.38,
+    metalness: 0.08,
+    envMapIntensity: 0.49,
+    emissive: 0x868686,
+    emissiveMap: map,
+  })
 }
 
 export function windshieldBanner(m: Paints) {
@@ -193,7 +224,42 @@ export function windshieldBanner(m: Paints) {
   return new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide })
 }
 
-function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
+export function raceMirror(g: THREE.Group, m: Paints, [cx, cy, cz]: XYZ, shield: Material) {
+  const sign = Math.sign(cx)
+  // The thin shell tapers towards the oncoming air. Its underside and
+  // recessed rear-facing glass share a curved, swept-back rim.
+  const mirror = (u: number, v: number): XYZ => {
+    const angle = 2 * Math.PI * u
+    const scale = Math.sin((v * Math.PI) / 2) ** 0.78
+    const offset = 0.103 * Math.cos(angle) * scale
+    return [
+      cx + sign * offset,
+      cy + 0.044 * Math.sin(angle) * scale + offset * 0.077,
+      cz - 0.079 + 0.123 * v + 0.33 * offset,
+    ]
+  }
+  patch(g, shield, 13, 7, (u, v) => mirror(0.5 * u, v), sign > 0)
+  patch(g, m.carbon, 13, 7, (u, v) => mirror(0.5 + 0.5 * u, v), sign > 0)
+  for (const [from, to, mat] of [
+    [0, 0.86, m.glass],
+    [0.86, 1, m.carbon],
+  ] as const) {
+    patch(
+      g,
+      mat,
+      26,
+      2,
+      (u, v) => {
+        const [x, y, z] = mirror(u, 1)
+        const t = mix(from, to, v)
+        return [mix(cx, x, t), mix(cy, y, t), mix(cz + 0.05, z, t)]
+      },
+      sign < 0,
+    )
+  }
+}
+
+export function canopy(model: GT, base: Shell) {
   const { deck } = base
   const [nose, front, back, tail, h, w] = shapes[model].cabin
   const style = shapes[model].style
@@ -201,22 +267,9 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
   const wedge = style === 'wedge'
   const fastback = style === 'coupe' || model === 'mustang'
   const saloon = style === 'sedan' && !fastback
-  const roof = standard('#1a202c', { roughness: 0.26, metalness: 0.55 })
-  const glass = new THREE.MeshPhysicalMaterial({
-    color: '#0d1824',
-    metalness: 0.48,
-    roughness: 0.094,
-    clearcoat: 0.86,
-    clearcoatRoughness: 0.052,
-    envMapIntensity: 0.68,
-    transparent: true,
-    opacity: 0.67,
-    depthWrite: false,
-  })
-  const banner = windshieldBanner(m)
-  const seal = standard('#111318', { roughness: 0.59, envMapIntensity: 0.21 })
+  const cowl = deck(0, nose)
   const cabinSections: Slice[] = [
-    [nose, w, deck(0, nose) - 0.018, 0],
+    [nose, w, cowl - 0.018, 0],
     [mix(nose, front, 0.14), w * 0.982, mix(deck(0, nose), h, 0.159), 0],
     [mix(nose, front, 0.69), w * 0.875, h - (wedge ? 0.117 : round ? 0.154 : 0.14), 0],
     [front, w * (round ? 0.824 : 0.81), h - (round ? 0.067 : wedge ? 0.032 : 0.046), 0],
@@ -243,12 +296,41 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
     [mix(back, tail, 0.88), w * 0.881, mix(deck(0, tail), h, 0.083), 0],
     [tail, w * 0.878, deck(0, tail) - 0.014, 0],
   ]
+  const widthAt = (z: number) => sample(cabinSections, z, 1)
   function top(u: number, z: number, dy = 0): XYZ {
     const height = sample(cabinSections, z, 2)
     const crown = round ? 0.046 : fastback ? 0.038 : wedge ? 0.021 : 0.028
-    const rail = (wedge ? 0.029 : 0.039) * u ** 8
-    return [sample(cabinSections, z, 1) * u, height - crown * u * u - rail + dy, z]
+    const drop = crown * u * u + (wedge ? 0.029 : 0.039) * u ** 8
+    // On tall, crowned bonnets the scuttle can fall away faster than the
+    // glass. Seat the entire lower edge, fading the correction into the roof.
+    const seat =
+      z < front
+        ? Math.max(0, cowl - drop - deck(w * u, nose)) * (1 - THREE.MathUtils.smoothstep(z, nose, front))
+        : 0
+    return [widthAt(z) * u, height - drop - seat + dy, z]
   }
+  return { top, widthAt, round, wedge, saloon, fastback }
+}
+
+function cabin(g: THREE.Group, m: Paints, model: GT, base: Shell) {
+  const { deck } = base
+  const [nose, front, back, tail, h, w] = shapes[model].cabin
+  const style = shapes[model].style
+  const { top, widthAt, round, wedge, saloon, fastback } = canopy(model, base)
+  const roof = standard('#1a202c', { roughness: 0.26, metalness: 0.55 })
+  const glass = new THREE.MeshPhysicalMaterial({
+    color: '#06101a',
+    metalness: 0.24,
+    roughness: 0.082,
+    clearcoat: 0.48,
+    clearcoatRoughness: 0.062,
+    envMapIntensity: 0.76,
+    transparent: true,
+    opacity: 0.672,
+    depthWrite: false,
+  })
+  const banner = windshieldBanner(m)
+  const seal = standard('#111318', { roughness: 0.59, envMapIntensity: 0.21 })
   function side(sign: number, z: number, v: number, dx = 0): XYZ {
     const upper = top(sign, z)
     const x =
@@ -298,31 +380,58 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
       (u, v) => side(sign, mix(left, right, u), lower(u) + 0.023 * v, 0.01),
       sign < 0,
     )
-    for (const a of [0.31, 0.74]) {
-      const z = mix(left, right, a)
-      const p = side(sign, z, lower(a) + 0.117, 0.013)
-      rod(g, m.metal, p, [p[0] + sign * 0.006, p[1], p[2]], 0.006)
+    // Sliding ventilation hatch and its two bonded guides on the side glass.
+    for (const [at, span, trim] of [
+      [0.206, 0.026, m.carbon],
+      [0.792, 0.022, m.carbon],
+      [0.21, 0.005, m.metal],
+      [0.802, 0.005, m.metal],
+    ] as const) {
+      patch(
+        g,
+        trim,
+        14,
+        1,
+        (u, v) => windowPoint(mix(0.215, divider - 0.03, u), at + v * span, 0.006),
+        sign < 0,
+      )
+    }
+    for (const edge of [0.266, 0.421]) {
+      patch(
+        g,
+        seal,
+        1,
+        7,
+        (u, v) => windowPoint(edge + 0.006 * u - 0.013 * v, 0.227 + v * 0.574, 0.007),
+        sign < 0,
+      )
+    }
+    patch(
+      g,
+      m.carbon,
+      1,
+      5,
+      (u, v) => windowPoint(0.404 + u * 0.012 - 0.012 * v, 0.441 + v * 0.149, 0.014),
+      sign < 0,
+    )
+    for (const u of [0.157, 0.31, 0.52, 0.74, 0.878]) {
+      for (const v of [0.046, 0.946]) {
+        const p = windowPoint(u, v, 0.003)
+        const stud = attach(g, new THREE.CircleGeometry(0.005, 7), m.metal, p)
+        stud.rotation.y = (sign * Math.PI) / 2
+      }
     }
     const mirrorZ = left + (wedge ? 0.265 : 0.142)
     const mount = side(sign, mirrorZ, 0.142, 0.005)
-    rod(g, m.carbon, mount, [sign * 1.042, 0.932, mirrorZ - 0.098], 0.026, 0.018)
-    rod(
-      g,
-      m.carbon,
-      [mount[0], mount[1] - 0.036, mirrorZ - 0.1],
-      [sign * 1.038, 0.923, mirrorZ - 0.098],
-      0.015,
-    )
-    box(g, m.black, mount, [0.042, 0.094, 0.118], 0.017)
-    box(
-      g,
-      id === 0 && m.pattern === 0 ? m.gilt : m.accent,
-      [sign * 1.061, 0.949, mirrorZ - 0.09],
-      [0.228, 0.098, 0.13],
-      0.043,
-    ).rotation.y = sign * 0.18
-    box(g, m.glass, [sign * 1.062, 0.95, mirrorZ - 0.019], [0.186, 0.073, 0.012], 0.005).rotation.y =
-      sign * 0.18
+    const cy = mount[1] + (model === 'm4' ? 0.065 : 0.095)
+    const cx = model === 'm4' ? 1.024 : 1.047
+    const cz = mirrorZ - 0.081
+    const arm: XYZ = [sign * (cx - 0.035), cy - 0.027, cz + 0.009]
+    const shield = m.pattern === 0 && model === 'm4' ? m.paint : m.accent
+    rod(g, m.carbon, mount, arm, 0.021, 0.013)
+    rod(g, m.carbon, [mount[0], mount[1] - 0.019, mirrorZ - 0.079], arm, 0.012, 0.009)
+    box(g, m.black, mount, [0.028, 0.052, 0.094], 0.009)
+    raceMirror(g, m, [sign * cx, cy, cz], shield)
     patch(
       g,
       m.paint,
@@ -344,7 +453,7 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
     patch(g, seal, 1, 28, (u, v) => top(s * mix(0.867, 0.912, u), mix(nose, front, v), 0.004), s === -1)
     patch(g, seal, 1, 30, (u, v) => top(s * mix(0.871, 0.91, u), mix(back, tail, v), 0.004), s === -1)
   }
-  patch(g, seal, 31, 1, (u, v) => top(mix(-0.905, 0.905, u), mix(nose + 0.053, nose + 0.081, v), 0.008))
+  patch(g, seal, 32, 3, (u, v) => top(mix(-0.905, 0.905, u), mix(nose, nose + 0.081, v), 0.005))
   patch(g, glass, 28, 16, (u, v) => top(mix(-0.914, 0.914, u), mix(nose, front, v)))
   patch(g, banner, 20, 3, (u, v) =>
     top(mix(0.903, -0.903, u), mix(front - 0.173, front - 0.011, v), 0.005),
@@ -355,27 +464,70 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
       top(mix(-0.705, 0.705, u), mix(front + 0.029, back - 0.019, v), 0.005),
     )
   patch(g, wedge ? roof : glass, 24, 23, (u, v) => top(mix(-0.905, 0.905, u), mix(back, tail, v)))
-  const start = top(-0.13, nose + 0.045, 0.025)
+  const start = top(-0.13, nose + 0.091, 0.019)
   const joint = top(-0.593, nose + 0.174, 0.041)
-  rod(g, m.carbon, start, joint, 0.014, 0.009)
-  rod(g, m.black, top(-0.287, nose + 0.108, 0.019), top(-0.847, nose + 0.218, 0.021), 0.01)
+  rod(g, m.carbon, start, joint, 0.009, 0.006)
+  patch(
+    g,
+    m.black,
+    20,
+    1,
+    (u, v) => top(-0.238 - 0.636 * u, nose + 0.108 + 0.116 * u + 0.017 * v, 0.011),
+    true,
+  )
   if (!wedge && style !== 'mid') {
+    // The bonded edge and clips follow the rear screen instead of the
+    // deck plane, so they remain flush on both fastbacks and saloons.
+    for (const edge of [0, 1]) {
+      patch(g, seal, 24, 1, (u, v) =>
+        top(mix(-0.89, 0.89, u), mix(back + 0.003, tail - 0.046, edge) + v * 0.028, 0.004),
+      )
+      for (const side of [-1, 1])
+        patch(
+          g,
+          m.carbon,
+          3,
+          4,
+          (u, v) =>
+            top(
+              side * (0.52 + u * 0.045),
+              mix(back - 0.016, tail - 0.078, edge) + 0.085 * v,
+              0.011 + 0.004 * Math.sin(v * Math.PI),
+            ),
+          side < 0,
+        )
+    }
     for (let i = 1; i < 8; i++) {
       const z = mix(back, tail, i / 9 + 0.033)
       patch(g, m.carbon, 12, 1, (u, v) => top(mix(-0.85, 0.85, u), z + 0.002 * v, 0.005))
     }
   }
   if (model === 'huracan') {
+    // A stepped engine cover with a dark return under the trailing edge.
+    // The slots open towards the rear and remain visible in the chase view.
     for (let i = 0; i < 7; i++) {
       const z = back + 0.196 + i * 0.122
-      patch(g, m.carbon, 12, 2, (u, v) => top(mix(-0.78, 0.78, u), z + 0.087 * v, 0.025 + v * 0.021))
+      const vane = (u: number, v: number, drop = 0) => {
+        const t = u * 2 - 1
+        const lip = (1 - t ** 8) * (0.008 + v * 0.041 - drop)
+        return top(t * 0.804, z + 0.101 * v - 0.046 * Math.abs(t), lip + 0.004)
+      }
+      patch(g, m.carbon, 16, 2, vane)
+      patch(g, m.black, 16, 1, (u, v) => vane(u, 1, 0.052 * (1 - v)), true)
     }
-    box(g, m.carbon, [0, h + 0.044, 0.316], [0.371, 0.134, 0.566], 0.055).rotation.x = 0.13
-    box(g, m.black, [0, h + 0.078, 0.03], [0.284, 0.084, 0.023], 0.012)
-    patch(g, m.paint, 17, 1, (u, v) => {
-      const z = mix(0.49, 1.977, u)
-      return [0, mix(top(0, z)[1], mix(h + 0.069, 0.911, u), v), z]
-    })
+    // The central fin blends into the spine behind the intake.
+    const fin = (u: number, v: number, side: number): XYZ => {
+      const z = mix(0.412, 1.908, u)
+      const base = Math.max(top(0, z)[1], deck(0, z))
+      const crest = mix(h + 0.085, 0.856, u ** 1.48)
+      return [side * (0.022 - 0.016 * v), mix(base - 0.014, crest, v), z]
+    }
+    for (const side of [-1, 1]) {
+      patch(g, m.carbon, 24, 3, (u, v) => fin(u, v, side), side < 0)
+      patch(g, m.paint, 24, 1, (u, v) => fin(u, 1 + v * 0.069, side), side < 0)
+    }
+    patch(g, m.paint, 1, 24, (u, v) => fin(v, 1.069, 2 * u - 1))
+    patch(g, m.carbon, 1, 3, (u, v) => fin(1, v * 1.069, 2 * u - 1), true)
   } else if (wedge || style === 'mid') {
     // High rear haunches buttress the fastback, with a vented engine cover
     // between them. Each profile has its own taper, vane pitch and count.
@@ -425,16 +577,44 @@ function cabin(g: THREE.Group, m: Paints, id: number, model: GT, base: Shell) {
       patch(g, m.carbon, 14, 2, (u, v) => {
         const z = at + 0.056 * v
         const x = (2 * u - 1) * span
-        return [
-          x,
-          Math.max(deck(x, z), top(x / sample(cabinSections, z, 1), z)[1]) + 0.013 + 0.019 * v,
-          z,
-        ]
+        return [x, Math.max(deck(x, z), top(x / widthAt(z), z)[1]) + 0.013 + 0.019 * v, z]
       })
     }
-  } else {
-    box(g, m.carbon, [0, h + 0.016, front + 0.178], [0.296, 0.057, 0.287], 0.023).rotation.x = 0.09
-    box(g, m.black, [0, h + 0.027, front + 0.034], [0.23, 0.049, 0.027])
+  }
+  if (model === 'huracan' || (!wedge && style !== 'mid' && !round)) {
+    const large = model === 'huracan'
+    const span = large ? 0.285 : 0.214
+    const scoop = (u: number, v: number): XYZ => {
+      const offset = (u * 2 - 1) * (span - (large ? 0.215 : 0.043) * v)
+      const z = front + 0.048 + (large ? 0.826 : 0.39) * v
+      const height = large ? 0.141 * (1 - v ** 2.2) : 0.076 * (1 - v) ** 1.46
+      return top(offset, z, 0.003 + height * (1 - 0.38 * (2 * u - 1) ** 6))
+    }
+    patch(g, m.carbon, 14, 10, scoop)
+    for (const edge of [0, 1]) {
+      patch(
+        g,
+        m.carbon,
+        1,
+        10,
+        (u, v) => {
+          const p = scoop(edge, v)
+          p[1] = mix(p[1], top(p[0] / widthAt(p[2]), p[2])[1], u)
+          return p
+        },
+        edge === 0,
+      )
+    }
+    patch(g, m.black, 14, 2, (u, v) => {
+      const p = scoop(u, 0)
+      p[1] = mix(top((u * 2 - 1) * span, p[2])[1], p[1], v)
+      p[2] += 0.015 * (1 - v)
+      return p
+    })
+    patch(g, m.carbon, 14, 1, (u, v) => {
+      const [x, y, z] = scoop(u, 0)
+      return [x, y - 0.009 * (1 - v), z - 0.002]
+    })
   }
   if (model === 'gt3r') {
     for (let i = 0; i < 8; i++) {
@@ -460,35 +640,153 @@ export function bonnet(g: THREE.Group, m: BonnetMaterials, model: GT, base: Shel
   const { width, z0, deck } = base
   const spec = vehicles[model]
   const cowl = shapes[model].cabin[0] + 0.114
-  patch(g, m.paint, 56, 38, (u, v) => {
-    const z = mix(z0, cowl, v)
-    const x = width(z) * (2 * u - 1)
-    return base.corner(x, deck(x, z), z)
-  })
+  const face = (x: number, z: number, d = 0): XYZ => base.corner(x, deck(x, z) + d, z)
+  const openings: Outline[] = []
+  const extractor =
+    model === 'm4' || model === 'amg' || model === 'mustang' || model === 'gt3r' || model === 'gtr'
+  const porsche = model === 'gt3r'
+  // One central radiator outlet on the 911. The paint and stripes follow
+  // the depressed ramp all the way down to the leading edge of the vent.
+  const rampStart = z0 + 0.439
+  const rampDepth = (z: number) => {
+    const t = (z - rampStart) / 0.651
+    return t < 0 || t > 1 ? 0 : -0.107 * (1 - t) ** 1.74
+  }
+  if (porsche) {
+    const throat = (u: number, v: number): [number, number] => [
+      (2 * u - 1) * mix(0.336, 0.425, v),
+      rampStart + 0.651 * v,
+    ]
+    const lip: Outline = [throat(0, 0), throat(1, 0), throat(1, 1), throat(0, 1)]
+    openings.push(lip)
+    ductWall(g, m.carbon, face, lip, 0.111, false)
+    patch(g, m.paint, 26, 16, (u, v) => {
+      const [x, z] = throat(u, v)
+      return face(x, z, rampDepth(z))
+    })
+    patch(g, m.black, 24, 2, (u, v) =>
+      face((2 * u - 1) * 0.338, rampStart + 0.034 - 0.024 * v, -0.108 + v * 0.106),
+    )
+    for (const sign of [-1, 1]) {
+      const side: Outline = [
+        [0.371, 0.225],
+        [0.421, 0.214],
+        [0.502, 0.431],
+        [0.396, 0.431],
+      ]
+      const port: Outline = side.map(([x, z]) => [x * sign, z0 + z])
+      openings.push(port)
+      ductWall(g, m.carbon, face, port, 0.041, false)
+      patch(
+        g,
+        m.black,
+        4,
+        5,
+        (u, v) =>
+          face(sign * mix(0.371 + 0.025 * v, 0.421 + 0.081 * v, u), z0 + 0.21 + v * 0.23, -0.038),
+        sign < 0,
+      )
+    }
+  } else if (extractor) {
+    for (const s of [-1, 1]) {
+      const wide = model === 'm4' || model === 'mustang'
+      const start = z0 + 0.418
+      const length = model === 'amg' ? 0.774 : wide ? 0.72 : 0.53
+      const throat = (u: number, v: number): [number, number] => {
+        const low = 0.112
+        const edge = wide ? 0.483 : 0.402
+        const x = mix(low + 0.046 * v, edge - 0.087 * (1 - v), u)
+        const z = start + v * length + (wide ? 0.067 : 0.025) * u
+        return [s * x, z]
+      }
+      const outline: Outline = [throat(0, 0), throat(1, 0), throat(1, 1), throat(0, 1)]
+      openings.push(outline)
+      ductWall(g, m.carbon, face, outline, 0.083, false)
+      patch(g, m.black, 6, 8, (u, v) => face(...throat(u, v), -0.081), s < 0)
+      // A deep ramp discharges the radiator air through the upper opening.
+      patch(
+        g,
+        m.carbon,
+        10,
+        10,
+        (u, v) => {
+          const [x, z] = throat(u, v)
+          return face(x, z, -0.079 * (1 - v ** 1.4))
+        },
+        s < 0,
+      )
+      const count = model === 'm4' ? 1 : model === 'mustang' ? 6 : 5
+      for (let j = 0; j < count; j++) {
+        const v0 = 0.142 + (0.711 * j) / count
+        patch(
+          g,
+          m.carbon,
+          8,
+          3,
+          (u, v) => {
+            const [x, z] = throat(0.027 + 0.946 * u, v0 + v * (count === 1 ? 0.195 : 0.08))
+            return face(x, z, -0.046 * (1 - v) + 0.011 * v)
+          },
+          s < 0,
+        )
+      }
+    }
+  }
+  if (openings.length) {
+    const panel = ventedPanel(
+      (u, v) => {
+        const z = mix(z0, cowl, v)
+        return [width(z) * (2 * u - 1), z]
+      },
+      face,
+      false,
+      openings,
+    )
+    attach(g, panel, m.paint, [0, 0, 0])
+  } else
+    patch(g, m.paint, 56, 38, (u, v) => {
+      const z = mix(z0, cowl, v)
+      return face(width(z) * (2 * u - 1), z)
+    })
   for (const sign of [-1, 1]) {
     // Captive hood fasteners.
-    const hx = sign * 0.526,
-      hz = z0 + 0.652
+    const hx = sign * (porsche ? 0.311 : extractor ? 0.58 : 0.526),
+      hz = z0 + (porsche ? 0.149 : 0.652)
     const hy = deck(hx, hz) + 0.004
     rod(g, m.black, [hx, hy - 0.006, hz], [hx, hy + 0.006, hz], 0.028)
     rod(g, m.metal, [hx, hy + 0.005, hz], [hx, hy + 0.009, hz], 0.018)
     box(g, m.black, [hx, hy + 0.01, hz], [0.007, 0.005, 0.022])
-    for (let i = 0; i < 5; i++) {
-      const z = -spec.front - 0.07 + i * 0.058
+    const count = model === 'm4' ? 10 : 6
+    const outlet = (u: number, v: number, depth: number) => {
+      const z = -spec.front - (model === 'm4' ? 0.298 : 0.173) + v * count * 0.052
+      const x = sign * (0.705 + 0.19 * u + 0.018 * v)
+      return face(x, z, depth)
+    }
+    // The blades stand proud at the rear and die away into the shoulders.
+    // Leave the dark slots visible from a low front or cockpit view.
+    patch(g, m.black, 7, count * 2, (u, v) => outlet(u, v, 0.004), sign < 0)
+    for (let i = 0; i < count; i++) {
+      const blade = (u: number, v: number) =>
+        outlet(
+          0.016 + u * 0.968,
+          (i + 0.13 + 0.45 * v) / count,
+          0.005 + 0.012 * v * (1 - (2 * u - 1) ** 6),
+        )
+      patch(g, m.carbon, 7, 1, blade, sign < 0)
       patch(
         g,
-        m.carbon,
-        5,
+        m.black,
+        7,
         1,
         (u, v) => {
-          const x = sign * (0.705 + 0.192 * u)
-          return [x, deck(x, z) + 0.008 + v * 0.006, z + 0.034 * v]
+          const [x, y, z] = blade(u, 1)
+          return [x, y - 0.013 * v, z + 0.005 * v]
         },
         sign < 0,
       )
     }
     const start = shapes[model].cabin[0]
-    const seamStart = z0 + (model === 'gt3r' ? 0.122 : 0.025)
+    const seamStart = z0 + (porsche ? 0.122 : 0.025)
     for (const material of [m.black, m.paint]) {
       patch(
         g,
@@ -500,7 +798,7 @@ export function bonnet(g: THREE.Group, m: BonnetMaterials, model: GT, base: Shel
           const ridge = material === m.paint
           const x =
             sign *
-            (mix(model === 'm4' ? 0.367 : 0.451, 0.626, v) +
+            (mix(extractor ? 0.445 : 0.451, 0.626, v) +
               (ridge ? -0.02 : 0.001) +
               u * (ridge ? 0.02 : 0.007))
           return base.corner(x, deck(x, z) + 0.005 + (ridge ? Math.sin(u * Math.PI) * 0.006 : 0), z)
@@ -508,18 +806,19 @@ export function bonnet(g: THREE.Group, m: BonnetMaterials, model: GT, base: Shel
         sign < 0,
       )
     }
-    const stripe =
-      model === 'huracan'
-        ? 0.605
-        : model === 'gt3r' || model === 'm720'
+    const stripe = extractor
+      ? 0.012
+      : model === 'huracan'
+        ? 0.344
+        : model === 'm720'
           ? 0.193
           : model === 'lyra'
             ? 0.035
             : 0.414
     if (m.pattern === 0)
       for (const [offset, span, mat] of [
-        [0, 0.107, m.white],
-        [0.131, 0.042, m.accent],
+        [0, extractor ? 0.061 : 0.107, m.white],
+        [extractor ? 0.073 : 0.131, extractor ? 0.019 : 0.042, m.accent],
       ] as const) {
         patch(
           g,
@@ -527,9 +826,9 @@ export function bonnet(g: THREE.Group, m: BonnetMaterials, model: GT, base: Shel
           4,
           36,
           (u, v) => {
-            const z = mix(z0, start + 0.097, v)
+            const z = mix(porsche ? rampStart + 0.044 : z0, start + 0.097, v)
             const x = sign * (stripe * (0.65 + 0.35 * v) + offset + span * u)
-            return base.corner(x, deck(x, z) + 0.005, z)
+            return face(x, z, 0.005 + (porsche ? rampDepth(z) : 0))
           },
           sign < 0,
         )
@@ -559,8 +858,9 @@ export function bonnet(g: THREE.Group, m: BonnetMaterials, model: GT, base: Shel
         )
       continue
     }
+    if (extractor) continue
     const style = shapes[model].style
-    const vents = style === 'wedge' ? 2 : style === 'mid' ? 3 : model === 'mustang' ? 7 : 5
+    const vents = style === 'wedge' ? 2 : style === 'mid' ? 3 : 5
     for (let i = 0; i < vents; i++) {
       const z = z0 + (style === 'sedan' ? 0.435 : 0.253) + i * 0.067
       patch(
@@ -569,7 +869,10 @@ export function bonnet(g: THREE.Group, m: BonnetMaterials, model: GT, base: Shel
         6,
         2,
         (u, v) => {
-          const x = sign * ((style === 'mid' ? 0.25 : 0.077) + (model === 'mustang' ? 0.254 : 0.176) * u)
+          const x =
+            sign *
+            ((model === 'm720' ? 0.026 : style === 'mid' ? 0.179 : 0.077) +
+              (model === 'm720' ? 0.088 : 0.176) * u)
           return [x, deck(x, z) + 0.009 + v * 0.009, z + v * 0.046 + u * 0.039]
         },
         sign < 0,
@@ -732,10 +1035,20 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
       rod(g, m.rotor, cap, [cap[0] - 0.017, cap[1], cap[2]], 0.046)
       rod(g, m.carbon, cap, [cap[0] - 0.02, cap[1], cap[2]], 0.031)
     }
-    const doorWidth = m.pattern !== 0 ? 0.264 : style === 'wedge' || style === 'mid' ? 1.018 : 1.197
-    const decalCenter = style === 'coupe' ? 0.16 : -0.108
-    patch(g, badge, 32, 15, (u, v) =>
-      flank(decalCenter + sign * doorWidth * (0.5 - u), 0.226 + v * 0.56, sign, 0.009),
+    // Leave the whole number board ahead of the side intakes on both
+    // flanks. The artwork reads left to right on either side of the car.
+    const shortDoor = model === 'm720' || model === 'vela'
+    const inset = model === 'f296' || model === 'c8'
+    const space = shortDoor ? 0.78 : inset ? 0.91 : style === 'wedge' ? 0.97 : 1.082
+    const doorWidth = m.pattern !== 0 ? 0.264 : space
+    const decalCenter = shortDoor ? -0.268 : inset ? -0.165 : style === 'coupe' ? 0.123 : -0.066
+    patch(
+      g,
+      badge,
+      30,
+      19,
+      (u, v) => flank(decalCenter + sign * doorWidth * (0.5 - u), 0.231 + v * 0.509, sign, 0.0058),
+      true,
     )
     if (m.pattern === 0)
       for (const [i, material] of [m.accent, m.white, m.carbon].entries()) {
@@ -746,12 +1059,73 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
           24,
           (u, v) => {
             const z = 0.029 + i * 0.184 + [0.19, 0.072, 0.163][i] * u + 0.421 * v
-            return flank(z, v * 0.986, sign, 0.005)
+            return flank(z, v * 0.986, sign, 0.0026)
           },
           sign < 0,
         )
       }
-    if (model === 'vela') {
+    if (model === 'm4') {
+      // Rear cooling scoop at the step between the door and the wider arch.
+      const intake = (u: number, v: number, d: number) =>
+        flank(
+          mix(0.676 + 0.08 * (1 - v) ** 4, 1.081 - 0.037 * v, u),
+          0.129 + v * (0.56 + 0.082 * u),
+          sign,
+          d,
+        )
+      patch(g, m.black, 16, 12, (u, v) => intake(u, v, 0.018), sign < 0)
+      patch(
+        g,
+        m.carbon,
+        6,
+        10,
+        (u, v) => intake(0.389 * u, v, 0.019 + 0.038 * Math.sin(Math.PI * u)),
+        sign < 0,
+      )
+      patch(g, m.paint, 7, 11, (u, v) => intake(0.89 + u * 0.129, v, 0.016 + (1 - u) * 0.048), sign < 0)
+      for (const edge of [0, 1]) {
+        patch(
+          g,
+          m.carbon,
+          14,
+          2,
+          (u, v) => intake(u, edge + (1 - 2 * edge) * v * 0.045, 0.022 + v * 0.019),
+          sign < 0,
+        )
+      }
+      // Blend the oval side exit into the sill, with a rolled lip
+      // outside the heat shield and a dark recess behind it.
+      const outlet = (u: number, r: number, x: number): XYZ => {
+        const a = Math.PI * 2 * u
+        const dy = 0.04 * r * Math.sin(a)
+        return [sign * (x - 0.37 * dy), 0.206 + dy, 0.568 + 0.078 * r * Math.cos(a)]
+      }
+      for (const [mat, inner, outer, d1, d2] of [
+        [m.black, 0, 0.86, 0.956, 0.959],
+        [m.black, 0.86, 0.9, 0.959, 0.992],
+        [m.rotor, 0.9, 1, 0.992, 0.995],
+        [m.carbon, 1, 1.22, 0.995, 0.986],
+      ] as const)
+        patch(g, mat, 24, 1, (u, v) => outlet(u, mix(inner, outer, v), mix(d1, d2, v)), sign > 0)
+      patch(
+        g,
+        m.carbon,
+        24,
+        4,
+        (u, v) => {
+          const [x, y, z] = outlet(u, 1.22, 0.986)
+          const height = Math.sin(2 * Math.PI * u)
+          const edge = flank(
+            0.579 + 0.19 * Math.cos(2 * Math.PI * u) + 0.033 * height,
+            0.067 + 0.093 * height,
+            sign,
+            -0.002,
+          )
+          return [mix(x, edge[0], v ** 2), mix(y, edge[1], v), mix(z, edge[2], v)]
+        },
+        sign > 0,
+      )
+    } else if (model === 'vela') {
       // Stepped side intake. The sill turns up to feed three separate vanes.
       const port = (u: number, v: number, depth: number) => {
         const a = 0.609 - 0.466 * v
@@ -836,20 +1210,19 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
     box(g, m.carbon, flank(doorZ, 0.865, sign, 0.004), [0.028, 0.043, 0.159], 0.011)
     box(g, m.metal, flank(doorZ, 0.869, sign, 0.018), [0.012, 0.012, 0.092], 0.004)
     if (style === 'coupe' || style === 'sedan') {
-      patch(
-        g,
-        m.black,
-        6,
-        4,
-        (u, v) =>
-          flank(
-            -spec.front + 0.442 + 0.221 * u + (model === 'gtr' ? 0.186 * (1 - v) : 0.058 * v),
-            0.378 + v * 0.489,
-            sign,
-            0.014,
-          ),
-        sign < 0,
-      )
+      const gill = (u: number, v: number, depth: number) =>
+        flank(
+          -spec.front +
+            0.421 +
+            u * (0.176 + v * 0.064) +
+            (model === 'gtr' ? 0.186 * (1 - v) : 0.028 * v),
+          0.306 + 0.55 * v,
+          sign,
+          depth,
+        )
+      patch(g, m.black, 7, 10, (u, v) => gill(u, v, 0.009), sign < 0)
+      patch(g, m.paint, 5, 10, (u, v) => gill(-0.17 + u * 0.21, v, 0.004 + u * u * 0.036), sign < 0)
+      patch(g, m.carbon, 2, 10, (u, v) => gill(0.04 + 0.09 * u, v, 0.04 - 0.031 * u), sign < 0)
       if (model === 'vantage') {
         patch(
           g,
@@ -861,14 +1234,21 @@ export function sculpt(g: THREE.Group, m: Paints, id: number, model: GT, base: S
         )
       } else
         for (let i = 0; i < 3; i++)
-          box(
+          patch(
             g,
             m.carbon,
-            flank(-spec.front + 0.611, 0.492 + 0.111 * i, sign, 0.023),
-            [0.024, 0.024, 0.187],
-          ).rotation.y = -sign * 0.163
+            8,
+            3,
+            (u, v) =>
+              gill(
+                0.059 + 0.96 * u,
+                0.162 + i * 0.254 + 0.066 * u + 0.072 * v,
+                0.011 + 0.023 * (1 - u) + 0.012 * Math.sin(v * Math.PI),
+              ),
+            sign < 0,
+          )
     }
   }
   box(g, m.carbon, [0, 0.138, 0], [1.639, 0.134, z1 - z0 - 0.276], 0.035)
-  cabin(g, m, id, model, base)
+  cabin(g, m, model, base)
 }
